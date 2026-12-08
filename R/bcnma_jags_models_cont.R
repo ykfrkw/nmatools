@@ -1,7 +1,6 @@
 # © 2026 Yuki Furukawa. All rights reserved.
 # Author: Yuki Furukawa
 # Date: 2026-03-11
-# Contact: furukawa.y.psy@gmail.com
 #
 # File description:
 # JAGS model string builders for continuous-outcome Bayesian cNMA (normal

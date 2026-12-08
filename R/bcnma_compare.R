@@ -1,7 +1,6 @@
 # © 2026 Yuki Furukawa. All rights reserved.
 # Author: Yuki Furukawa
 # Date: 2026-10-28
-# Contact: furukawa.y.psy@gmail.com
 #
 # File description:
 # compare_combinations() generic and its methods for bcnma_bin and bcnma_cont.

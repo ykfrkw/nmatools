@@ -1,7 +1,6 @@
 # © 2026 Yuki Furukawa. All rights reserved.
 # Author: Yuki Furukawa
 # Date: 2026-03-09
-# Contact: furukawa.y.psy@gmail.com
 #
 # File description:
 # Helper functions for Bayesian component NMA with LASSO/SSVS interactions.
