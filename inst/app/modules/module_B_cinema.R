@@ -203,7 +203,8 @@ moduleB_d6_ui <- function(id) {
 moduleB_server <- function(id, processed_data,
                            nma_settings = NULL,
                            run_trigger  = NULL,
-                           go_to_robmen = NULL) {
+                           go_to_robmen = NULL,
+                           domains_ready = function() TRUE) {
 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -396,6 +397,7 @@ moduleB_server <- function(id, processed_data,
     # Auto-computed domains (reactive)
     # ------------------------------------------------------------------
     network_domains <- reactive({
+      req(domains_ready())
       res  <- nma_result()
       req(!is.null(res), !is.null(res$net))
 
@@ -491,9 +493,11 @@ moduleB_server <- function(id, processed_data,
     # ------------------------------------------------------------------
     overrides <- reactiveVal(new_overrides())
     cell <- reactiveVal(NULL)
+    panel_cell <- reactiveVal(NULL)
     bulk_choice <- reactiveVal(NULL)
     show_view <- function(view) updateTabsetPanel(session, "view", selected = view)
     back_to_table <- function() {
+      panel_cell(NULL)
       cell(NULL)
       show_view("table")
     }
@@ -632,8 +636,14 @@ moduleB_server <- function(id, processed_data,
         show_view(paste0("d", x[2]))
       } else {
         req(x[1] %in% seq_len(nrow(cinema_results()$merged)))
-        cell(as.integer(x))
-        show_view("detail")
+        target <- as.integer(x)
+        panel_cell(NULL)
+        cell(target)
+        session$onFlushed(function() {
+          if (!identical(isolate(cell()), target)) return()
+          show_view("detail")
+          panel_cell(target)
+        }, once = TRUE)
       }
     })
     observeEvent(input$confirm, {
@@ -660,9 +670,22 @@ moduleB_server <- function(id, processed_data,
       d <- x[2]
       e <- evidence()[[i]]
       row <- cinema_results()$merged[i, ]
-      panel <- build_evidence(e, d, row, sensitivity()(i), incoherence()(i), algorithm())
-      build_detail(ns, row, i, d, e, panel)
+      build_detail(ns, row, i, d, e)
     })
+    outputOptions(output, "detail", suspendWhenHidden = FALSE)
+
+    output$panel <- renderUI({
+      x <- panel_cell()
+      if (is.null(x) || !identical(input$view, "detail")) return(NULL)
+      i <- x[1]
+      d <- x[2]
+      extra <- switch(as.character(d),
+        "1" = sensitivity()(i),
+        "6" = incoherence()(i)
+      )
+      build_evidence(evidence()[[i]], d, cinema_results()$merged[i, ], extra, algorithm())
+    })
+    outputOptions(output, "panel", suspendWhenHidden = FALSE)
 
     # ------------------------------------------------------------------
     # D1 debug message
@@ -983,7 +1006,7 @@ moduleB_server <- function(id, processed_data,
         out
       }
 
-      sens_extra
+      cache_comparisons(sens_extra)
     })
     output$d1_override_ui <- renderUI({
       ad <- network_domains()
@@ -1105,7 +1128,7 @@ moduleB_server <- function(id, processed_data,
       fv6        <- function(x) if (is_ratio_6 && !is.na(x)) round(exp(x), 3) else round(x, 3)
       ci_unit_6  <- if (is_ratio_6) paste0(" (", em_d6, ")") else ""
 
-      function(i) {
+      cache_comparisons(function(i) {
         path_str  <- ad$d6$d6_path[i] %||% ""
         path_p    <- ad$d6$d6_p[i]
         path_text <- if (nzchar(path_str)) {
@@ -1155,7 +1178,7 @@ moduleB_server <- function(id, processed_data,
           if (!is.na(p_val)) p(style = "margin:2px 0;",
             "SIDE p-value: ", strong(round(p_val, 3)))
         )
-      }
+      })
     })
     output$d6_cards <- renderUI({
       ad <- network_domains()

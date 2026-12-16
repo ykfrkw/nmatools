@@ -243,23 +243,27 @@ moduleA_ui <- function(id) {
         textOutput(ns("data_summary")),
         uiOutput(ns("validation_msg"))
       ),
-      h3("Detected format"),
-      div(class = "data-box",
-        div(class = "data-row",
-          textOutput(ns("format_summary")),
-          uiOutput(ns("change_button"))
+      conditionalPanel("output.loaded === 'yes'", ns = ns,
+        h3("Detected format"),
+        div(class = "data-box",
+          div(class = "data-row",
+            textOutput(ns("format_summary")),
+            uiOutput(ns("change_button"))
+          ),
+          div(id = ns("mapping"), hidden = NA,
+            uiOutput(ns("step2_ui")),
+            uiOutput(ns("step3_col_map_ui")),
+            uiOutput(ns("step4_rob_map_ui"))
+          )
         ),
-        div(id = ns("mapping"), hidden = NA,
-          uiOutput(ns("step2_ui")),
-          uiOutput(ns("step3_col_map_ui")),
-          uiOutput(ns("step4_rob_map_ui"))
-        )
-      ),
-      h3("Analysis settings"),
-      uiOutput(ns("nma_settings_ui")),
-      uiOutput(ns("run_analysis_ui"))
+        h3("Analysis settings"),
+        uiOutput(ns("nma_settings_ui")),
+        uiOutput(ns("run_analysis_ui"))
+      )
     ),
-    tags$aside(h3("Preview"), uiOutput(ns("data_preview")))
+    conditionalPanel("output.loaded === 'yes'", ns = ns,
+      tags$aside(h3("Preview"), uiOutput(ns("data_preview")))
+    )
   )
 }
 
@@ -882,6 +886,12 @@ moduleA_server <- function(id, initial_data = NULL) {
       if (identical(data_source(), "file") && !is.data.frame(raw_data())) return(raw_data())
       tryCatch(processed_data(), error = function(e) list(error = conditionMessage(e)))
     })
+
+    output$loaded <- renderText({
+      ready <- !is.null(data_source()) && (data_source() != "file" || is.data.frame(raw_data()))
+      if (ready) "yes" else "no"
+    })
+    outputOptions(output, "loaded", suspendWhenHidden = FALSE)
 
     output$validation_msg <- renderUI({
       req(data_source())

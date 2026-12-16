@@ -34,8 +34,9 @@ test_that("Review confirms only reasoned changes and records one decision per ch
   suppressPackageStartupMessages(source("app.R", local = TRUE, encoding = "UTF-8"))
   shiny::testServer(make_server(), {
     session$flushReact()
-    session$setInputs(`module_a-load_demo` = 1)
+    session$setInputs(`module_a-load_demo` = 1, `module_a-delta` = 1.25)
     session$setInputs(`module_a-run_analysis` = 1)
+    for (i in 1:3) session$flushReact()
     session$elapse(500)
     rows <- function() cinema_b$cinema_results()$merged
     original <- rows()$within_study_bias[1]
@@ -45,8 +46,12 @@ test_that("Review confirms only reasoned changes and records one decision per ch
       session$setInputs(`module_b-open` = c(1, d))
       html <- output[["module_b-detail"]]$html
       expect_match(html, "How this rule works")
-      if (d == 2) expect_match(html, "Small-study effects")
-      if (d == 1) expect_match(html, "TE excl.")
+      expect_match(html, "Loading evidence")
+      session$setInputs(`module_b-view` = "detail")
+      panel <- output[["module_b-panel"]]$html
+      if (d == 4) expect_match(panel, "interval-chart")
+      if (d == 2) expect_match(panel, "Small-study effects")
+      if (d == 1) expect_match(panel, "TE excl.")
     }
     session$setInputs(`module_b-confirm` = list(value = value, reason = " "))
     expect_equal(rows()$within_study_bias[1], original)
@@ -67,5 +72,50 @@ test_that("Review confirms only reasoned changes and records one decision per ch
     session$setInputs(`module_b-report_choice` = list(i = 1, value = "High", reason = "Report"))
     expect_equal(rows()$confidence[1], "High")
     expect_equal(rows()$downgrade_reason[1], "Report")
+  })
+})
+
+test_that("interval zones exclude boundaries touched only at an endpoint", {
+  expect_equal(map_interval(0, c(-1, 1), 1)$ci$zones, 2L)
+  expect_equal(map_interval(-1, c(-2, 0), 1)$ci$zones, 1:2)
+  plot <- map_interval(1, c(0, 2), 1, c(-3, 3))
+  expect_equal(plot$ci$zones, 2:3)
+  expect_equal(plot$prediction$zones, 1:3)
+  expect_equal(plot$point, plot$cuts[2])
+  expect_null(map_interval(0, c(NA, 1), 1))
+})
+
+test_that("detail defers calculations and each Run starts with an empty cache", {
+  withr::local_dir(app_dir)
+  suppressPackageStartupMessages(source("app.R", local = TRUE, encoding = "UTF-8"))
+  # Mock sessions also render hidden overview cards, unlike the browser.
+  render_domain_cards <- function(...) NULL
+  calls <- new.env()
+  calls$n <- 0L
+  cache_comparisons <- function(calculate) {
+    force(calculate)
+    globalenv()$cache_comparisons(function(i) {
+      calls$n <- calls$n + 1L
+      calculate(i)
+    })
+  }
+  environment(moduleB_server) <- environment()
+  shiny::testServer(make_server(), {
+    session$flushReact()
+    session$setInputs(`module_a-load_demo` = 1, `module_a-delta` = 1.25)
+    for (run in 1:2) {
+      session$setInputs(`module_a-run_analysis` = run, `module_b-view` = "table")
+      for (i in 1:3) session$flushReact()
+      session$setInputs(`module_b-open` = c(1, 4))
+      expect_match(output[["module_b-detail"]]$html, "Confirm")
+      session$setInputs(`module_b-view` = "detail")
+      expect_match(output[["module_b-panel"]]$html, "Clinical thresholds")
+      expect_equal(calls$n, 2L * (run - 1L))
+      for (d in c(1, 6, 1, 6)) {
+        session$setInputs(`module_b-open` = c(1, d))
+        session$flushReact()
+      }
+      expect_equal(calls$n, 2L * run)
+    }
   })
 })

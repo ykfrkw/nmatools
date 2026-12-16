@@ -105,7 +105,7 @@ body > .container-fluid { padding: 0 24px; }
 #running li::before { content: ""; width: 16px; height: 16px; }
 #running .done::before { content: "✓"; }
 #running .done, #running .active { color: var(--ink); }
-#running .active::before {
+#running .active::before, .loading-evidence::before {
   border: 2px solid var(--line);
   border-top-color: var(--primary);
   border-radius: 50%;
@@ -113,7 +113,7 @@ body > .container-fluid { padding: 0 24px; }
 }
 @keyframes spin-step { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  #running .active::before { animation: none; }
+  #running .active::before, .loading-evidence::before { animation: none; }
 }
 
 .review h2 { font-size: 18px; font-weight: 600; margin: 8px 0; }
@@ -132,7 +132,10 @@ body > .container-fluid { padding: 0 24px; }
 .signals td { position: relative; padding: 0; height: 1px; }
 .signals .signal { width: 100%; height: 100%; border-radius: var(--radius); padding: 12px 8px; }
 .changed { position: absolute; top: 0; right: 4px; color: var(--primary); }
-.signal:hover, .signal:focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+.signals button { cursor: pointer; border-radius: var(--radius); }
+.signals button:hover, .signals button:focus {
+  outline: 2px solid var(--primary); outline-offset: -2px;
+}
 .signal-tip {
   display: none; position: absolute; z-index: 2; top: 100%; left: 0; width: 280px;
   background: white; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px;
@@ -165,3 +168,21 @@ body > .container-fluid { padding: 0 24px; }
 .apply-rating { float: right; margin-top: 16px; border: 0; background: var(--primary);
   color: white; height: 36px; padding: 0 16px; font-weight: 600; border-radius: var(--radius); }
 .apply-rating:disabled { background: var(--line); color: var(--sub); }
+
+.loading-evidence { display: none; }
+.evidence-panel:empty + .loading-evidence {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 16px;
+}
+.loading-evidence::before { content: ""; width: 16px; height: 16px; }
+.interval-chart { margin-bottom: 16px; }
+.interval-row { display: grid; grid-template-columns: 24px 1fr; align-items: center; gap: 8px; }
+.interval-track { position: relative; height: 32px; background: white; }
+.interval-track > div { position: absolute; }
+.interval-track .zone { height: 100%; border-left: 1px dashed var(--sub); }
+.interval-track .zone:first-child { border: 0; }
+.interval-track .crossed { background: var(--pale); }
+.interval-line { top: 50%; transform: translateY(-50%); border-top: 2px solid var(--primary); }
+.interval-point {
+  top: 50%; transform: translate(-50%, -50%); width: 8px; height: 8px;
+  border-radius: 50%; background: var(--primary);
+}

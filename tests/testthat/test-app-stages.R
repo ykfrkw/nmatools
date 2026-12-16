@@ -23,11 +23,20 @@ test_that("Run opens Review only after demo results arrive and relocks on failur
   })
   shiny::testServer(make_server(), {
     session$flushReact()
+    expect_equal(output[["module_a-loaded"]], "no")
     session$setInputs(navigate = "export")
     expect_equal(current(), "data")
     session$setInputs(`module_a-load_demo` = 1)
     expect_match(output[["module_a-data_summary"]], "9 studies · 3 treatments")
     session$setInputs(`module_a-run_analysis` = 1)
+    for (i in 1:3) {
+      expect_equal(step(), i)
+      expect_true(running())
+      expect_equal(domains_ready(), i >= 2)
+      expect_equal(robmen_ready(), i == 3)
+      session$flushReact()
+    }
+    expect_equal(output[["module_a-loaded"]], "yes")
     expect_null(failure())
     expect_equal(current(), "review")
     expect_equal(nrow(cinema_b$cinema_results()$merged), 3)
@@ -37,6 +46,7 @@ test_that("Run opens Review only after demo results arrive and relocks on failur
     session$setInputs(navigate = "data")
     session$setInputs(`module_a-ref_treatment` = "missing", `module_a-run_analysis` = 2)
     expect_equal(current(), "data")
+    session$flushReact()
     expect_match(failure(), "reference treatment")
     expect_equal(states()[["review"]], "locked")
   })
