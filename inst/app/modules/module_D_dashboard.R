@@ -367,22 +367,16 @@ moduleD_server <- function(id, cinema_module, robmen_module,
       tryCatch(robmen_module$robmen_results(), error = function(e) NULL)
     })
 
-    # merged with suggested_confidence re-computed using the algo from this tab
-    cinema_merged <- reactive({
-      cr   <- cinema_data()
-      m    <- cr$merged
-      algo <- input$algo %||% "standard"
-      n    <- nrow(m)
-      m$suggested_confidence <- sapply(seq_len(n), function(i) {
-        compute_auto_confidence(as.list(m[i, ]), algorithm = algo)
-      })
-      m
-    })
-
-    # Navigate to Module B when user clicks the link in the warning
     observeEvent(input$go_to_cinema_link, {
       if (!is.null(go_to_cinema)) go_to_cinema()
     })
+
+    observeEvent(input$algo, {
+      cinema_module$algorithm(input$algo)
+      record_decision(cinema_module$decision_log, "All comparisons",
+                      "Rule: Downgrade algorithm", "standard", input$algo)
+    })
+    cinema_merged <- reactive(cinema_data()$merged)
 
     # ------------------------------------------------------------------
     # Summary table: D1-D6 + single Confidence + ROB-MEN
@@ -558,92 +552,52 @@ moduleD_server <- function(id, cinema_module, robmen_module,
       })
     })
 
-    # Confidence overrides set directly in the DT table
-    conf_overrides <- reactiveValues(vals = list())
-
-    # ------------------------------------------------------------------
-    # OUTPUT: combined DT
-    # ------------------------------------------------------------------
     output$combined_dt <- renderDT({
       df <- summary_df()
-
-      # Apply conf_overrides to the Confidence column
-      ov <- conf_overrides$vals
-      if (length(ov) > 0) {
-        for (nm in names(ov)) {
-          idx <- which(df$Comparison == nm)
-          if (length(idx) > 0) df$Confidence[idx] <- ov[[nm]]
-        }
-      }
-
+      merged <- cinema_merged()
       pal           <- current_palette()
       domain_cols   <- c("D1: Within-study bias", "D2: Reporting bias",
                          "D3: Indirectness", "D4: Imprecision",
                          "D5: Heterogeneity", "D6: Incoherence")
 
-      conf_col_idx  <- which(names(df) == "Confidence") - 1L  # 0-indexed for DT
-      conf_input_id <- ns("conf_change")
-
-      # Inject palette colours into JS via sprintf so the DT reacts to palette changes
-      cb_js <- sprintf("
-        var confBg  = {'High':'%s','Moderate':'%s','Low':'%s','Very low':'%s'};
-        var confTxt = {'High':'%s','Moderate':'%s','Low':'%s','Very low':'%s'};
-        table.on('change', 'select.conf-select', function() {
-          var row = parseInt($(this).data('row')) + 1;
-          var val = $(this).val();
-          var bg  = confBg[val]  || '%s';
-          var txt = confTxt[val] || '%s';
-          $(this).css({'background-color': bg, 'color': txt});
-          Shiny.setInputValue('%s', {row: row, value: val}, {priority: 'event'});
-        });
-      ",
-        pal$conf[["High"]], pal$conf[["Moderate"]],
-        pal$conf[["Low"]],  pal$conf[["Very low"]],
-        pal$conf_txt[["High"]], pal$conf_txt[["Moderate"]],
-        pal$conf_txt[["Low"]],  pal$conf_txt[["Very low"]],
-        pal$conf[["Not set"]], pal$conf_txt[["Not set"]],
-        conf_input_id
+      df$Confidence <- vapply(seq_len(nrow(df)), function(i) {
+        automatic <- merged$suggested_confidence[i]
+        choice <- cinema_module$confidence_choice(i) %||% ""
+        reason <- merged$downgrade_reason[i]
+        level <- df$Confidence[i]
+        style <- sprintf(
+          "background-color:%s;color:%s;font-weight:bold;width:100%%;",
+          pal$conf[[level]], pal$conf_txt[[level]]
+        )
+        options <- c("High", "Moderate", "Low", "Very low")
+        if (!choice %in% options) choice <- automatic
+        as.character(tagList(
+          tags$select(
+            class = "conf-select", style = style,
+            'data-input' = cinema_module$input_id(paste0("conf_", i)),
+            lapply(options, function(x) {
+              tags$option(value = x, selected = if (x == choice) "selected", x)
+            })
+          ),
+          tags$input(
+            type = "text", value = reason, placeholder = "Override reason",
+            style = "width:100%;", 'data-input' = cinema_module$input_id(paste0("reason_", i))
+          ),
+          if (is_manual_choice(automatic, choice) && !has_reason(reason)) {
+            tags$small(style = "color:#B3261E;", "Reason required to apply this change")
+          }
+        ))
+      }, character(1))
+      dt <- datatable(
+        df, rownames = FALSE, escape = which(names(df) != "Confidence"),
+        callback = JS("
+          table.on('change', '[data-input]', function() {
+            Shiny.setInputValue(this.dataset.input, this.value);
+          });
+        "),
+        options = list(paging = FALSE, scrollX = TRUE, dom = "t", ordering = FALSE),
+        class = "cell-border stripe"
       )
-
-      render_js <- sprintf("function(data, type, row, meta) {
-        if (type !== 'display') return data;
-        var confBg  = {'High':'%s','Moderate':'%s','Low':'%s','Very low':'%s'};
-        var confTxt = {'High':'%s','Moderate':'%s','Low':'%s','Very low':'%s'};
-        var bg  = confBg[data]  || '%s';
-        var txt = confTxt[data] || '%s';
-        var opts = ['High', 'Moderate', 'Low', 'Very low'];
-        var sel = '<select class=\"conf-select\" data-row=\"' + meta.row +
-          '\" style=\"background-color:' + bg +
-          '; color:' + txt +
-          '; font-size:0.9em; padding:2px 6px; border:none;' +
-          ' border-radius:3px; font-weight:bold; cursor:pointer; width:100%%;\">';
-        opts.forEach(function(o) {
-          sel += '<option value=\"' + o + '\"' +
-            (data === o ? ' selected' : '') + '>' + o + '</option>';
-        });
-        sel += '</select>';
-        return sel;
-      }",
-        pal$conf[["High"]], pal$conf[["Moderate"]],
-        pal$conf[["Low"]],  pal$conf[["Very low"]],
-        pal$conf_txt[["High"]], pal$conf_txt[["Moderate"]],
-        pal$conf_txt[["Low"]],  pal$conf_txt[["Very low"]],
-        pal$conf[["Not set"]], pal$conf_txt[["Not set"]]
-      )
-
-      dt <- datatable(df, rownames = FALSE,
-                      callback = JS(cb_js),
-                      options  = list(
-                        pageLength = 20, scrollX = TRUE, dom = "t",
-                        ordering   = FALSE,  # spec-10: rows fixed at netmeta
-                                             # default order; column-header
-                                             # sort is disabled.
-                        columnDefs = list(list(
-                          targets = conf_col_idx,
-                          render  = JS(render_js)
-                        ))
-                      ),
-                      class = "cell-border stripe")
 
       for (col in domain_cols) {
         if (!col %in% names(df)) next
@@ -654,26 +608,8 @@ moduleD_server <- function(id, cinema_module, robmen_module,
           )
       }
 
-      # NOTE: Confidence column colors are applied inline in the JS render function above.
-      # No formatStyle() call here — that would override the inline styles.
-
       dt
     })
-
-    observeEvent(input$conf_change, {
-      info <- input$conf_change
-      if (is.null(info)) return()
-      df   <- summary_df()
-      row  <- info$row
-      val  <- info$value
-      if (is.null(row) || row < 1 || row > nrow(df)) return()
-      comp <- df$Comparison[row]
-      valid_vals <- c("High", "Moderate", "Low", "Very low", "")
-      if (val %in% valid_vals) {
-        conf_overrides$vals[[comp]] <- val
-      }
-    })
-
 
     # ------------------------------------------------------------------
     # OUTPUT: Network graph (base R plot via netmeta::netgraph)
@@ -1291,6 +1227,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         paste0("nmatools_bundle_", format(Sys.Date(), "%Y%m%d"), ".zip")
       },
       content = function(file) {
+        log <- cinema_module$decision_log()
         items <- input$bundle_items
         if (is.null(items) || length(items) == 0) {
           # Avoid an empty ZIP: at least one human-readable file the user
@@ -1300,7 +1237,8 @@ moduleD_server <- function(id, cinema_module, robmen_module,
           writeLines(c("No items were selected.",
                        "Tick at least one box in the Bundle export panel."),
                      file.path(tmp, "README.txt"))
-          zip::zip(zipfile = file, files = "README.txt", root = tmp)
+          files <- c("README.txt", write_missing_logs(tmp, log, character()))
+          zip::zip(zipfile = file, files = files, root = tmp)
           return()
         }
 
@@ -1315,7 +1253,8 @@ moduleD_server <- function(id, cinema_module, robmen_module,
                        "Run the analysis on the Data / NMA tabs first, then",
                        "come back to this tab and download the bundle."),
                      file.path(tmp, "README.txt"))
-          zip::zip(zipfile = file, files = "README.txt", root = tmp)
+          files <- c("README.txt", write_missing_logs(tmp, log, character()))
+          zip::zip(zipfile = file, files = files, root = tmp)
           return()
         }
 
@@ -1454,7 +1393,8 @@ moduleD_server <- function(id, cinema_module, robmen_module,
               subtitle = paste("Generated:", format(Sys.time(),
                                                     "%Y-%m-%d %H:%M")),
               cell_colors      = pack$cell_colors,
-              cell_text_colors = pack$cell_text_colors)
+              cell_text_colors = pack$cell_text_colors,
+              decision_log = log)
             files_in_zip <- c(files_in_zip, fn)
           }, error = function(e) {
             message("summary_docx failed: ", conditionMessage(e))
@@ -1469,7 +1409,8 @@ moduleD_server <- function(id, cinema_module, robmen_module,
             write_table_xlsx(
               pack$df, file.path(stage, fn), sheet = "Summary",
               cell_colors      = pack$cell_colors,
-              cell_text_colors = pack$cell_text_colors)
+              cell_text_colors = pack$cell_text_colors,
+              decision_log = log)
             files_in_zip <- c(files_in_zip, fn)
           }, error = function(e) {
             message("summary_xlsx failed: ", conditionMessage(e))
@@ -1594,6 +1535,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         # are stored as top-level filenames instead of absolute paths.  The
         # {zip} package bundles its own compressor, so this also works on
         # Windows machines without Rtools/an external zip binary.
+        files_in_zip <- c(files_in_zip, write_missing_logs(stage, log, files_in_zip))
         zip::zip(zipfile = file, files = files_in_zip, root = stage)
       }
     )

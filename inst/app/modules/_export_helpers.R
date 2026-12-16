@@ -38,7 +38,8 @@ write_landscape_table_docx <- function(df, file,
                                        subtitle         = NULL,
                                        cell_colors      = NULL,
                                        cell_text_colors = NULL,
-                                       footer           = NULL) {
+                                       footer           = NULL,
+                                       decision_log     = NULL) {
   stopifnot(is.data.frame(df), nrow(df) >= 0)
   if (!requireNamespace("officer", quietly = TRUE))
     stop("officer is required for Word export")
@@ -82,6 +83,8 @@ write_landscape_table_docx <- function(df, file,
   if (!is.null(footer) && nzchar(footer))
     doc <- officer::body_add_par(doc, footer, style = "Normal")
 
+  if (!is.null(decision_log)) doc <- add_decision_section(doc, decision_log)
+
   # Force landscape A4 for the whole document.
   ps <- officer::prop_section(
     page_size    = officer::page_size(orient = "landscape",
@@ -103,7 +106,8 @@ write_landscape_table_docx <- function(df, file,
 write_table_xlsx <- function(df, file,
                              sheet            = "Table",
                              cell_colors      = NULL,
-                             cell_text_colors = NULL) {
+                             cell_text_colors = NULL,
+                             decision_log     = NULL) {
   stopifnot(is.data.frame(df))
   if (!requireNamespace("openxlsx", quietly = TRUE))
     stop("openxlsx is required for Excel export")
@@ -132,6 +136,7 @@ write_table_xlsx <- function(df, file,
     }
   }
   openxlsx::setColWidths(wb, sheet, cols = seq_along(df), widths = "auto")
+  if (!is.null(decision_log)) add_decision_sheet(wb, decision_log)
   openxlsx::saveWorkbook(wb, file = file, overwrite = TRUE)
   invisible(file)
 }
@@ -543,4 +548,42 @@ robmen_pretty_names <- function(df) {
   hit <- names(df) %in% names(map)
   names(df)[hit] <- unname(map[names(df)[hit]])
   df
+}
+
+format_decision_log <- function(log) {
+  if (nrow(log)) return(log)
+  data.frame(Message = "No manual changes were made.")
+}
+
+add_decision_section <- function(doc, log) {
+  table <- flextable::flextable(format_decision_log(log)) %>%
+    flextable::theme_box() %>%
+    flextable::fontsize(size = 9, part = "all") %>%
+    flextable::set_table_properties(layout = "autofit", width = 1)
+  doc <- officer::body_add_par(doc, "Decision log", style = "heading 1")
+  flextable::body_add_flextable(doc, table)
+}
+
+add_decision_sheet <- function(wb, log) {
+  rows <- format_decision_log(log)
+  openxlsx::addWorksheet(wb, "Decision log")
+  openxlsx::writeData(wb, "Decision log", rows)
+  openxlsx::setColWidths(wb, "Decision log", seq_along(rows), widths = "auto")
+}
+
+# A bundle can omit either summary, including when its writer failed.
+write_missing_logs <- function(stage, log, files) {
+  added <- character()
+  if (!any(grepl("^cinema_summary_.*[.]docx$", files))) {
+    doc <- add_decision_section(officer::read_docx(), log)
+    print(doc, target = file.path(stage, "decision_log.docx"))
+    added <- c(added, "decision_log.docx")
+  }
+  if (!any(grepl("^cinema_summary_.*[.]xlsx$", files))) {
+    wb <- openxlsx::createWorkbook()
+    add_decision_sheet(wb, log)
+    openxlsx::saveWorkbook(wb, file.path(stage, "decision_log.xlsx"))
+    added <- c(added, "decision_log.xlsx")
+  }
+  added
 }

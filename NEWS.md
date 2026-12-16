@@ -1,5 +1,7 @@
 # nmatools 0.3.0 (development)
 
+* CINeMA and ROB-MEN overrides now require a reason. Word and Excel exports
+  include a decision log of overrides, reversions and rule changes.
 * ROB-MEN judgements now feed CINeMA Domain 2 and the report right after Run, without opening the ROB-MEN tab first (automatic ratings are used until the table inputs exist).
 
 ## Accessibility
