@@ -35,31 +35,33 @@ library(shinycssloaders)
 library(bslib)
 
 
-# shadcn-inspired bslib theme — Inter font, zinc palette, soft borders
+# Theme values follow docs/5s/DESIGN.md (navy primary, Noto Sans, 6px corners)
 nma_theme <- bslib::bs_theme(
   version       = 5,
-  base_font     = bslib::font_google("Inter"),
-  heading_font  = bslib::font_google("Inter"),
-  font_scale    = 0.95,
-  primary       = "#18181b",
-  secondary     = "#71717a",
-  success       = "#22c55e",
-  info          = "#3b82f6",
-  warning       = "#f59e0b",
-  danger        = "#ef4444",
+  base_font     = bslib::font_google("Noto Sans"),
+  heading_font  = bslib::font_google("Noto Sans"),
+  font_scale    = 0.875,
+  primary       = "#1B2F55",
+  secondary     = "#55617A",
+  success       = "#2F6B3A",
+  info          = "#55617A",
+  warning       = "#8A6A00",
+  danger        = "#B3261E",
   bg            = "#ffffff",
-  fg            = "#09090b",
-  "border-radius"            = "0.5rem",
-  "border-radius-sm"         = "0.375rem",
-  "border-radius-lg"         = "0.75rem",
-  "card-border-color"        = "#e4e4e7",
-  "card-cap-bg"              = "#fafafa",
+  fg            = "#15233A",
+  "link-color"               = "#2D6FA3",
+  "border-color"             = "#C9D3E0",
+  "border-radius"            = "6px",
+  "border-radius-sm"         = "6px",
+  "border-radius-lg"         = "6px",
+  "card-border-color"        = "#C9D3E0",
+  "card-cap-bg"              = "#F3F7FB",
   "btn-padding-y"            = "0.5rem",
   "btn-padding-x"            = "1rem",
-  "input-border-color"       = "#e4e4e7",
-  "input-focus-border-color" = "#18181b",
+  "input-border-color"       = "#C9D3E0",
+  "input-focus-border-color" = "#1B2F55",
   "navbar-bg"                = "#ffffff",
-  "navbar-light-color"       = "#52525b"
+  "navbar-light-color"       = "#55617A"
 )
 
 source("modules/utils.R",            encoding = "UTF-8")  # shared constants and helpers (load first)
@@ -76,11 +78,11 @@ source("modules/module_D_dashboard.R",  encoding = "UTF-8")
 ui <- fluidPage(
   theme = nma_theme,
   tags$div(
-    style = "padding:1.5rem 0; border-bottom:1px solid #e4e4e7; margin-bottom:1rem;",
+    style = "padding:1.5rem 0; border-bottom:1px solid #C9D3E0; margin-bottom:1rem;",
     tags$h1("nmatools",
-            style = "margin:0; font-size:1.5rem; display:inline-block; color:#18181b;"),
+            style = "margin:0; font-size:1.5rem; display:inline-block; color:#1B2F55;"),
     tags$span(
-      style = "color:#71717a; font-size:0.95rem; margin-left:0.75rem;",
+      style = "color:#55617A; font-size:0.95rem; margin-left:0.75rem;",
       "netmeta + CINeMA + ROB-MEN"
     )
   ),
