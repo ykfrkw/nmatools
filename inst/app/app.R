@@ -76,40 +76,49 @@ source("modules/module_B_cinema.R",     encoding = "UTF-8")
 source("modules/module_C_robmen.R",     encoding = "UTF-8")
 source("modules/module_D_dashboard.R",  encoding = "UTF-8")
 
+source("modules/_stages.R", encoding = "UTF-8")
+
 ui <- fluidPage(
   theme = nma_theme,
-  tags$div(
-    style = "padding:1.5rem 0; border-bottom:1px solid #C9D3E0; margin-bottom:1rem;",
-    tags$h1("nmatools",
-            style = "margin:0; font-size:1.5rem; display:inline-block; color:#1B2F55;"),
-    tags$span(
-      style = "color:#55617A; font-size:0.95rem; margin-left:0.75rem;",
-      "netmeta + CINeMA + ROB-MEN"
+  tags$head(
+    tags$link(rel = "stylesheet", href = "shell.css"),
+    tags$script(src = "shell.js")
+  ),
+  tags$header(class = "app-header",
+    strong("nmatools"),
+    tags$nav(uiOutput("steps"), `aria-label` = "Analysis stages"),
+    tags$button(type = "button", class = "btn btn-default", "⚙ Advanced",
+                id = "advanced", `aria-controls` = "drawer", `aria-expanded` = "false",
+                onclick = "togglePanel(this)")
+  ),
+  tags$aside(id = "drawer", hidden = NA,
+    tags$button(type = "button", class = "btn btn-default", "Close",
+                onclick = "document.getElementById('advanced').click()"),
+    h2("Advanced settings"),
+    moduleA_advanced_ui("module_a"),
+    moduleD_palette_ui("module_d")
+  ),
+  div(id = "running", hidden = NA, role = "status",
+    div(
+      h2("Running the analysis"),
+      tags$ol(
+        tags$li("Fitting the network meta-analysis"),
+        tags$li("Assessing the six CINeMA domains"),
+        tags$li("Running ROB-MEN")
+      )
     )
   ),
-  tags$head(tags$style(HTML("
-    .alert { padding:10px; border-radius:0.5rem; margin-bottom:10px; }
-    .alert-info    { background:#eff6ff; border:1px solid #bfdbfe;
-                     color:#1e40af; }
-    .alert-success { background:#f0fdf4; border:1px solid #bbf7d0;
-                     color:#166534; }
-    .alert-warning { background:#fffbeb; border:1px solid #fde68a;
-                     color:#92400e; }
-    .alert-danger  { background:#fef2f2; border:1px solid #fecaca;
-                     color:#991b1b; }
-  "))),
-
-  navbarPage(
-    id    = "main_navbar",
-    title = NULL,  # title rendered by the titlePanel above the navbar
-    tabPanel("Configuration",            moduleA_ui("module_a")),
-    tabPanel("① Within-study bias", moduleB_d1_ui("module_b")),
-    tabPanel("② Reporting bias",    moduleB_d2_ui("module_b")),
-    tabPanel("③ Indirectness",      moduleB_d3_ui("module_b")),
-    tabPanel("④ Imprecision",       moduleB_d4_ui("module_b")),
-    tabPanel("⑤ Heterogeneity",     moduleB_d5_ui("module_b")),
-    tabPanel("⑥ Incoherence",       moduleB_d6_ui("module_b")),
-    tabPanel("Report",                   moduleD_ui("module_d"))
+  tabsetPanel(type = "hidden", id = "stage",
+    tabPanel("data", moduleA_ui("module_a")),
+    tabPanel("review", tabsetPanel(id = "domain_tabs",
+      tabPanel("① Within-study bias", moduleB_d1_ui("module_b")),
+      tabPanel("② Reporting bias",    moduleB_d2_ui("module_b")),
+      tabPanel("③ Indirectness",      moduleB_d3_ui("module_b")),
+      tabPanel("④ Imprecision",       moduleB_d4_ui("module_b")),
+      tabPanel("⑤ Heterogeneity",     moduleB_d5_ui("module_b")),
+      tabPanel("⑥ Incoherence",       moduleB_d6_ui("module_b"))
+    )),
+    tabPanel("export", moduleD_ui("module_d"))
   )
 )
 
@@ -143,12 +152,35 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
     }
   }
   function(input, output, session) {
-    data_a   <- moduleA_server("module_a",
-                               initial_data = initial_data,
-                               go_to_cinema = function() {
-                                 updateNavbarPage(session, "main_navbar",
-                                                  selected = "① Within-study bias")
-                               })
+    current <- reactiveVal("data")
+    completed <- reactiveVal(character())
+    failure <- reactiveVal(NULL)
+    running <- reactiveVal(FALSE)
+    states <- reactive(get_stage_states(current(), completed()))
+    output$steps <- renderUI(build_stage_buttons(states()))
+    output$run_error <- renderUI({
+      req(failure())
+      div(class = "data-error", role = "alert", failure())
+    })
+
+    go_to_stage <- function(id, domain = NULL) {
+      req(id %in% names(states()), states()[[id]] != "locked", !running())
+      if (current() == "review" && id == "export") {
+        completed(union(completed(), "review"))
+      }
+      current(id)
+      updateTabsetPanel(session, "stage", selected = id)
+      if (!is.null(domain)) updateTabsetPanel(session, "domain_tabs", selected = domain)
+    }
+    observeEvent(input$navigate, go_to_stage(input$navigate))
+
+    data_a <- moduleA_server("module_a", initial_data = initial_data)
+    # A replacement file must not unlock results from the previous network.
+    observeEvent(data_a$read_result(), {
+      completed(character())
+      failure(NULL)
+    }, ignoreInit = TRUE, priority = 110)
+
     cinema_b <- moduleB_server("module_b",
                                processed_data = data_a$processed_data,
                                nma_settings   = data_a$nma_settings,
@@ -160,8 +192,7 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                                nma_settings   = data_a$nma_settings,
                                run_trigger    = data_a$run_trigger,
                                go_to_cinema   = function() {
-                                 updateNavbarPage(session, "main_navbar",
-                                                  selected = "② Reporting bias")
+                                 go_to_stage("review", "② Reporting bias")
                                },
                                robmen_defaults = robmen_defaults)
     moduleD_server("module_d",
@@ -169,9 +200,45 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                    robmen_module  = robmen_c,
                    nma_settings_r = data_a$nma_settings,
                    go_to_cinema   = function() {
-                     updateNavbarPage(session, "main_navbar",
-                                      selected = "① Within-study bias")
+                     go_to_stage("review", "① Within-study bias")
                    })
+
+    show_step <- function(step) session$sendCustomMessage("analysisStep", step)
+    fail_run <- function(e) {
+      reason <- trimws(strsplit(conditionMessage(e), "[.][[:space:]]|[\n]")[[1]][1])
+      if (is.na(reason) || !nzchar(reason)) reason <- "Check the input data and settings"
+      failure(paste0("Analysis failed: ", sub("[.]$", "", reason), "."))
+      running(FALSE)
+      go_to_stage("data")
+      show_step(0)
+    }
+
+    # Read the new fit after Module B increments its counter, before domain observers run.
+    observeEvent(data_a$run_trigger(), {
+      completed(character())
+      failure(NULL)
+      running(TRUE)
+      show_step(1)
+      tryCatch({
+        fit <- cinema_b$nma_result()
+        if (is.null(fit$net)) stop(fit$error %||% "Network fitting failed")
+        show_step(2)
+        if (NROW(cinema_b$cinema_results()$merged) == 0) stop("No comparisons to assess")
+        show_step(3)
+      }, error = fail_run)
+    }, ignoreInit = TRUE, priority = 50)
+
+    # Module C updates its network and Egger trigger in normal-priority observers.
+    observeEvent(data_a$run_trigger(), {
+      req(running())
+      tryCatch({
+        if (NROW(robmen_c$robmen_results()) == 0) stop("No ROB-MEN ratings available")
+        running(FALSE)
+        completed("data")
+        go_to_stage("review", "① Within-study bias")
+        show_step(0)
+      }, error = fail_run)
+    }, ignoreInit = TRUE, priority = -10)
   }
 }
 

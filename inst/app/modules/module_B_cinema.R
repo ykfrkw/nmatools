@@ -348,7 +348,7 @@ moduleB_server <- function(id, processed_data,
     observeEvent(
       if (!is.null(run_trigger)) run_trigger() else NULL,
       { run_counter(run_counter() + 1) },
-      ignoreNULL = TRUE, ignoreInit = TRUE
+      ignoreNULL = TRUE, ignoreInit = TRUE, priority = 100
     )
 
     nma_result <- eventReactive(run_counter(), {
@@ -362,53 +362,39 @@ moduleB_server <- function(id, processed_data,
 
       ref_trt <- ref_get()
       if (is.null(ref_trt) || !nzchar(ref_trt)) ref_trt <- df$t1[1]
-      req(ref_trt %in% c(df$t1, df$t2))
+      validate(need(ref_trt %in% c(df$t1, df$t2),
+                    "Select a reference treatment present in the data"))
 
-      withProgress(message = "Running NMA...", value = 0.2, {
+      net_err <- NULL
+      net <- tryCatch(
+        netmeta(
+          TE       = df$y,
+          seTE     = df$se,
+          treat1   = df$t1,
+          treat2   = df$t2,
+          studlab  = df$studlab,
+          reference.group     = ref_trt,
+          sm                  = sm_use,
+          common              = (mt_use == "common"),
+          random              = (mt_use == "random"),
+          method.tau          = tau_get(),
+          details.chkmultiarm = FALSE
+        ),
+        error = function(e) { net_err <<- conditionMessage(e); NULL }
+      )
+      if (is.null(net)) return(list(error = net_err))
 
-        net_err <- NULL
-        net <- tryCatch(
-          netmeta(
-            TE       = df$y,
-            seTE     = df$se,
-            treat1   = df$t1,
-            treat2   = df$t2,
-            studlab  = df$studlab,
-            reference.group     = ref_trt,
-            sm                  = sm_use,
-            common              = (mt_use == "common"),
-            random              = (mt_use == "random"),
-            method.tau          = tau_get(),
-            details.chkmultiarm = FALSE
-          ),
-          error = function(e) { net_err <<- conditionMessage(e); NULL }
-        )
-        if (is.null(net)) return(list(error = net_err))
+      contrib_err <- NULL
+      contrib <- tryCatch(
+        netcontrib(net),
+        error   = function(e) { contrib_err <<- conditionMessage(e); NULL },
+        warning = function(w) suppressWarnings(netcontrib(net))
+      )
 
-        setProgress(value = 0.5, message = "Computing contribution matrix...")
-        contrib_err <- NULL
-        contrib <- tryCatch(
-          netcontrib(net),
-          error   = function(e) { contrib_err <<- conditionMessage(e); NULL },
-          warning = function(w) suppressWarnings(netcontrib(net))
-        )
+      nsplit <- tryCatch(netsplit(net), error = function(e) NULL)
 
-        setProgress(value = 0.8, message = "Computing inconsistency...")
-        nsplit <- tryCatch(netsplit(net), error = function(e) NULL)
-
-        setProgress(value = 1.0, message = "Done.")
-        showNotification(
-          tagList(
-            icon("check-circle", class = "text-success"),
-            strong(" CINeMA analysis complete."),
-            tags$br(),
-            "\u2192 Review results in each Domain tab."
-          ),
-          type = "message", duration = 10
-        )
-        list(net = net, contrib = contrib, contrib_err = contrib_err,
-             nsplit = nsplit, df = df)
-      })
+      list(net = net, contrib = contrib, contrib_err = contrib_err,
+           nsplit = nsplit, df = df)
     }, ignoreInit = TRUE, ignoreNULL = TRUE)
 
     # ------------------------------------------------------------------
@@ -1198,13 +1184,14 @@ moduleB_server <- function(id, processed_data,
     # ------------------------------------------------------------------
     # The CINeMA domains are now top-level navbar tabs (no inner tabset).
     # These helpers are kept for API compatibility but are no-ops; cross-tab
-    # navigation is handled via the parent session's updateNavbarPage() —
+    # navigation is handled via the parent session's updateTabsetPanel() —
     # see app.R's go_to_cinema callback wiring.
     go_to_domain1 <- function() invisible(NULL)
     go_to_domain2 <- function() invisible(NULL)
     go_to_domain3 <- function() invisible(NULL)
 
     return(list(
+      nma_result = nma_result,
       cinema_results = cinema_results,
       decision_log = decision_log,
       algorithm = algorithm,
