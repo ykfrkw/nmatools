@@ -13,3 +13,190 @@ Shiny.addCustomMessageHandler("analysisStep", function(step) {
     item.setAttribute("aria-current", i + 1 === step ? "step" : "false");
   });
 });
+
+function validateJudgement(form) {
+  const selected = form.querySelector('[aria-pressed="true"]');
+  const required = selected && selected.value !== form.dataset.auto;
+  const reason = form.querySelector("textarea");
+  reason.required = !!required;
+  form.querySelector("label span").hidden = !required;
+  const missing = required && !reason.value.trim();
+  form.querySelector('[role="alert"]').hidden = !missing;
+  form.querySelector(".apply-rating").disabled = !selected || missing;
+}
+
+$(document).on("input", ".judgement textarea", function() {
+  validateJudgement(this.closest(".judgement"));
+});
+
+function sendReview(id, value) {
+  Shiny.setInputValue(id, value, {priority: "event"});
+}
+
+Shiny.addCustomMessageHandler("reviewSaved", function(message) {
+  const review = document.getElementById(message.id);
+  const notice = review.querySelector(".review-notice");
+  clearTimeout(notice.timer);
+  notice.hidden = !message.token;
+  notice.timer = setTimeout(() => { notice.hidden = true; }, 5000);
+  notice.querySelector("button").onclick = () => {
+    notice.hidden = true;
+    sendReview(review.dataset.undo, message.token);
+  };
+});
+
+function findSignal(review, target) {
+  return review.querySelector(
+    `.signal[data-row="${target.row}"][data-domain="${target.domain}"]`
+  );
+}
+
+$(document).on("click", ".judgement button", function() {
+  const form = this.closest(".judgement");
+  if (this.matches("[aria-pressed]")) {
+    form.querySelectorAll("[aria-pressed]").forEach(button => {
+      button.setAttribute("aria-pressed", String(button === this));
+    });
+    validateJudgement(form);
+    return;
+  }
+
+  const review = form.closest(".review");
+  const reset = this.matches(".reset-rating");
+  const choice = reset ? this : form.querySelector('[aria-pressed="true"]');
+  const value = reset || !choice ? form.dataset.auto : choice.value;
+  const signal = findSignal(review, form.dataset);
+  if (signal) {
+    signal.textContent = value;
+    if (choice) signal.style.cssText = choice.dataset.style;
+    if (value !== form.dataset.auto) {
+      const mark = document.createElement("span");
+      mark.className = "changed";
+      mark.textContent = "✎";
+      signal.append(mark);
+    }
+  }
+  review.querySelector('.nav a[data-value="table"]').click();
+  sendReview(form.dataset.confirm, {
+    row: Number(form.dataset.row), domain: Number(form.dataset.domain),
+    value, reason: reset ? "" : form.querySelector("textarea").value
+  });
+});
+
+$(document).on("click", ".review [data-back]", function() {
+  sendReview(this.dataset.back, true);
+});
+$(document).on("change", ".review-filters select", function() {
+  sendReview(this.dataset.filter, this.value);
+});
+$(document).on("click", ".review-filters button", function() {
+  sendReview(this.parentElement.querySelector("select").dataset.filter, "All");
+});
+$(document).on("click", ".signals [data-sort]", function() {
+  sendReview(this.dataset.sort, true);
+});
+$(document).on("click", ".shortcut-help", function() {
+  this.closest(".review").querySelector("dialog").showModal();
+});
+
+function focusSignal(signal) {
+  if (!signal) return;
+  signal.focus({preventScroll: true});
+  signal.scrollIntoView({block: "nearest", inline: "nearest"});
+}
+
+$(document).on("shown.bs.tab", ".review .nav a", function() {
+  const review = this.closest(".review");
+  const form = review.querySelector(".judgement");
+  if (this.dataset.value === "detail") {
+    review.querySelector(".review-strip [aria-current]")?.focus();
+  } else if (this.dataset.value === "table" && form) {
+    focusSignal(findSignal(review, form.dataset));
+  }
+});
+
+// Shiny replaces the entire table on save, filter or sort.
+$(document).on("shiny:value", ".review .shiny-html-output", function(event) {
+  if (event.target !== this) return;
+  const scroll = this.querySelector(".signal-scroll");
+  const focused = document.activeElement;
+  if (!scroll && !this.querySelector(".judgement")) return;
+  const ownsFocus = this.contains(focused);
+  const left = scroll?.scrollLeft;
+  const top = scroll?.scrollTop;
+  requestAnimationFrame(() => {
+    const next = this.querySelector(".signal-scroll");
+    if (scroll && next) next.scrollTo(left, top);
+    if (!ownsFocus || document.activeElement !== document.body) return;
+    if (focused.matches(".signal")) {
+      focusSignal(findSignal(this, focused.dataset) || this.querySelector(".signal"));
+    } else if (focused.matches("[data-sort]")) {
+      this.querySelector("[data-sort]")?.focus();
+    } else if (focused.closest(".review-filters")) {
+      this.querySelector(".review-filters select")?.focus();
+    } else if (!scroll) {
+      this.querySelector(".review-strip [aria-current]")?.focus();
+    }
+  });
+});
+
+$(document).on("keydown", function(event) {
+  const review = $(".review:visible")[0];
+  if (!review || event.isComposing || event.originalEvent?.isComposing ||
+      $(".modal:visible, #drawer:visible, #running:visible, dialog[open]").length) return;
+  const target = event.target;
+  const key = event.key;
+  const form = $(review).find(".judgement:visible")[0];
+  const modified = event.ctrlKey || event.metaKey;
+  if (event.altKey) return;
+  if (form && key === "Enter" && modified && target.matches("textarea")) {
+    event.preventDefault();
+    form.querySelector(".apply-rating").click();
+    return;
+  }
+  if (modified) return;
+  if (form && key === "Escape") {
+    event.preventDefault();
+    review.querySelector("[data-back]").click();
+    return;
+  }
+  if (target.matches("textarea, input, select, [contenteditable]")) return;
+  if (key === "?") {
+    event.preventDefault();
+    review.querySelector(".shortcut-help").click();
+    return;
+  }
+  if (target !== document.body && !review.contains(target)) return;
+  if (target.closest(".review-link, .signals thead, .review-filters, a")) return;
+  if (form && /^[1-4]$/.test(key)) {
+    event.preventDefault();
+    form.querySelectorAll(".choices button")[Number(key) - 1]?.click();
+    return;
+  }
+  if (form && key === "Enter") {
+    event.preventDefault();
+    form.querySelector(".apply-rating").click();
+    return;
+  }
+  const signal = form ? findSignal(review, form.dataset) : target.closest(".signal");
+  if (!signal) {
+    if (!form && key.startsWith("Arrow") && $(review).find(".signals:visible").length) {
+      event.preventDefault();
+      focusSignal(review.querySelector(".signal"));
+    }
+    return;
+  }
+  const cell = signal.closest("td");
+  const row = cell.parentElement;
+  const adjacent = {
+    ArrowLeft: cell.previousElementSibling,
+    ArrowRight: cell.nextElementSibling,
+    ArrowUp: row.previousElementSibling?.cells[cell.cellIndex],
+    ArrowDown: row.nextElementSibling?.cells[cell.cellIndex]
+  };
+  if (!Object.hasOwn(adjacent, key)) return;
+  event.preventDefault();
+  const next = adjacent[key]?.querySelector(".signal");
+  if (form) next?.click();
+  else focusSignal(next);
+});

@@ -64,6 +64,7 @@ nma_theme <- bslib::bs_theme(
   "navbar-light-color"       = "#55617A"
 )
 
+source("modules/_review.R", encoding = "UTF-8")
 source("modules/_decisions.R", encoding = "UTF-8")
 source("modules/utils.R",            encoding = "UTF-8")  # shared constants and helpers (load first)
 source("modules/_d1_sens_judge.R",   encoding = "UTF-8")  # pure RoB sensitivity flowchart (used by Module B)
@@ -110,14 +111,7 @@ ui <- fluidPage(
   ),
   tabsetPanel(type = "hidden", id = "stage",
     tabPanel("data", moduleA_ui("module_a")),
-    tabPanel("review", tabsetPanel(id = "domain_tabs",
-      tabPanel("① Within-study bias", moduleB_d1_ui("module_b")),
-      tabPanel("② Reporting bias",    moduleB_d2_ui("module_b")),
-      tabPanel("③ Indirectness",      moduleB_d3_ui("module_b")),
-      tabPanel("④ Imprecision",       moduleB_d4_ui("module_b")),
-      tabPanel("⑤ Heterogeneity",     moduleB_d5_ui("module_b")),
-      tabPanel("⑥ Incoherence",       moduleB_d6_ui("module_b"))
-    )),
+    tabPanel("review", build_review_ui("module_b")),
     tabPanel("export", moduleD_ui("module_d"))
   )
 )
@@ -163,14 +157,13 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
       div(class = "data-error", role = "alert", failure())
     })
 
-    go_to_stage <- function(id, domain = NULL) {
+    go_to_stage <- function(id) {
       req(id %in% names(states()), states()[[id]] != "locked", !running())
       if (current() == "review" && id == "export") {
         completed(union(completed(), "review"))
       }
       current(id)
       updateTabsetPanel(session, "stage", selected = id)
-      if (!is.null(domain)) updateTabsetPanel(session, "domain_tabs", selected = domain)
     }
     observeEvent(input$navigate, go_to_stage(input$navigate))
 
@@ -181,18 +174,22 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
       failure(NULL)
     }, ignoreInit = TRUE, priority = 110)
 
+    fit_trigger <- reactiveVal(0)
+    domains_ready <- reactiveVal(FALSE)
+    robmen_ready <- reactiveVal(FALSE)
     cinema_b <- moduleB_server("module_b",
                                processed_data = data_a$processed_data,
                                nma_settings   = data_a$nma_settings,
-                               run_trigger    = data_a$run_trigger)
+                               run_trigger    = fit_trigger,
+                               domains_ready  = domains_ready)
 
     robmen_c <- moduleC_server("module_c",
                                processed_data = data_a$processed_data,
                                cinema_module  = cinema_b,
                                nma_settings   = data_a$nma_settings,
-                               run_trigger    = data_a$run_trigger,
+                               robmen_ready   = robmen_ready,
                                go_to_cinema   = function() {
-                                 go_to_stage("review", "② Reporting bias")
+                                 go_to_stage("review")
                                },
                                robmen_defaults = robmen_defaults)
     moduleD_server("module_d",
@@ -200,7 +197,7 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                    robmen_module  = robmen_c,
                    nma_settings_r = data_a$nma_settings,
                    go_to_cinema   = function() {
-                     go_to_stage("review", "① Within-study bias")
+                     go_to_stage("review")
                    })
 
     show_step <- function(step) session$sendCustomMessage("analysisStep", step)
@@ -213,32 +210,51 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
       show_step(0)
     }
 
-    # Read the new fit after Module B increments its counter, before domain observers run.
+    # Gate downstream observers until the browser has received their progress step.
+    step <- reactiveVal(0)
+    start_step <- function(next_step) {
+      show_step(next_step)
+      session$onFlushed(function() {
+        if (next_step == 1) fit_trigger(isolate(data_a$run_trigger()))
+        if (next_step == 2) domains_ready(TRUE)
+        if (next_step == 3) robmen_ready(TRUE)
+        step(next_step)
+      }, once = TRUE)
+    }
+
     observeEvent(data_a$run_trigger(), {
+      req(!running())
       completed(character())
       failure(NULL)
       running(TRUE)
-      show_step(1)
-      tryCatch({
-        fit <- cinema_b$nma_result()
-        if (is.null(fit$net)) stop(fit$error %||% "Network fitting failed")
-        show_step(2)
-        if (NROW(cinema_b$cinema_results()$merged) == 0) stop("No comparisons to assess")
-        show_step(3)
-      }, error = fail_run)
-    }, ignoreInit = TRUE, priority = 50)
+      domains_ready(FALSE)
+      robmen_ready(FALSE)
+      step(0)
+      start_step(1)
+    }, ignoreInit = TRUE, priority = 110)
 
-    # Module C updates its network and Egger trigger in normal-priority observers.
-    observeEvent(data_a$run_trigger(), {
-      req(running())
-      tryCatch({
-        if (NROW(robmen_c$robmen_results()) == 0) stop("No ROB-MEN ratings available")
-        running(FALSE)
-        completed("data")
-        go_to_stage("review", "① Within-study bias")
-        show_step(0)
-      }, error = fail_run)
-    }, ignoreInit = TRUE, priority = -10)
+    # Let Module C update its network and Egger trigger before reading its ratings.
+    observeEvent(step(), {
+      req(running(), step() > 0)
+      tryCatch(switch(step(),
+        {
+          fit <- cinema_b$nma_result()
+          if (is.null(fit$net)) stop(fit$error %||% "Network fitting failed")
+          start_step(2)
+        },
+        {
+          if (NROW(cinema_b$cinema_results()$merged) == 0) stop("No comparisons to assess")
+          start_step(3)
+        },
+        {
+          if (NROW(robmen_c$robmen_results()) == 0) stop("No ROB-MEN ratings available")
+          running(FALSE)
+          completed("data")
+          go_to_stage("review")
+          show_step(0)
+        }
+      ), error = fail_run)
+    }, priority = -10)
   }
 }
 

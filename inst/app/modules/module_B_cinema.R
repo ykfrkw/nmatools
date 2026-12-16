@@ -35,26 +35,9 @@ INDIR_BG <- c(
   "high"          = "#FFE0E0"
 )
 
-DOMAIN_CHOICES <- c(
-  "(auto)" = "", "No concerns", "Some concerns",
-  "Major concerns", "Not assessed"
-)
-CONFIDENCE_CHOICES <- c(
-  "(select)" = "", "High", "Moderate", "Low", "Very low"
-)
-
-# --------------------------------------------------------------------------
-# UI FUNCTIONS
-# --------------------------------------------------------------------------
-# Each CINeMA domain is a top-level tab in app.R; the six moduleB_d{1..6}_ui
-# functions below produce the per-tab content. They share a single
-# moduleB_server (one set of reactives) via Shiny module namespacing.
-# --------------------------------------------------------------------------
-
 moduleB_d1_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    uiOutput(ns("nma_error_banner")),
     wellPanel(
       fluidRow(
         column(6,
@@ -98,7 +81,7 @@ moduleB_d1_ui <- function(id) {
       " (statistical significance changes ",
       em("or"), " inflation > threshold); otherwise ",
       strong("No concerns"), "."),
-    h5("Domain 1 Ratings \u2014 Auto-computed + Override"),
+    h5("Domain 1 Ratings \u2014 Automatic"),
     shinycssloaders::withSpinner(uiOutput(ns("d1_override_ui")),
       type = 4, color = "#4472C4")
   )
@@ -107,20 +90,19 @@ moduleB_d1_ui <- function(id) {
 moduleB_d2_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    uiOutput(ns("nma_error_banner")),
     moduleC_ui("module_c"),
     hr(),
     h4("Domain 2 (Reporting bias) \u2014 Final Ratings"),
     p(style = "color:#555; font-size:0.9em;",
       "ROB-MEN ratings above populate this domain automatically.",
-      " Use the bulk buttons or per-comparison overrides for manual adjustment."),
+      " Use the table to change individual judgements."),
     div(style = "display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:12px;",
       actionButton(ns("d2_set_all_no"), "Set all: No concerns",
-        class = "btn btn-success btn-sm"),
+        class = "btn btn-default btn-sm"),
       actionButton(ns("d2_set_all_some"), "Set all: Some concerns",
-        class = "btn btn-warning btn-sm"),
+        class = "btn btn-default btn-sm"),
       actionButton(ns("d2_set_all_major"), "Set all: Major concerns",
-        class = "btn btn-danger btn-sm")
+        class = "btn btn-default btn-sm")
     ),
     shinycssloaders::withSpinner(uiOutput(ns("d2_override_ui")),
       type = 4, color = "#4472C4")
@@ -130,7 +112,6 @@ moduleB_d2_ui <- function(id) {
 moduleB_d3_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    uiOutput(ns("nma_error_banner")),
     wellPanel(
       fluidRow(
         column(6,
@@ -151,7 +132,7 @@ moduleB_d3_ui <- function(id) {
     p(strong("Algorithm:"),
       "Same as D1 but using study-level indirectness ratings.",
       "Requires 'indirectness' column in the input data."),
-    h5("Domain 3 Ratings \u2014 Auto-computed + Override"),
+    h5("Domain 3 Ratings \u2014 Automatic"),
     shinycssloaders::withSpinner(uiOutput(ns("d3_override_ui")),
       type = 4, color = "#4472C4")
   )
@@ -160,7 +141,6 @@ moduleB_d3_ui <- function(id) {
 moduleB_d4_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    uiOutput(ns("nma_error_banner")),
     wellPanel(
       fluidRow(
         column(6,
@@ -189,7 +169,6 @@ moduleB_d4_ui <- function(id) {
 moduleB_d5_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    uiOutput(ns("nma_error_banner")),
     p(strong("Algorithm:"),
       "Count how many zone boundaries (\u00b1\u03b4) the CI and PrI each cross.",
       "PrI crossings \u2212 CI crossings = 0 \u2192 No concerns; 1 \u2192 Some concerns; 2 \u2192 Major concerns.",
@@ -202,7 +181,6 @@ moduleB_d5_ui <- function(id) {
 moduleB_d6_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    uiOutput(ns("nma_error_banner")),
     p(strong("Algorithm (Nikolakopoulou 2020):"),
       strong("Both direct & indirect evidence:"),
       "SIDE p > 0.10 \u2192 No concerns; otherwise count zones shared by",
@@ -225,7 +203,8 @@ moduleB_d6_ui <- function(id) {
 moduleB_server <- function(id, processed_data,
                            nma_settings = NULL,
                            run_trigger  = NULL,
-                           go_to_robmen = NULL) {
+                           go_to_robmen = NULL,
+                           domains_ready = function() TRUE) {
 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -352,6 +331,8 @@ moduleB_server <- function(id, processed_data,
     )
 
     nma_result <- eventReactive(run_counter(), {
+      # ignoreInit would swallow the first Run when nothing reads the fit before it.
+      req(run_counter() > 0)
       res <- processed_data()
       req(!is.null(res), !is.null(res$data), nrow(res$data) > 0)
       df  <- res$data
@@ -395,7 +376,7 @@ moduleB_server <- function(id, processed_data,
 
       list(net = net, contrib = contrib, contrib_err = contrib_err,
            nsplit = nsplit, df = df)
-    }, ignoreInit = TRUE, ignoreNULL = TRUE)
+    }, ignoreNULL = TRUE)
 
     # ------------------------------------------------------------------
     # All pairwise comparisons (canonical t1 < t2 alphabetical ordering)
@@ -418,6 +399,7 @@ moduleB_server <- function(id, processed_data,
     # Auto-computed domains (reactive)
     # ------------------------------------------------------------------
     network_domains <- reactive({
+      req(domains_ready())
       res  <- nma_result()
       req(!is.null(res), !is.null(res$net))
 
@@ -485,7 +467,7 @@ moduleB_server <- function(id, processed_data,
     })
 
     # ------------------------------------------------------------------
-    # D2 sync must not rebuild the other input cards and erase their reasons.
+    # ROB-MEN updates do not require a new network fit.
     auto_domains <- reactive({
       ad <- network_domains()
       comp_labels <- paste(ad$comps$t1, ad$comps$t2, sep = " vs ")
@@ -511,6 +493,36 @@ moduleB_server <- function(id, processed_data,
 
     # Effective cinema results: auto + manual overrides
     # ------------------------------------------------------------------
+    overrides <- reactiveVal(new_overrides())
+    last_save <- reactiveVal(NULL)
+    save_id <- 0L
+    filter <- reactiveVal("All")
+    sorted <- reactiveVal(FALSE)
+    observeEvent(input$filter, {
+      req(input$filter %in% review_filters)
+      filter(input$filter)
+    })
+    observeEvent(input$sort, sorted(!sorted()))
+    cell <- reactiveVal(NULL)
+    panel_cell <- reactiveVal(NULL)
+    bulk_choice <- reactiveVal(NULL)
+    show_view <- function(view) updateTabsetPanel(session, "view", selected = view)
+    back_to_table <- function() {
+      panel_cell(NULL)
+      cell(NULL)
+      show_view("table")
+    }
+    observeEvent(run_counter(), {
+      overrides(new_overrides())
+      last_save(NULL)
+      filter("All")
+      sorted(FALSE)
+      session$sendCustomMessage("reviewSaved", list(id = ns("review"), token = NULL))
+      decision_log(new_decision_log())
+      bulk_choice(NULL)
+      back_to_table()
+    }, ignoreInit = TRUE, priority = 90)
+
     decision_log <- reactiveVal(new_decision_log())
     algorithm <- reactiveVal("standard")
     observeEvent(input$d1_judgement, {
@@ -528,12 +540,8 @@ moduleB_server <- function(id, processed_data,
       n           <- nrow(comps)
       comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
 
-      dn        <- c("within_study_bias", "reporting_bias", "indirectness",
-                     "imprecision", "heterogeneity", "incoherence")
-      auto_col  <- c("domain1","domain2","domain3","domain4","domain5","domain6")
-      ov_prefix <- c("ov_d1","ov_d2","ov_d3","ov_d4","ov_d5","ov_d6")
-      auto_dfs  <- list(ad$d1, ad$d2, ad$d3, ad$d4, ad$d5, ad$d6)
-
+      store <- overrides()
+      dn <- review_cols[1:6]
       merged <- data.frame(
         comparison    = comp_labels,
         evidence_type = ad$evidence_type,
@@ -542,11 +550,8 @@ moduleB_server <- function(id, processed_data,
       )
 
       for (di in seq_along(dn)) {
-        merged[[dn[di]]] <- sapply(seq_len(n), function(i) {
-          ov <- input[[paste0(ov_prefix[di], "_", i)]]
-          reason <- input[[paste0("reason_d", di, "_", i)]]
-          resolve_rating(auto_dfs[[di]][[auto_col[di]]][i], ov, reason)
-        })
+        automatic <- get_automatic(ad, merged, di)
+        merged[[dn[di]]] <- read_override(store, di, comp_labels, automatic)$final
       }
 
       # Suggested confidence (D1-D6, anti-double-counting)
@@ -555,29 +560,13 @@ moduleB_server <- function(id, processed_data,
         compute_auto_confidence(as.list(merged[i, ]), algorithm = algo)
       })
 
-      # Final confidence: manual only
-      merged$confidence <- sapply(seq_len(n), function(i) {
-        conf <- input[[paste0("conf_", i)]]
-        reason <- input[[paste0("reason_", i)]]
-        resolve_rating(merged$suggested_confidence[i], conf, reason, confidence = TRUE)
-      })
-
-      # Downgrade reason (overall, from confidence panel)
-      merged$downgrade_reason <- sapply(seq_len(n), function(i) {
-        r <- input[[paste0("reason_", i)]]
-        if (!is.null(r)) r else ""
-      })
-
-      # Per-domain override reasons
-      dn_reason_prefix <- c("reason_d1", "reason_d2", "reason_d3",
-                            "reason_d4", "reason_d5", "reason_d6")
-      dn_reason_col    <- paste0(dn, "_reason")
-      for (di in seq_along(dn)) {
-        rp <- dn_reason_prefix[di]
-        merged[[dn_reason_col[di]]] <- sapply(seq_len(n), function(i) {
-          r <- input[[paste0(rp, "_", i)]]
-          if (!is.null(r) && nzchar(r)) r else ""
-        })
+      conf <- read_override(store, 7, comp_labels, merged$suggested_confidence)
+      merged$confidence <- conf$final
+      merged$downgrade_reason <- conf$reason
+      for (di in 1:6) {
+        merged[[review_reasons[di]]] <- read_override(
+          store, di, comp_labels, get_automatic(ad, merged, di)
+        )$reason
       }
 
       # Network estimates for all pairs
@@ -607,9 +596,6 @@ moduleB_server <- function(id, processed_data,
     })
 
     # ------------------------------------------------------------------
-    # OUTPUT: NMA status / error banner — embedded at the top of every
-    # domain tab. Returns NULL when NMA succeeded and no run is required,
-    # otherwise renders an info or danger alert.
     # ------------------------------------------------------------------
     output$nma_error_banner <- renderUI({
       res <- nma_result()
@@ -628,25 +614,121 @@ moduleB_server <- function(id, processed_data,
     })
 
     # ------------------------------------------------------------------
-    observe({
-      ad <- auto_domains()
-      merged <- cinema_results()$merged
-      items <- c("D1: Within-study bias", "D2: Reporting bias", "D3: Indirectness",
-                 "D4: Imprecision", "D5: Heterogeneity", "D6: Incoherence")
-      for (i in seq_len(nrow(merged))) {
-        for (di in seq_along(items)) {
-          key <- paste0("d", di, "_", i)
-          choice <- input[[paste0("ov_", key)]]
-          if (is.null(choice)) next
-          automatic <- ad[[paste0("d", di)]][[paste0("domain", di)]][i]
-          record_decision(decision_log, merged$comparison[i], items[di], automatic,
-                          choice, input[[paste0("reason_", key)]] %||% "")
-        }
-        record_decision(decision_log, merged$comparison[i], "Confidence",
-                        merged$suggested_confidence[i], input[[paste0("conf_", i)]],
-                        merged$downgrade_reason[i])
+    save_rating <- function(d, i, value, reason, bulk = FALSE) {
+      rows <- cinema_results()$merged
+      auto <- get_automatic(auto_domains(), rows, d)[i]
+      req(all(i %in% seq_len(nrow(rows))), is.character(value), length(value) == 1,
+          is.character(reason), length(reason) == 1,
+          value %in% get_choices(d) || (!bulk && value == auto))
+      if (bulk || is_manual_choice(auto, value)) req(has_reason(reason))
+      comparisons <- rows$comparison[i]
+      store <- write_override(overrides(), d, comparisons, auto, value, reason, bulk)
+      result <- read_override(store, d, comparisons, auto)
+      item <- if (d == 7) "Confidence" else paste0("D", d, ": ", review_names[d])
+      if (bulk) {
+        time <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+        decision_log(rbind(decision_log(), data.frame(
+          time, comparison = comparisons, item, automatic = auto, final = result$final,
+          reason = result$reason, action = "Bulk override"
+        )))
+      } else {
+        record_decision(decision_log, comparisons, item, auto, result$final, result$reason)
+      }
+      save_id <<- save_id + 1L
+      last_save(list(token = save_id, store = overrides(), d = d, i = i, item = item))
+      overrides(store)
+    }
+
+    notify_save <- function() {
+      session$sendCustomMessage("reviewSaved", list(id = ns("review"), token = save_id))
+    }
+
+    observeEvent(input$undo, {
+      saved <- req(last_save())
+      req(identical(as.numeric(input$undo), as.numeric(saved$token)))
+      rows <- cinema_results()$merged
+      comparisons <- rows$comparison[saved$i]
+      auto <- get_automatic(auto_domains(), rows, saved$d)[saved$i]
+      restored <- read_override(saved$store, saved$d, comparisons, auto)
+      decision_log(rbind(decision_log(), data.frame(
+        time = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+        comparison = comparisons, item = saved$item, automatic = auto,
+        final = restored$final, reason = restored$reason, action = "Undo"
+      )))
+      overrides(saved$store)
+      last_save(NULL)
+    })
+
+    observeEvent(input$report_choice, {
+      x <- input$report_choice
+      req(is.numeric(x$i), length(x$i) == 1)
+      save_rating(7, x$i, x$value, x$reason)
+      last_save(NULL)
+    })
+
+    observeEvent(input$back, back_to_table())
+    observeEvent(input$open, {
+      x <- unlist(input$open, use.names = FALSE)
+      req(is.numeric(x), length(x) == 2, x[2] %in% 1:7)
+      if (x[1] == 0 && x[2] <= 6) {
+        show_view(paste0("d", x[2]))
+      } else {
+        req(x[1] %in% seq_len(nrow(cinema_results()$merged)))
+        target <- as.integer(x)
+        panel_cell(NULL)
+        cell(target)
+        session$onFlushed(function() {
+          if (!identical(isolate(cell()), target)) return()
+          show_view("detail")
+          panel_cell(target)
+        }, once = TRUE)
       }
     })
+    observeEvent(input$confirm, {
+      x <- req(cell())
+      if (!is.null(input$confirm$row)) {
+        req(x[1] == input$confirm$row, x[2] == input$confirm$domain)
+      }
+      save_rating(x[2], x[1], input$confirm$value, input$confirm$reason)
+      notify_save()
+      back_to_table()
+    })
+
+    evidence <- reactive({
+      ad <- auto_domains()
+      cr <- cinema_results()
+      cm <- get_contrib_matrix(ad$contrib)
+      studies <- build_study_iv_table(ad$df)
+      lapply(seq_len(nrow(cr$merged)), function(i) {
+        get_evidence(ad, cr, robmen_ratings(), delta_get(), sm_get(), i, studies, cm)
+      })
+    })
+    output$signals <- renderUI({
+      build_signals(ns, cinema_results()$merged, evidence(), auto_domains()$d6$global[1],
+                    filter(), sorted())
+    })
+    output$detail <- renderUI({
+      x <- req(cell())
+      i <- x[1]
+      d <- x[2]
+      e <- evidence()[[i]]
+      row <- cinema_results()$merged[i, ]
+      build_detail(ns, row, i, d, e)
+    })
+    outputOptions(output, "detail", suspendWhenHidden = FALSE)
+
+    output$panel <- renderUI({
+      x <- panel_cell()
+      if (is.null(x) || !identical(input$view, "detail")) return(NULL)
+      i <- x[1]
+      d <- x[2]
+      extra <- switch(as.character(d),
+        "1" = sensitivity()(i),
+        "6" = incoherence()(i)
+      )
+      build_evidence(evidence()[[i]], d, cinema_results()$merged[i, ], extra, algorithm())
+    })
+    outputOptions(output, "panel", suspendWhenHidden = FALSE)
 
     # ------------------------------------------------------------------
     # D1 debug message
@@ -842,7 +924,7 @@ moduleB_server <- function(id, processed_data,
     # ------------------------------------------------------------------
     # D1 outputs
     # ------------------------------------------------------------------
-    output$d1_override_ui <- renderUI({
+    sensitivity <- reactive({
       ad <- network_domains(); req(!is.null(ad))
       comp_labels <- paste(ad$comps$t1, ad$comps$t2, sep = " vs ")
 
@@ -853,9 +935,7 @@ moduleB_server <- function(id, processed_data,
       need_ok <- !is.na(te_col) && !is.na(se_col) &&
                  all(c("t1", "t2", "rob") %in% names(df))
       if (!need_ok) {
-        return(render_override_ui(ns, "ov_d1", comp_labels, ad$d1$domain1,
-                                  evidence_types = ad$evidence_type,
-                                  reason_prefix = "reason_d1"))
+        return(function(i) p("Sensitivity analysis unavailable."))
       }
       pick_sm <- function(x) {
         if (is.null(x)) return(NA_character_)
@@ -969,39 +1049,38 @@ moduleB_server <- function(id, processed_data,
         out
       }
 
-      card_extra_fn <- sens_extra
-
-      render_domain_cards(
-        n              = nrow(ad$comps),
-        comps          = ad$comps,
-        evidence_type  = ad$evidence_type,
-        auto_vals      = ad$d1$domain1,
-        ns_func        = ns,
-        ov_prefix      = "ov_d1",
-        card_extra     = card_extra_fn,
-        reason_prefix  = "reason_d1",
-        selected_vals  = ad$d1$domain1
-      )
+      cache_comparisons(sens_extra)
     })
-
-    # ------------------------------------------------------------------
-    # D2 outputs + set-all observers
-    # ------------------------------------------------------------------
+    output$d1_override_ui <- renderUI({
+      ad <- network_domains()
+      render_domain_cards(nrow(ad$comps), ad$comps, ad$evidence_type, ad$d1$domain1,
+                          sensitivity())
+    })
     output$d2_override_ui <- renderUI({
-      ad <- auto_domains(); req(!is.null(ad))
-      comp_labels <- paste(ad$comps$t1, ad$comps$t2, sep = " vs ")
-      render_override_ui(ns, "ov_d2", comp_labels, ad$d2$domain2,
-                         evidence_types = ad$evidence_type,
-                         na_label = "indirect: N/A",
-                         reason_prefix = "reason_d2")
+      ad <- auto_domains()
+      render_domain_cards(nrow(ad$comps), ad$comps, ad$evidence_type,
+                          cinema_results()$merged$reporting_bias)
     })
 
     d2_set_all <- function(val) {
-      ad <- tryCatch(auto_domains(), error = function(e) NULL)
-      if (is.null(ad)) return()
-      for (i in seq_len(nrow(ad$comps)))
-        updateSelectInput(session, paste0("ov_d2_", i), selected = val)
+      bulk_choice(val)
+      showModal(modalDialog(
+        title = paste("Set all:", val),
+        textAreaInput(ns("bulk_reason"), "Reason (required)", width = "100%"),
+        footer = tagList(modalButton("Cancel"), actionButton(ns("bulk_apply"), "Confirm"))
+      ))
     }
+    observeEvent(input$bulk_apply, {
+      if (!has_reason(input$bulk_reason)) {
+        showNotification("Reason required to apply this change", type = "error")
+        return()
+      }
+      save_rating(2, seq_len(nrow(cinema_results()$merged)), req(bulk_choice()),
+                  input$bulk_reason, bulk = TRUE)
+      notify_save()
+      bulk_choice(NULL)
+      removeModal()
+    })
     observeEvent(input$d2_set_all_no,    d2_set_all("No concerns"))
     observeEvent(input$d2_set_all_some,  d2_set_all("Some concerns"))
     observeEvent(input$d2_set_all_major, d2_set_all("Major concerns"))
@@ -1011,10 +1090,7 @@ moduleB_server <- function(id, processed_data,
     # ------------------------------------------------------------------
     output$d3_override_ui <- renderUI({
       ad <- network_domains(); req(!is.null(ad))
-      comp_labels <- paste(ad$comps$t1, ad$comps$t2, sep = " vs ")
-      render_override_ui(ns, "ov_d3", comp_labels, ad$d3$domain3,
-                         evidence_types = ad$evidence_type,
-                         reason_prefix = "reason_d3")
+      render_domain_cards(nrow(ad$comps), ad$comps, ad$evidence_type, ad$d3$domain3)
     })
 
     # ------------------------------------------------------------------
@@ -1034,7 +1110,7 @@ moduleB_server <- function(id, processed_data,
       ci_unit   <- if (is_ratio) paste0(" (", em, " scale)") else ""
 
       render_domain_cards(
-        n, ad$comps, ad$evidence_type, ad$d4$domain4, ns, "ov_d4",
+        n, ad$comps, ad$evidence_type, ad$d4$domain4,
         card_extra = function(i) {
           te <- te_df$TE[i]; lo <- te_df$lower[i]; hi <- te_df$upper[i]
           if (any(is.na(c(te, lo, hi)))) return(NULL)
@@ -1045,8 +1121,7 @@ moduleB_server <- function(id, processed_data,
             p(style = "margin:2px 0; font-style:italic; font-size:0.9em;",
               imprecision_zone_text(te, lo, hi, delta, is_ratio = is_ratio))
           )
-        },
-        reason_prefix = "reason_d4"
+        }
       )
     })
 
@@ -1066,7 +1141,7 @@ moduleB_server <- function(id, processed_data,
       ci_unit_5  <- if (is_ratio_5) paste0(" (", em_d5, ")") else ""
 
       render_domain_cards(
-        n, ad$comps, ad$evidence_type, ad$d5$domain5, ns, "ov_d5",
+        n, ad$comps, ad$evidence_type, ad$d5$domain5,
         card_extra = function(i) {
           t1i <- ad$comps$t1[i]; t2i <- ad$comps$t2[i]
           lo_ci <- tryCatch(net$lower.random[t1i, t2i], error = function(e) NA_real_)
@@ -1081,121 +1156,90 @@ moduleB_server <- function(id, processed_data,
             p(style = "margin:2px 0; font-style:italic; font-size:0.9em;",
               heterogeneity_zone_text(lo_ci, hi_ci, lo_pri, hi_pri, delta))
           )
-        },
-        reason_prefix = "reason_d5"
+        }
       )
     })
 
     # ------------------------------------------------------------------
     # D6 per-comparison cards (Incoherence — fully auto-evaluated)
     # ------------------------------------------------------------------
-    output$d6_cards <- renderUI({
+    incoherence <- reactive({
       ad     <- network_domains();   req(!is.null(ad))
       cr <- isolate(cinema_results())
-      n      <- nrow(ad$comps)
       nsplit <- ad$nsplit
       em_d6      <- sm_get()
       is_ratio_6 <- em_d6 %in% c("OR", "RR")
       fv6        <- function(x) if (is_ratio_6 && !is.na(x)) round(exp(x), 3) else round(x, 3)
       ci_unit_6  <- if (is_ratio_6) paste0(" (", em_d6, ")") else ""
 
-      render_domain_cards(
-        n, ad$comps, ad$evidence_type, ad$d6$domain6, ns, "ov_d6",
-        reason_prefix  = "reason_d6",
-        selected_vals  = ad$d6$domain6,
-        card_extra = function(i) {
-          # Auto-computed D6 rating badge
-          auto_rating  <- ad$d6$domain6[i]
-          badge_bg     <- CINEMA_COLOURS[auto_rating]
-          badge_col    <- CINEMA_TEXT[auto_rating]
-          if (is.na(badge_bg))  badge_bg  <- "#BFBFBF"
-          if (is.na(badge_col)) badge_col <- "white"
+      cache_comparisons(function(i) {
+        path_str  <- ad$d6$d6_path[i] %||% ""
+        path_p    <- ad$d6$d6_p[i]
+        path_text <- if (nzchar(path_str)) {
+          p_part <- if (!is.na(path_p))
+            paste0(" (p = ", format(round(path_p, 3), nsmall = 3), ")") else ""
+          p(style = "margin:2px 0; color:#555;",
+            em("Decision route: "), path_str, p_part)
+        } else NULL
 
-          rating_badge_ui <- div(style = "margin-bottom:6px;",
-            "Auto-computed: ",
-            tags$span(
-              style = paste0("background:", badge_bg, "; color:", badge_col,
-                             "; padding:2px 10px; border-radius:3px;",
-                             " font-size:0.88em; font-weight:bold;"),
-              auto_rating
-            )
-          )
-
-          path_str  <- ad$d6$d6_path[i] %||% ""
-          path_p    <- ad$d6$d6_p[i]
-          path_text <- if (nzchar(path_str)) {
-            p_part <- if (!is.na(path_p))
-              paste0(" (p = ", format(round(path_p, 3), nsmall = 3), ")") else ""
-            p(style = "margin:2px 0; color:#555;",
-              em("Decision route: "), path_str, p_part)
-          } else NULL
-
-          if (is.null(nsplit)) {
-            return(tagList(rating_badge_ui, path_text,
-                           p(em("Node-splitting not available."))))
-          }
-          t1i  <- ad$comps$t1[i]; t2i <- ad$comps$t2[i]
-          lbls <- nsplit$comparison
-          idx  <- which(lbls == paste(t1i, t2i, sep = ":") |
-                        lbls == paste(t2i, t1i, sep = ":"))
-
-          if (ad$evidence_type[i] == "indirect") {
-            return(tagList(rating_badge_ui, path_text,
-                           p(em("No direct evidence — global test used for D6."))))
-          }
-          if (length(idx) == 0) {
-            return(tagList(rating_badge_ui, path_text,
-                           p(em("No node-splitting result for this pair."))))
-          }
-
-          sv <- function(x) { v <- tryCatch(x, error = function(e) NA_real_)
-                               if (length(v) == 0) NA_real_ else v }
-          d_lo  <- sv(nsplit$direct.random$lower[idx[1]])
-          d_hi  <- sv(nsplit$direct.random$upper[idx[1]])
-          i_lo  <- sv(nsplit$indirect.random$lower[idx[1]])
-          i_hi  <- sv(nsplit$indirect.random$upper[idx[1]])
-          # netmeta v3.x: SIDE p-values are in compare.random$p
-          p_val <- sv(nsplit$compare.random$p[idx[1]])
-          nma_lo <- sv(cr$te_df$lower[i])
-          nma_hi <- sv(cr$te_df$upper[i])
-
-          tagList(
-            rating_badge_ui,
-            path_text,
-            p(style = "margin:2px 0;",
-              "NMA 95% CI", ci_unit_6, ": [", fv6(nma_lo), ", ", fv6(nma_hi), "]"),
-            if (!is.na(d_lo)) p(style = "margin:2px 0;",
-              "Direct 95% CI", ci_unit_6, ": [", fv6(d_lo), ", ", fv6(d_hi), "]"),
-            if (!is.na(i_lo)) p(style = "margin:2px 0;",
-              "Indirect 95% CI", ci_unit_6, ": [", fv6(i_lo), ", ", fv6(i_hi), "]"),
-            if (!is.na(p_val)) p(style = "margin:2px 0;",
-              "SIDE p-value: ", strong(round(p_val, 3)))
-          )
+        if (is.null(nsplit)) {
+          return(tagList(path_text,
+                         p(em("Node-splitting not available."))))
         }
-      )
+        t1i  <- ad$comps$t1[i]; t2i <- ad$comps$t2[i]
+        lbls <- nsplit$comparison
+        idx  <- which(lbls == paste(t1i, t2i, sep = ":") |
+                      lbls == paste(t2i, t1i, sep = ":"))
+
+        if (ad$evidence_type[i] == "indirect") {
+          return(tagList(path_text,
+                         p(em("No direct evidence — global test used for D6."))))
+        }
+        if (length(idx) == 0) {
+          return(tagList(path_text,
+                         p(em("No node-splitting result for this pair."))))
+        }
+
+        sv <- function(x) { v <- tryCatch(x, error = function(e) NA_real_)
+                             if (length(v) == 0) NA_real_ else v }
+        d_lo  <- sv(nsplit$direct.random$lower[idx[1]])
+        d_hi  <- sv(nsplit$direct.random$upper[idx[1]])
+        i_lo  <- sv(nsplit$indirect.random$lower[idx[1]])
+        i_hi  <- sv(nsplit$indirect.random$upper[idx[1]])
+        # netmeta v3.x: SIDE p-values are in compare.random$p
+        p_val <- sv(nsplit$compare.random$p[idx[1]])
+        nma_lo <- sv(cr$te_df$lower[i])
+        nma_hi <- sv(cr$te_df$upper[i])
+
+        tagList(
+          path_text,
+          p(style = "margin:2px 0;",
+            "NMA 95% CI", ci_unit_6, ": [", fv6(nma_lo), ", ", fv6(nma_hi), "]"),
+          if (!is.na(d_lo)) p(style = "margin:2px 0;",
+            "Direct 95% CI", ci_unit_6, ": [", fv6(d_lo), ", ", fv6(d_hi), "]"),
+          if (!is.na(i_lo)) p(style = "margin:2px 0;",
+            "Indirect 95% CI", ci_unit_6, ": [", fv6(i_lo), ", ", fv6(i_hi), "]"),
+          if (!is.na(p_val)) p(style = "margin:2px 0;",
+            "SIDE p-value: ", strong(round(p_val, 3)))
+        )
+      })
+    })
+    output$d6_cards <- renderUI({
+      ad <- network_domains()
+      render_domain_cards(nrow(ad$comps), ad$comps, ad$evidence_type, ad$d6$domain6,
+                          incoherence())
     })
 
-    # ------------------------------------------------------------------
-    # D6: auto-computed values are set as initial selected in render_domain_cards
-    # via selected_vals = ad$d6$domain6 (no observeEvent needed)
-
-    # ------------------------------------------------------------------
-    # RETURN
-    # ------------------------------------------------------------------
-    # The CINeMA domains are now top-level navbar tabs (no inner tabset).
-    # These helpers are kept for API compatibility but are no-ops; cross-tab
-    # navigation is handled via the parent session's updateTabsetPanel() —
-    # see app.R's go_to_cinema callback wiring.
-    go_to_domain1 <- function() invisible(NULL)
-    go_to_domain2 <- function() invisible(NULL)
-    go_to_domain3 <- function() invisible(NULL)
+    go_to_domain1 <- function() show_view("d1")
+    go_to_domain2 <- function() show_view("d2")
+    go_to_domain3 <- function() show_view("d3")
 
     return(list(
       nma_result = nma_result,
       cinema_results = cinema_results,
       decision_log = decision_log,
       algorithm = algorithm,
-      confidence_choice = function(i) input[[paste0("conf_", i)]],
+      confidence_choice = function(i) cinema_results()$merged$confidence[i],
       input_id = ns,
       set_robmen     = set_robmen,
       go_to_domain1  = go_to_domain1,
@@ -1571,6 +1615,7 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta) {
   # Returns list(rating, p, path) so the per-comparison loop can surface
   # the underlying judgement route in the UI.
   # ----------------------------------------------------------------
+  global <- "Unavailable"
   global_info <- tryCatch({
     decomp <- decomp.design(net)
     q_obj  <- decomp$Q.inc.random
@@ -1586,6 +1631,7 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta) {
         NA_real_
       }
       p <- extract_p(q_obj)
+      if (!is.na(p) && length(q_obj$Q)) global <- sprintf("Q = %.3g, p = %.3g", q_obj$Q, p)
       r <- if (is.na(p))           "Major concerns"
            else if (p > 0.10)      "No concerns"
            else if (p > 0.05)      "Some concerns"
@@ -1646,6 +1692,7 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta) {
   data.frame(
     comparison = comp_labels,
     domain6    = vapply(results_list, `[[`, character(1), "rating"),
+    global     = global,
     d6_path    = vapply(results_list, `[[`, character(1), "path"),
     d6_p       = vapply(results_list,
                         function(x) as.numeric(x$p %||% NA_real_),
@@ -1713,126 +1760,15 @@ compute_auto_confidence <- function(domains, algorithm = "standard") {
 }
 
 # ----------------------------------------------------------------------------
-# render_domain_cards: card-style UI for D4/D5/D6 per-comparison.
-# ----------------------------------------------------------------------------
-render_domain_cards <- function(n, comps, evidence_type, auto_vals,
-                                ns_func, ov_prefix, card_extra = NULL,
-                                reason_prefix = NULL, selected_vals = NULL) {
-  comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
-
-  card_color   <- function(r) switch(r, "No concerns" = "#e8f5e9",
-    "Some concerns" = "#fff8e1", "Major concerns" = "#ffebee", "#f8f9fa")
-  border_color <- function(r) switch(r, "No concerns" = "#c8e6c9",
-    "Some concerns" = "#ffe082", "Major concerns" = "#ffcdd2", "#e0e0e0")
-
+render_domain_cards <- function(n, comps, evidence_type, auto_vals, card_extra = NULL) {
   tagList(lapply(seq_len(n), function(i) {
-    rating <- auto_vals[i]
-    init_sel <- if (!is.null(selected_vals) && length(selected_vals) >= i &&
-                    nzchar(selected_vals[i])) selected_vals[i] else ""
-    div(
-      style = paste0("background:", card_color(rating), ";",
-                     " border:1px solid ", border_color(rating), ";",
-                     " border-radius:4px; padding:8px 10px; margin-bottom:6px;"),
-      fluidRow(
-        column(5,
-          strong(comp_labels[i]),
-          span(style = "margin-left:6px; font-size:0.82em; color:#666;",
-               paste0("(", evidence_type[i], ")"))
-        ),
-        column(4,
-          selectInput(
-            ns_func(paste0(ov_prefix, "_", i)), label = NULL,
-            choices  = DOMAIN_CHOICES, selected = init_sel, width = "100%"
-          )
-        ),
-        if (!is.null(reason_prefix)) {
-          column(3,
-            render_reason(
-              ns_func(paste0(ov_prefix, "_", i)),
-              ns_func(paste0(reason_prefix, "_", i)), rating
-            )
-          )
-        }
-      ),
-      if (!is.null(card_extra)) card_extra(i)
-    )
+    div(class = "review-panel",
+        strong(paste(comps$t1[i], "vs", comps$t2[i])), paste0("(", evidence_type[i], ")"),
+        span(class = "rating", style = get_rating_style(auto_vals[i]), auto_vals[i]),
+        if (!is.null(card_extra)) card_extra(i))
   }))
 }
 
-# ----------------------------------------------------------------------------
-# render_override_ui: card-style override for D1/D2/D3.
-# Shows auto-value badge + override dropdown + optional reason field per row.
-# ----------------------------------------------------------------------------
-render_override_ui <- function(ns_func, prefix, comp_labels, auto_vals,
-                               evidence_types = NULL, na_label = NULL,
-                               reason_prefix = NULL) {
-  tagList(
-    p(em("Auto-computed ratings shown below.",
-         "Use the dropdown to override; leave '(auto)' to use computed value.")),
-    lapply(seq_along(comp_labels), function(i) {
-      rating <- as.character(auto_vals[i])
-      bg <- switch(rating,
-        "No concerns"    = "#e8f5e9",
-        "Some concerns"  = "#fff8e1",
-        "Major concerns" = "#ffebee",
-        "#f5f5f5"
-      )
-      border <- switch(rating,
-        "No concerns"    = "#c8e6c9",
-        "Some concerns"  = "#ffe082",
-        "Major concerns" = "#ffcdd2",
-        "#e0e0e0"
-      )
-      badge_bg    <- CINEMA_COLOURS[rating]
-      badge_color <- CINEMA_TEXT[rating]
-      if (is.na(badge_bg))    badge_bg    <- "#BFBFBF"
-      if (is.na(badge_color)) badge_color <- "white"
-
-      ev  <- if (!is.null(evidence_types)) evidence_types[i] else "mixed"
-      note <- if (!is.null(na_label) && ev == "indirect")
-                span(style = "font-size:0.8em; color:#888; margin-left:6px;", na_label)
-              else NULL
-
-      div(
-        style = paste0("background:", bg, "; border:1px solid ", border,
-                       "; border-radius:4px; padding:6px 10px; margin-bottom:5px;"),
-        fluidRow(
-          column(4,
-            strong(comp_labels[i]),
-            span(style = "margin-left:6px; font-size:0.8em; color:#666;",
-                 paste0("(", ev, ")")),
-            note
-          ),
-          column(2,
-            span(
-              style = paste0("background:", badge_bg,
-                "; color:", badge_color,
-                "; padding:2px 8px; border-radius:3px; font-size:0.85em;",
-                "; display:inline-block; margin-top:4px;"),
-              if (nzchar(rating)) rating else "\u2014"
-            )
-          ),
-          column(3,
-            selectInput(
-              ns_func(paste0(prefix, "_", i)), label = NULL,
-              choices = DOMAIN_CHOICES, selected = "", width = "100%"
-            )
-          ),
-          if (!is.null(reason_prefix)) {
-            column(3,
-              render_reason(
-                ns_func(paste0(prefix, "_", i)),
-                ns_func(paste0(reason_prefix, "_", i)), rating
-              )
-            )
-          }
-        )
-      )
-    })
-  )
-}
-
-# ----------------------------------------------------------------------------
 # imprecision_zone_text: D4 zone description for the CI (δ notation)
 # ----------------------------------------------------------------------------
 imprecision_zone_text <- function(te, lo, hi, delta, is_ratio = FALSE) {

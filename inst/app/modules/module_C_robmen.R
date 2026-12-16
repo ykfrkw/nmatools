@@ -874,7 +874,8 @@ robmen_input_or_auto <- function(input_value, auto_value) {
 
 moduleC_server <- function(id, processed_data, cinema_module,
                            nma_settings = NULL, run_trigger = NULL,
-                           go_to_cinema = NULL, robmen_defaults = NULL) {
+                           go_to_cinema = NULL, robmen_defaults = NULL,
+                           robmen_ready = function() TRUE) {
 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -958,6 +959,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
     })
 
     cinema_res <- reactive({
+      req(robmen_ready())
       cr <- cinema_module$cinema_results()
       validate(need(!is.null(cr),
         "Please run CINeMA analysis in Module B first."))
@@ -2861,7 +2863,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
     sync_to_cinema <- function(force = FALSE) {
       rb <- tryCatch(robmen_results(), error = function(e) NULL)
       if (is.null(rb) || nrow(rb) == 0) return(FALSE)
-      key <- rb[, c("comparison", "robmen_rating")]
+      key <- rb
       rownames(key) <- NULL
       if (!force && identical(key, last_synced())) return(FALSE)
       cinema_module$set_robmen(rb)

@@ -105,7 +105,7 @@ body > .container-fluid { padding: 0 24px; }
 #running li::before { content: ""; width: 16px; height: 16px; }
 #running .done::before { content: "✓"; }
 #running .done, #running .active { color: var(--ink); }
-#running .active::before {
+#running .active::before, .loading-evidence::before {
   border: 2px solid var(--line);
   border-top-color: var(--primary);
   border-radius: 50%;
@@ -113,5 +113,106 @@ body > .container-fluid { padding: 0 24px; }
 }
 @keyframes spin-step { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  #running .active::before { animation: none; }
+  #running .active::before, .loading-evidence::before { animation: none; }
 }
+
+.review h2 { font-size: 18px; font-weight: 600; margin: 8px 0; }
+.review h3 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+.review-link, .review-panel a { color: #2D6FA3; text-decoration: underline; }
+.review-link, .signals button, .review-strip button {
+  background: white; border: 0; padding: 0; font: inherit;
+}
+.signals {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  font-size: 13px; line-height: 1.4;
+}
+.signals th { padding: 8px; font-weight: 400; }
+.signals thead th, .signals thead button { background: var(--panel); font-weight: 600; }
+.signals thead button { color: var(--sub); text-align: left; }
+.signals td { position: relative; padding: 4px; height: 44px; }
+.signals .signal { width: 100%; position: relative; scroll-margin: 64px 8px 8px 248px; }
+.changed { position: absolute; top: 0; right: 4px; color: var(--primary); }
+.signals button { cursor: pointer; border-radius: var(--radius); }
+.signals button:hover, .signals button:focus {
+  outline: 2px solid var(--primary); outline-offset: -2px;
+}
+.signal-tip {
+  display: none; position: absolute; z-index: 2; top: 100%; left: 0; width: 280px;
+  background: white; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px;
+}
+.signals td:nth-last-child(-n+3) .signal-tip { left: auto; right: 0; }
+.signal:hover + .signal-tip, .signal:focus + .signal-tip { display: block; }
+.signal-scroll ~ p { font-size: 13px; color: var(--sub); margin: 8px 0; }
+.review-layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; }
+.review-panel { background: var(--panel); padding: 16px; border-radius: var(--radius);
+  align-self: start; margin-bottom: 16px; }
+.review .rating {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 36px; padding: 0 16px; border-radius: var(--radius);
+  white-space: nowrap; font: 400 13px/1.4 "Noto Sans", -apple-system, "Segoe UI", sans-serif;
+}
+.signal-scroll { overflow: auto; max-height: 60vh; }
+.signals thead th { position: sticky; top: 0; z-index: 3; }
+.signals th:first-child { position: sticky; left: 0; z-index: 4; }
+.signals tbody th {
+  background: white; max-width: 240px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; z-index: 1;
+}
+.signals tbody tr:hover > * { background: var(--panel); }
+.signals tbody tr:last-child .signal-tip { top: auto; bottom: 100%; }
+.review-path { font-size: 18px; font-weight: 600; margin-bottom: 8px; overflow-wrap: anywhere; }
+.review-panel .rating { margin: 4px 0; }
+.reason-example { font-size: 13px; color: var(--sub); }
+.reset-rating { margin-bottom: 8px; }
+.review-filters { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.review-filters :is(button, select), .review-notice, .shortcut-list {
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 8px;
+  background: white; color: var(--ink);
+}
+.review-filters button { background: var(--pale); }
+.review .shortcut-help, .review-notice { position: fixed; bottom: 16px; z-index: 10; }
+.review .shortcut-help { right: 24px; padding: 4px 8px; }
+.shortcut-list { padding: 24px; }
+.review-notice { left: 50%; transform: translateX(-50%); padding: 8px 16px; }
+.review { padding-bottom: 56px; }
+.review-strip, .choices, .shares { display: flex; margin-bottom: 16px; }
+.review-strip { border-bottom: 1px solid var(--line); overflow-x: auto; }
+.review-strip button { padding: 8px 4px; color: var(--sub); font-size: 13px;
+  border-bottom: 2px solid transparent; flex: auto; white-space: nowrap; }
+.review-strip button[aria-current] { border-color: var(--primary); font-weight: 600; }
+.review-strip span { display: inline-block; margin-right: 4px; width: 8px; height: 8px;
+  border-radius: 50%; }
+.shares { overflow: hidden; height: 24px; border-radius: var(--radius); margin-bottom: 4px; }
+.choices { gap: 8px; }
+.choices button, .judgement textarea {
+  flex: 1; padding: 8px; border: 1px solid var(--line); background: white;
+  border-radius: var(--radius); color: var(--ink);
+}
+.choices button[aria-pressed=true] { border: 2px solid var(--primary); font-weight: 600; }
+.judgement [aria-pressed=true]::before { content: "✓ "; }
+.judgement label, .judgement textarea { display: block; width: 100%; }
+.judgement [role=alert] { color: var(--alert); }
+.apply-rating { float: right; margin-top: 16px; border: 0; background: var(--primary);
+  color: white; height: 36px; padding: 0 16px; font-weight: 600; border-radius: var(--radius); }
+.apply-rating:disabled { background: var(--line); color: var(--sub); }
+
+.loading-evidence { display: none; }
+.evidence-panel:empty + .loading-evidence {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 16px;
+}
+.loading-evidence::before { content: ""; width: 16px; height: 16px; }
+.interval-chart { margin-bottom: 16px; }
+.interval-row { display: grid; grid-template-columns: 24px 1fr; align-items: center; gap: 8px; }
+.interval-track { position: relative; height: 32px; background: white; }
+.interval-track > div { position: absolute; }
+.interval-track .zone { height: 100%; border-left: 1px dashed var(--sub); }
+.interval-track .zone:first-child { border: 0; }
+.interval-track .crossed { background: var(--pale); }
+.interval-line { top: 50%; transform: translateY(-50%); border-top: 2px solid var(--primary); }
+.interval-point {
+  top: 50%; transform: translate(-50%, -50%); width: 8px; height: 8px;
+  border-radius: 50%; background: var(--primary);
+}
+
+/* Saved cells update in place; the default recalculation fade reads as a reload. */
+.review .shiny-html-output.recalculating { opacity: 1; }
