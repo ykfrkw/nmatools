@@ -263,8 +263,16 @@ body > .container-fluid { padding: 0 24px; }
 .segmented .form-group { display: flex; width: 100%; align-items: center; margin: 4px 0;
   justify-content: space-between; gap: 16px; }
 .segmented .control-label { font-weight: 400; margin: 0; }
-.segmented .shiny-options-group { display: flex; }
-.segmented .radio-inline { padding: 0; margin: 0; }
+.segmented .control-label { flex: 1 1 auto; min-width: 0; }
+/* Three answers must stay on one line; wrapping made the third look detached. */
+.segmented .shiny-options-group { display: grid; grid-template-columns: repeat(3, 88px);
+  flex: 0 0 auto; gap: 0; }
+.segmented .shiny-options-group .radio-inline { padding-left: 0; }
+.overview-rule .segmented .shiny-input-container { width: 100%; max-width: none; }
+.segmented .radio-inline { display: block; width: 100%; padding: 0; margin: 0; white-space: nowrap; }
+.segmented .radio-inline span { text-align: center; width: 100%; box-sizing: border-box; }
+.segmented .radio-inline:first-child span { border-radius: 6px 0 0 6px; }
+.segmented .radio-inline:last-child span { border-radius: 0 6px 6px 0; }
 .segmented input { position: absolute; opacity: 0; }
 .segmented .radio-inline span { display: block; padding: 4px 12px; background: white;
   border: 1px solid var(--line); cursor: pointer; font-size: 13px; }
