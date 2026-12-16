@@ -131,7 +131,8 @@ body > .container-fluid { padding: 0 24px; }
 .signals thead button { color: var(--sub); text-align: left; }
 .signals td { position: relative; padding: 4px; height: 44px; }
 .signals .signal { width: 100%; position: relative; scroll-margin: 64px 8px 8px 248px; }
-.changed { position: absolute; top: 0; right: 4px; color: var(--primary); }
+.changed, .open-mark { position: absolute; top: 0; right: 4px; color: var(--primary); }
+.open-mark { font-size: 14px; line-height: 1.3; }
 .signals button { cursor: pointer; border-radius: var(--radius); }
 .signals button:hover, .signals button:focus {
   outline: 2px solid var(--primary); outline-offset: -2px;
@@ -188,7 +189,11 @@ body > .container-fluid { padding: 0 24px; }
   flex: 1; padding: 8px; border: 1px solid var(--line); background: white;
   border-radius: var(--radius); color: var(--ink);
 }
-.choices button[aria-pressed=true] { border: 2px solid var(--primary); font-weight: 600; }
+/* Each judgement keeps its own pale colour; the unchosen ones are lightened, the chosen one is ringed. */
+.choices button { background: color-mix(in srgb, var(--tone, white) 55%, white); }
+.choices button:hover { background: var(--tone, white); }
+.choices button[aria-pressed=true] { border: 2px solid var(--primary); font-weight: 600;
+  background: var(--tone, white); }
 .judgement [aria-pressed=true]::before { content: "✓ "; }
 .judgement label, .judgement textarea { display: block; width: 100%; }
 .judgement [role=alert] { color: var(--alert); }
@@ -216,3 +221,43 @@ body > .container-fluid { padding: 0 24px; }
 
 /* Saved cells update in place; the default recalculation fade reads as a reload. */
 .review .shiny-html-output.recalculating { opacity: 1; }
+
+.review-queue {
+  display: flex; gap: 24px; align-items: flex-start; justify-content: space-between;
+  background: var(--panel); border-radius: var(--radius); padding: 16px; margin-bottom: 24px;
+}
+.review-queue ol { margin: 0; padding-left: 20px; }
+.review-queue li { margin: 4px 0; }
+.review-queue .btn-primary {
+  flex: none; height: 36px; padding: 0 16px; font-weight: 600; color: white;
+  background: var(--primary); border-color: var(--primary); border-radius: var(--radius);
+}
+.signals thead .header-action {
+  display: block; margin-top: 4px; font-weight: 400; color: #2D6FA3; background: var(--panel);
+}
+.overview-rule {
+  background: var(--panel); border-radius: var(--radius); padding: 16px; margin-bottom: 24px;
+  max-width: 720px;
+}
+.overview-rule .shiny-input-container { width: 100%; max-width: 480px; }
+.overview-rule .btn-primary {
+  height: 36px; padding: 0 16px; font-weight: 600; color: white;
+  background: var(--primary); border-color: var(--primary); border-radius: var(--radius);
+}
+.overview-rule .btn-default:not(.btn-primary) {
+  height: 36px; border: 1px solid var(--line); border-radius: var(--radius); background: white;
+  color: var(--ink);
+}
+.overview-note { font-size: 13px; color: var(--sub); }
+.overview-tools { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
+.overview-tools > span { color: var(--sub); }
+.overview-table tbody tr { cursor: pointer; }
+.overview-table .shiny-input-container { margin: 0; }
+.overview-table input[type=number] { width: 80px; }
+.review [id$="-confirm_counts"] { margin-top: 16px; height: 36px; padding: 0 16px;
+  font-weight: 600; color: white; background: var(--primary); border-radius: var(--radius); }
+.share-rows { margin-bottom: 24px; max-width: 720px; }
+.share-row { display: grid; grid-template-columns: 200px 1fr; gap: 16px; align-items: center;
+  margin: 8px 0; }
+.share-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-row p { font-size: 13px; color: var(--sub); margin: 0; }

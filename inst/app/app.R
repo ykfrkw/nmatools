@@ -65,6 +65,9 @@ nma_theme <- bslib::bs_theme(
 )
 
 source("modules/_review.R", encoding = "UTF-8")
+source("modules/_evidence.R", encoding = "UTF-8")
+source("modules/_overview.R", encoding = "UTF-8")
+source("modules/_queue.R", encoding = "UTF-8")
 source("modules/_decisions.R", encoding = "UTF-8")
 source("modules/utils.R",            encoding = "UTF-8")  # shared constants and helpers (load first)
 source("modules/_d1_sens_judge.R",   encoding = "UTF-8")  # pure RoB sensitivity flowchart (used by Module B)
@@ -97,6 +100,7 @@ ui <- fluidPage(
                 onclick = "document.getElementById('advanced').click()"),
     h2("Advanced settings"),
     moduleA_advanced_ui("module_a"),
+    moduleC_settings_ui("module_c"),
     moduleD_palette_ui("module_d")
   ),
   div(id = "running", hidden = NA, role = "status",
@@ -151,7 +155,13 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
     failure <- reactiveVal(NULL)
     running <- reactiveVal(FALSE)
     states <- reactive(get_stage_states(current(), completed()))
-    output$steps <- renderUI(build_stage_buttons(states()))
+    robmen_c <- NULL
+    output$steps <- renderUI({
+      count <- if (states()[["review"]] != "locked") {
+        tryCatch(nrow(cinema_b$review_queue()), error = function(e) NULL)
+      }
+      build_stage_buttons(states(), count)
+    })
     output$run_error <- renderUI({
       req(failure())
       div(class = "data-error", role = "alert", failure())
@@ -181,7 +191,10 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                                processed_data = data_a$processed_data,
                                nma_settings   = data_a$nma_settings,
                                run_trigger    = fit_trigger,
-                               domains_ready  = domains_ready)
+                               domains_ready  = domains_ready,
+                               robmen_state   = function() robmen_c$review_state(),
+                               robmen_study_counts = function() robmen_c$study_counts(),
+                               go_to_export   = function() go_to_stage("export"))
 
     robmen_c <- moduleC_server("module_c",
                                processed_data = data_a$processed_data,

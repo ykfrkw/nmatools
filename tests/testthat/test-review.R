@@ -48,7 +48,7 @@ test_that("Review confirms only reasoned changes and records one decision per ch
     large$within_study_bias[11] <- value
     auto <- unname(unlist(large[1, review_cols]))
     evidence <- rep(list(list(auto = auto, text = rep("Evidence", 7))), 11)
-    html <- as.character(build_signals(identity, large, evidence, "", "Changed by you"))
+    html <- as.character(build_signals(identity, large, evidence, "Changed by you"))
     expect_match(html, "review-filters")
     expect_match(html, 'data-row="11"')
     expect_false(grepl('data-row="10"', html))
@@ -82,7 +82,8 @@ test_that("Review confirms only reasoned changes and records one decision per ch
     session$setInputs(`module_b-undo` = 2)
     expect_equal(nrow(cinema_b$decision_log()), 3)
     prior <- rows()
-    session$setInputs(`module_b-d2_set_all_major` = 1)
+    session$setInputs(`module_b-set_all` = 2)
+    session$setInputs(`module_b-bulk_value` = "Major concerns")
     session$setInputs(`module_b-bulk_reason` = "", `module_b-bulk_apply` = 1)
     expect_equal(nrow(cinema_b$decision_log()), 3)
     session$setInputs(`module_b-bulk_reason` = "All", `module_b-bulk_apply` = 2)
@@ -110,8 +111,6 @@ test_that("interval zones exclude boundaries touched only at an endpoint", {
 test_that("detail defers calculations and each Run starts with an empty cache", {
   withr::local_dir(app_dir)
   suppressPackageStartupMessages(source("app.R", local = TRUE, encoding = "UTF-8"))
-  # Mock sessions also render hidden overview cards, unlike the browser.
-  render_domain_cards <- function(...) NULL
   calls <- new.env()
   calls$n <- 0L
   cache_comparisons <- function(calculate) {

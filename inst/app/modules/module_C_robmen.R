@@ -648,186 +648,50 @@ make_robmen_row <- function(ns, comp, te, lo, hi, pct_t1, pct_t2,
 }
 
 # =============================================================================
-# UI FUNCTION
+# UI FUNCTIONS
 # =============================================================================
-moduleC_ui <- function(id) {
+# The review-wide questions live on the Reporting bias overview; the automation
+# switches live in the Advanced settings drawer. Input ids are unchanged so
+# cinema(robmen = list(...)) defaults still reach them.
+moduleC_conditions_ui <- function(id) {
   ns <- NS(id)
-
   tagList(
-    # Inline-help "?" badge styling — the column-header info icons are
-    # spans (not buttons) styled as high-contrast circles so they stay
-    # visible regardless of bslib / Bootstrap version. Click handlers
-    # fire Shiny.setInputValue to trigger observeEvent in the server.
-    tags$head(tags$style(HTML("
-      .robmen-help-icon {
-        display: inline-block;
-        min-width: 20px;
-        height: 20px;
-        line-height: 18px;
-        padding: 0 6px;
-        margin-left: 2px;
-        text-align: center;
-        font-weight: 700;
-        font-size: 0.85em;
-        color: #6c3483;
-        background: #ffffff;
-        border: 1px solid #ffffff;
-        border-radius: 50%;
-        cursor: pointer;
-        user-select: none;
-        vertical-align: middle;
-      }
-      .robmen-help-icon:hover {
-        background: #f0e0fa;
-        color: #4a235a;
-        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6);
-      }
-    "))),
-    h3("ROB-MEN Analysis"),
-    p("Assesses risk of bias due to", strong("missing evidence"), "in NMA (Chiocchia et al.",
-      tags$a("BMC Med 2021", href = "https://doi.org/10.1186/s12916-021-02166-3",
-             target = "_blank"), ")."),
-    tags$details(
-      tags$summary(style = "cursor:pointer; font-size:0.9em; color:#444; margin-bottom:6px;",
-                   HTML("&#9432; Group classification &amp; algorithm overview (click to expand)")),
-      div(style = "font-size:0.9em; color:#444; margin-bottom:8px;",
-        p(style = "margin-bottom:4px;", "Comparisons are classified into three groups:"),
-        tags$ul(
-          tags$li(strong("Group A (Observed):"), " has direct evidence for this outcome → both Components assessed"),
-          tags$li(strong("Group B (Other outcomes):"), " studies exist but did NOT report this outcome → Component 1 only (within-study selective non-reporting)"),
-          tags$li(strong("Group C (Unobserved):"), " no studies at all → Component 2 qualitative only")
-        )
-      ),
-      div(style = paste0("background:#f8f9fa; border:1px solid #dee2e6; border-radius:6px;",
-                         " padding:10px 14px; margin-bottom:12px; font-size:0.87em;"),
-        strong("Algorithm flow (Chiocchia et al. 2021):"),
-        div(style = "display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px;",
-          tags$span(style = "background:#6c3483; color:white; padding:3px 8px; border-radius:3px;",
-                    HTML("① Component 1<br><small>Within-study bias<br>(selective non-reporting)</small>")),
-          tags$span(style = "color:#6c3483; font-size:1.2em; font-weight:bold;", "+"),
-          tags$span(style = "background:#6c3483; color:white; padding:3px 8px; border-radius:3px;",
-                    HTML("② Component 2<br><small>Across-study bias<br>(small-study effects)</small>")),
-          tags$span(style = "color:#6c3483; font-size:1.2em; font-weight:bold;", "→"),
-          tags$span(style = "background:#6c3483; color:white; padding:3px 8px; border-radius:3px;",
-                    HTML("③ Pairwise overall<br><small>judgement per comparison<br>(per Group)</small>")),
-          tags$span(style = "color:#6c3483; font-size:1.2em; font-weight:bold;", "→"),
-          tags$span(style = "background:#4a235a; color:white; padding:3px 8px; border-radius:3px;",
-                    HTML("④ % Biased contribution<br><small>via contribution matrix<br>(user threshold)</small>")),
-          tags$span(style = "color:#6c3483; font-size:1.2em; font-weight:bold;", "→"),
-          tags$span(style = "background:#4a235a; color:white; padding:3px 8px; border-radius:3px;",
-                    HTML("Indirect evidence bias<br><small>only indirect estimates</small>")),
-          tags$span(style = "color:#6c3483; font-size:1.2em; font-weight:bold;", "→"),
-          tags$span(style = "background:#4a235a; color:white; padding:3px 8px; border-radius:3px;",
-                    HTML("⑤ ROB-MEN final rating<br><small>Low risk / Some concerns<br>/ High risk</small>"))
-        ),
-        tags$br(),
-        div(style = "color:#666; margin-top:4px;",
-          HTML("① ② ③: <b>Tab 1 — Pairwise Assessment</b>&emsp;|&emsp;④ ⑤: <b>Tab 2 — ROB-MEN Final Rating</b>"),
-          tags$br(),
-          tags$small(
-            "Tab 1 pairwise: \u2460 OR \u2461 = suspected bias favouring X \u2192 ",
-            em("suspected bias favouring X"),
-            " | Both = No bias detected \u2192 ", em("No bias detected"),
-            HTML(" &mdash; "),
-            "Tab 2 (Table 5): No contribution \u2192 Low | Balanced+no small-study effects \u2192 Low | ",
-            "Favouring one treatment+small-study effects reinforcing \u2192 High | ",
-            "only-indirect bias in the same direction \u2192 High | otherwise \u2192 Some concerns"
-          )
-        )
-      )
-    ),
+    h3("Review-wide questions"),
+    p(class = "overview-note",
+      "These describe the review, not a comparison. They decide the automatic",
+      " judgement of across-study bias where Egger's test cannot run."),
+    checkboxInput(ns("cond_no_grey_lit"),
+      "Grey literature and unpublished studies were not searched", FALSE, width = "100%"),
+    checkboxInput(ns("cond_prior_pub_bias"),
+      "Publication bias has been reported in this field", FALSE, width = "100%"),
+    checkboxInput(ns("cond_registration"),
+      "Trials in this field are usually registered in advance", FALSE, width = "100%"),
+    checkboxInput(ns("cond_unpub_consistent"),
+      "Unpublished studies are available and agree with published results", FALSE,
+      width = "100%"),
+    uiOutput(ns("novel_agents_ui")),
+    h3("Which treatment would missing evidence favour?"),
+    uiOutput(ns("bias_order_ui")),
+    p(class = "overview-note",
+      "Order treatments from most to least likely to be favoured by bias, for example",
+      " the newest drug first and an established comparator last.")
+  )
+}
 
-    p(style = "font-size:0.9em; color:#555; margin-bottom:8px;",
-      icon("info-circle"), " ROB-MEN analysis runs automatically after CINeMA completes",
-      " and every judgement is pre-filled; only rows flagged ",
-      icon("triangle-exclamation"), " need your confirmation.",
-      tags$br(),
-      tags$small("The one fact the data cannot know is how many SR studies did NOT",
-                 " report this outcome: edit “Total identified in the SR”",
-                 " (k) in the table below. k above the reporting count flags",
-                 " missing studies; k ≥ 1 on an indirect comparison makes it Group B.")),
-
-    div(style = "display:flex; align-items:center; gap:8px; margin:8px 0 12px 0;",
-      numericInput(ns("contrib_threshold_pp"),
-                   label = "Contribution threshold (pp)",
-                   value = 15, min = 0, step = 1, width = "170px"),
-      tags$small(style = "color:#666; max-width:520px;",
-                 "User-set threshold applied consistently across all NMA estimates.")
-    ),
-
-    # ---- Automation settings + review-level conditions -----------------
-    # Everything ROB-MEN can decide without a per-comparison click lives
-    # here. The review-level conditions are asked ONCE (they describe the
-    # systematic review, not a comparison) and drive the qualitative
-    # across-study judgement for every row where Egger's test is not
-    # applicable (k < 10, Group C).
-    tags$details(open = "open",
-      style = paste0("background:#f8f9fa; border:1px solid #dee2e6; border-radius:6px;",
-                     " padding:8px 14px; margin-bottom:12px;"),
-      tags$summary(style = "cursor:pointer; font-weight:600; color:#4a235a;",
-                   HTML("&#9881; Automation settings &amp; review-level conditions")),
-      div(style = "display:flex; flex-wrap:wrap; gap:24px; margin-top:8px;",
-        div(style = "min-width:280px; flex:1;",
-          tags$b(style = "font-size:0.9em;", "Auto-fill"),
-          checkboxInput(ns("auto_fill"),
-            label = tagList("Auto-fill ① within-study and ② across-study",
-                            " judgements (provisional rows are flagged ",
-                            icon("triangle-exclamation"), ")"),
-            value = TRUE, width = "100%"),
-          checkboxInput(ns("auto_sync_d2"),
-            label = "Sync ROB-MEN ratings to CINeMA Domain 2 automatically",
-            value = TRUE, width = "100%"),
-          checkboxInput(ns("effect_fallback"),
-            label = tagList("Fall back to the observed direct effect for “favouring X”",
-                            " when the treatments are not both ranked (only if its",
-                            " 95% CI excludes the null; Group A rows only)"),
-            value = FALSE, width = "100%"),
-          tags$small(style = "color:#666; display:block; line-height:1.3;",
-            "① follows the “Total identified in the SR” counts:",
-            " k_SR = k → No bias detected; k_SR > k → suspected bias",
-            " favouring the treatment ranked higher in the bias-favour",
-            " ordering (confirm via ROB-ME); without an ordering the row is",
-            " flagged for you to set Q2. Manual edits are never overwritten;",
-            " use ↺ auto in the column header to return to the auto values.")
-        ),
-        div(style = "min-width:300px; flex:1;",
-          tags$b(style = "font-size:0.9em;",
-                 "Review-level conditions for across-study bias (k < 10 / Group C)"),
-          checkboxInput(ns("cond_no_grey_lit"),
-            "Grey literature / unpublished studies were NOT searched", FALSE, width = "100%"),
-          checkboxInput(ns("cond_prior_pub_bias"),
-            "Previous evidence of publication bias in this field", FALSE, width = "100%"),
-          checkboxInput(ns("cond_registration"),
-            "Tradition of prospective trial registration in this field", FALSE, width = "100%"),
-          checkboxInput(ns("cond_unpub_consistent"),
-            "Unpublished studies available and consistent with published results", FALSE, width = "100%"),
-          uiOutput(ns("novel_agents_ui")),
-          tags$small(style = "color:#666; display:block; line-height:1.3;",
-            "Rule: (conditions suggesting bias) − (conditions suggesting",
-            " no bias) > 0 → suspected bias.")
-        ),
-        div(style = "min-width:300px; flex:1;",
-          tags$b(style = "font-size:0.9em;",
-                 "Which treatment would missing evidence favour?"),
-          uiOutput(ns("bias_order_ui")),
-          tags$small(style = "color:#666; display:block; line-height:1.3;",
-            "Order treatments from most to least likely to be favoured",
-            " by bias — e.g. the newest drug first, an established",
-            " comparator last; for psychotherapies, whatever order expert",
-            " judgement suggests. Drag to reorder. Every provisional",
-            " “favouring X” (① with missing studies, ② qualitative rule)",
-            " takes X from this ordering. Put novel agents at the top.",
-            " Comparisons whose treatments are not both ranked get no",
-            " direction and are flagged (unless the observed-effect",
-            " fallback above is on). Can also be passed from R: ",
-            code("cinema(..., robmen = list(bias_order = c(\"New\", \"Old\")))"),
-            ".")
-        )
-      )
-    ),
-
-    hr(),
-    uiOutput(ns("robmen_main_ui"))
+moduleC_settings_ui <- function(id) {
+  ns <- NS(id)
+  tagList(
+    h3("Missing-evidence judgements"),
+    checkboxInput(ns("auto_fill"),
+      "Fill ROB-MEN judgements automatically (provisional ones are flagged)",
+      value = TRUE, width = "100%"),
+    checkboxInput(ns("auto_sync_d2"),
+      "Send ROB-MEN ratings to Reporting bias automatically", value = TRUE, width = "100%"),
+    checkboxInput(ns("effect_fallback"),
+      "Use the observed direct effect when treatments are not ranked", value = FALSE,
+      width = "100%"),
+    numericInput(ns("contrib_threshold_pp"), "Contribution threshold (percentage points)",
+                 value = 15, min = 0, step = 1, width = "100%")
   )
 }
 
@@ -3560,8 +3424,42 @@ moduleC_server <- function(id, processed_data, cinema_module,
     # ------------------------------------------------------------------
     # RETURN
     # ------------------------------------------------------------------
+    # What the Review screen needs to know: which comparisons still carry a
+    # provisional judgement, whether the review-wide questions are answered,
+    # and the study counts behind the Reporting bias overview.
+    review_state <- reactive({
+      wa <- within_auto_df()
+      aa <- across_auto_df()
+      rows <- data.frame(
+        comp_key = wa$comp_key, grp = wa$grp, within_rating = wa$rating,
+        within_provisional = wa$provisional,
+        across_rating = aa$rating[match(wa$comp_key, aa$comp_key)],
+        across_provisional = aa$provisional[match(wa$comp_key, aa$comp_key)],
+        across_source = aa$source[match(wa$comp_key, aa$comp_key)],
+        stringsAsFactors = FALSE
+      )
+      list(
+        provisional_keys = robmen_auto_summary(rows)$prov_keys,
+        questions_answered = length(bias_order()) > 0 || length(novel_agents()) > 0 ||
+          any(unlist(qual_conditions()))
+      )
+    })
+
+    study_counts <- reactive({
+      comps <- all_comps_df()
+      totals <- sr_totals()
+      reported <- ifelse(comps$is_direct, comps$n_direct, 0L)
+      in_review <- totals$k_sr[match(comps$comp_key, totals$comp_key)]
+      data.frame(comp_key = comps$comp_key, reported = reported,
+                 in_review = ifelse(is.na(in_review), reported, in_review),
+                 input_id = ns(paste0("n_sr_k_", safe_id(comps$comp_key))),
+                 stringsAsFactors = FALSE)
+    })
+
     return(list(
-      robmen_results = robmen_results
+      robmen_results = robmen_results,
+      review_state = review_state,
+      study_counts = study_counts
     ))
   })
 }

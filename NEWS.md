@@ -7,6 +7,12 @@
   details respond to the keyboard (press ? for shortcuts).
 * The app now guides you from Data through Review to Figures & export,
   with a compact preview, advanced settings drawer and three-step progress display.
+* Review now opens with a "Needs your judgement" list and a single Next item button, with the
+  open count beside Review in the stage bar. Cells that need a person carry a dot, and
+  "Accept all suggested" confirms every confidence in one step and can be undone.
+  Each domain heading opens an overview: one rule or threshold applied to all comparisons,
+  a table of the results with "N changed" and "Reset all to rule", and Reporting bias holds
+  the review-wide questions and study counts. Judgement buttons are filled with their colour.
 * CINeMA and ROB-MEN overrides now require a reason. Word and Excel exports
   include a decision log of overrides, reversions and rule changes.
 * ROB-MEN judgements now feed CINeMA Domain 2 and the report right after Run, without opening the ROB-MEN tab first (automatic ratings are used until the table inputs exist).
