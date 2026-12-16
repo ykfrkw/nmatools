@@ -977,6 +977,13 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         "",
         "# ---- Local test of inconsistency (per design) -----------------------",
         "netsplit(net)",
+        "",
+        "# ---- {netmetaviz}-format CSV ----------------------------------------",
+        "# cinema_netmetaviz_<date>.csv in this bundle is suitable for direct",
+        "# use with the {netmetaviz} package or the CINeMA web tool.",
+        "# Read it with:",
+        "# dat <- read.csv(\"cinema_netmetaviz_<date>.csv\",",
+        "#                 check.names = FALSE)",
         ""), collapse = "\n")
     }
 
@@ -1240,6 +1247,61 @@ moduleD_server <- function(id, cinema_module, robmen_module,
             }
           }, error = function(e) {
             message("robmen_xlsx failed: ", conditionMessage(e))
+          })
+        }
+
+        # 3. {netmetaviz} CSV
+        if ("cinema_csv" %in% items) {
+          tryCatch({
+            df <- tryCatch(nmv_cinema_df(), error = function(e) NULL)
+            if (is.null(df)) {
+              message("cinema_csv skipped: no CINeMA data frame")
+            } else {
+              fn <- paste0("cinema_netmetaviz_", date_tag, ".csv")
+              write.csv(df, file = file.path(stage, fn),
+                        row.names = FALSE, na = "")
+              files_in_zip <- c(files_in_zip, fn)
+            }
+          }, error = function(e) {
+            message("cinema_csv failed: ", conditionMessage(e))
+          })
+        }
+
+        # 12. Local & global tests of incoherence — Word (Phase C)
+        if ("tests_docx" %in% items) {
+          fn <- paste0("tests_of_inconsistency_", date_tag, ".docx")
+          tryCatch({
+            write_test_results_docx(
+              cr$net, file.path(stage, fn),
+              title    = "Local & Global Tests of Inconsistency",
+              subtitle = paste("Generated:", format(Sys.time(),
+                                                    "%Y-%m-%d %H:%M")))
+            files_in_zip <- c(files_in_zip, fn)
+          }, error = function(e) {
+            message("tests_docx failed: ", conditionMessage(e))
+          })
+        }
+
+        # 13. Pairwise meta-analyses appendix — Word (Phase D)
+        if ("pairwise_docx" %in% items) {
+          fn <- paste0("pairwise_appendix_", date_tag, ".docx")
+          tryCatch({
+            pw_df <- cr$df
+            if (is.null(pw_df) || nrow(pw_df) == 0) {
+              message("pairwise_docx skipped: no pairwise data")
+            } else {
+              write_pairwise_appendix_docx(
+                net          = cr$net,
+                pairwise_df  = pw_df,
+                sm           = sm_val,
+                file         = file.path(stage, fn),
+                title        = "Pairwise Meta-Analyses (Appendix)",
+                subtitle     = paste("Generated:", format(Sys.time(),
+                                                            "%Y-%m-%d %H:%M")))
+              files_in_zip <- c(files_in_zip, fn)
+            }
+          }, error = function(e) {
+            message("pairwise_docx failed: ", conditionMessage(e))
           })
         }
 

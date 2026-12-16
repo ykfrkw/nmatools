@@ -13,10 +13,11 @@ all_bundle_ids <- c("tables", "figures", "decision_log", "reproducibility")
 test_that("each bundle on its own selects only its files", {
   expected <- list(
     tables = c("cinema_summary_D.docx", "cinema_summary_D.xlsx", "league_table_D.docx",
-               "league_table_D.xlsx", "robmen_table_D.docx", "robmen_table_D.xlsx"),
+               "league_table_D.xlsx", "robmen_table_D.docx", "robmen_table_D.xlsx",
+               "tests_of_inconsistency_D.docx", "pairwise_appendix_D.docx"),
     figures = c("league_table_D.png", "forest_plot_D.png", "netgraph_D.png"),
     decision_log = c("decision_log.docx", "decision_log.xlsx"),
-    reproducibility = c("reproducibility.R", "netmeta_object.rds")
+    reproducibility = c("reproducibility.R", "netmeta_object.rds", "cinema_netmetaviz_D.csv")
   )
   for (bundle_id in names(expected)) {
     files <- get_export_file_names(resolve_bundle_items(bundle_id), "D")
@@ -26,12 +27,12 @@ test_that("each bundle on its own selects only its files", {
 
 test_that("all bundles together cover every file and none selects nothing", {
   all_files <- get_export_file_names(resolve_bundle_items(all_bundle_ids), "D")
-  expect_length(all_files, 13)
+  expect_length(all_files, 16)
   expect_false(anyDuplicated(all_files) > 0)
   expect_length(resolve_bundle_items(character()), 0)
   expect_length(resolve_bundle_items(NULL), 0)
   expect_length(resolve_bundle_items("unknown"), 0)
-  expect_false(any(grepl("module|ft_hold|netmetaviz", all_files)))
+  expect_false(any(grepl("module|ft_hold", all_files)))
 })
 
 test_that("the stuck link points to the issue form and the form exists", {
@@ -80,13 +81,20 @@ test_that("Download ZIP writes the ticked bundles for the demo data", {
     session$setInputs(`module_d-bundles` = c("decision_log", "reproducibility"))
     zip_path <- output[["module_d-dl_bundle"]]
     on.exit(unlink(zip_path))
-    expect_setequal(zip::zip_list(zip_path)$filename,
-                    c("decision_log.docx", "decision_log.xlsx",
-                      "reproducibility.R", "netmeta_object.rds"))
+    zipped <- zip::zip_list(zip_path)$filename
+    expect_setequal(sub("_[0-9]{8}", "", zipped),
+                    c("decision_log.docx", "decision_log.xlsx", "reproducibility.R",
+                      "netmeta_object.rds", "cinema_netmetaviz.csv"))
+    session$setInputs(`module_d-bundles` = c("reproducibility", "tables"))
+    zip_path <- output[["module_d-dl_bundle"]]
+    zipped <- zip::zip_list(zip_path)$filename
+    expect_true(any(grepl("^cinema_netmetaviz_.*[.]csv$", zipped)))
+    expect_true(any(grepl("^tests_of_inconsistency_.*[.]docx$", zipped)))
+    expect_true(any(grepl("^pairwise_appendix_.*[.]docx$", zipped)))
     session$setInputs(`module_d-bundles` = c("tables", "figures"))
     zip_path <- output[["module_d-dl_bundle"]]
     zipped <- zip::zip_list(zip_path)$filename
-    expect_true(all(grepl("^(cinema_summary|league_table|robmen_table|forest_plot|netgraph)_",
+    expect_true(all(grepl("^(cinema_summary|league_table|robmen_table|tests_of_inconsistency|pairwise_appendix|forest_plot|netgraph)_",
                           zipped)))
     expect_true(any(grepl("^league_table_.*[.]png$", zipped)))
     expect_true(any(grepl("^forest_plot_.*[.]png$", zipped)))

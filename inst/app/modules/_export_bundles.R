@@ -17,7 +17,7 @@ STUCK_ISSUE_URL <- "https://github.com/ykfrkw/nmatools/issues/new?template=stuck
 # collapsed or conditionally shown.
 EXPORT_BUNDLES <- list(
   list(id = "tables", label = "Tables",
-       hint = "Summary, league table and ROB-MEN table (Word and Excel)",
+       hint = "Summary, league, ROB-MEN, incoherence tests, pairwise appendix (Word/Excel)",
        always_visible = FALSE),
   list(id = "figures", label = "Figures",
        hint = "League table, forest plot and network graph (PNG, current settings)",
@@ -26,16 +26,16 @@ EXPORT_BUNDLES <- list(
        hint = "Every change you made and its reason (Word and Excel)",
        always_visible = TRUE),
   list(id = "reproducibility", label = "Reproducibility",
-       hint = "netmeta object (.rds) and the R script that reproduces the analysis",
+       hint = "R script, netmeta object (.rds) and {netmetaviz} CSV",
        always_visible = FALSE)
 )
 
 EXPORT_BUNDLE_ITEMS <- list(
   tables = c("summary_docx", "summary_xlsx", "league_docx", "league_xlsx",
-             "robmen_docx", "robmen_xlsx"),
+             "robmen_docx", "robmen_xlsx", "tests_docx", "pairwise_docx"),
   figures = c("league_png", "forest_png", "netgraph_png"),
   decision_log = c("decision_docx", "decision_xlsx"),
-  reproducibility = c("r_script", "netmeta_rds")
+  reproducibility = c("r_script", "netmeta_rds", "cinema_csv")
 )
 
 get_export_bundle_ids <- function() {
@@ -59,6 +59,9 @@ get_export_file_names <- function(items, date_tag) {
     league_png    = paste0("league_table_", date_tag, ".png"),
     forest_png    = paste0("forest_plot_", date_tag, ".png"),
     netgraph_png  = paste0("netgraph_", date_tag, ".png"),
+    tests_docx    = paste0("tests_of_inconsistency_", date_tag, ".docx"),
+    pairwise_docx = paste0("pairwise_appendix_", date_tag, ".docx"),
+    cinema_csv    = paste0("cinema_netmetaviz_", date_tag, ".csv"),
     decision_docx = "decision_log.docx",
     decision_xlsx = "decision_log.xlsx",
     r_script      = "reproducibility.R",
