@@ -124,10 +124,12 @@ robmen_nmr_fit <- function(dat, X, model_type) {
   fit
 }
 
+# coef_type defaults to "unrelated": the ROB-MEN guidance (Chiocchia 2023) recommends the
+# less strict unrelated slopes, with a common slope only when they cannot be fitted.
 compute_network_nmr <- function(pairwise_df, treatments, reference = NULL,
                                 model_type = "fixed",
                                 covar = "variance",
-                                coef_type = "common",
+                                coef_type = "unrelated",
                                 extrapolate_to = "min") {
   if (is.null(model_type) || length(model_type) == 0 || is.na(model_type[1])) {
     model_type <- "fixed"
@@ -137,7 +139,7 @@ compute_network_nmr <- function(pairwise_df, treatments, reference = NULL,
   model_type <- match.arg(model_type, c("fixed", "random"))
 
   covar <- match.arg(covar, c("variance", "se"))
-  coef_type <- match.arg(coef_type, c("common", "unrelated"))
+  coef_type <- match.arg(coef_type, c("unrelated", "common"))
   extrapolate_to <- match.arg(extrapolate_to, c("min"))
 
   out <- robmen_nmr_result_template(treatments, status = "unfitted")

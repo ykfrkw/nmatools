@@ -1,5 +1,21 @@
 # nmatools 0.3.0 (development)
 
+* Reporting bias on the Review screen now has the two confirmation steps of the official ROB-MEN
+  app. After the missing-evidence answers, "Ratings for each comparison" lists every estimate
+  with its evidence, biased contribution, small-study effects and rating, marks suggested
+  evaluations and shows how many ratings a 10 or 20 pp threshold would change. One review item,
+  "Check the reporting bias ratings for N comparisons", replaces the item for provisional rows;
+  "Confirm ratings" logs one decision per comparison and can be undone. Changing a
+  missing-evidence answer asks for the ratings again.
+* Behaviour change: Egger's test no longer overrides the review-wide answers. The answers decide
+  across-study bias for every comparison; with 10 or more studies Egger's p is shown as supporting
+  information, and p < 0.05 with no bias from the answers flags the row for a closer look.
+* Behaviour change: when the network meta-regression cannot be estimated, small-study effects read
+  "Could not be judged" instead of "No evidence", and the rating treats it as a blank evaluation
+  like the official app (no Low risk on that basis alone).
+* Behaviour change: the network meta-regression for small-study effects now assumes unrelated
+  slopes by default, as the ROB-MEN guidance recommends (common slopes only when unrelated
+  slopes cannot be fitted).
 * The Reporting bias screen, the ROB-MEN Word and Excel exports and the manual now say which ROB-MEN
   judgements nmatools suggests automatically (contribution threshold, Egger's test or review-wide
   answers, and small-study effects) and that the original ROB-MEN software leaves them to the reviewer.

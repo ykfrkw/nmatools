@@ -189,6 +189,41 @@ test_that("compute_overall_robmen preserves mixed/direct Table 5 behaviour", {
   expect_equal(compute_overall_robmen(FAV_ONE, SSE_IN), "High risk")
 })
 
+test_that("small-study effects that could not be judged count as a blank evaluation", {
+  not_judged <- "Could not be judged"
+  for (sse in list(not_judged, "", NA_character_)) {
+    expect_equal(compute_overall_robmen(NO_CONTRIB, sse), "Some concerns")
+    expect_equal(compute_overall_robmen(BALANCED, sse), "Some concerns")
+    expect_equal(compute_overall_robmen(FAV_ONE, sse, pct_fav_t1 = 35, pct_fav_t2 = 5),
+                 "Some concerns")
+  }
+  indirect <- function(contrib, bias, p1 = 0, p2 = 0) {
+    compute_overall_robmen(contrib, not_judged, evidence_type = "indirect",
+                           indirect_bias = bias, pct_fav_t1 = p1, pct_fav_t2 = p2)
+  }
+  expect_equal(indirect(NO_CONTRIB, "No suspected bias"), "Low risk")
+  expect_equal(indirect(NO_CONTRIB, "Suspected bias favouring t1"), "Some concerns")
+  expect_equal(indirect(FAV_ONE, "Suspected bias favouring t1", 35, 5), "High risk")
+  expect_equal(indirect(FAV_ONE, "Suspected bias favouring t2", 35, 5), "Some concerns")
+  expect_true("Could not be judged" %in% SSE_CHOICES)
+})
+
+test_that("the sensitivity line counts ratings that change at 10 and 20 pp", {
+  pct <- data.frame(pct_fav_t1 = c(12, 0, 25, NA), pct_fav_t2 = c(0, 0, 0, NA))
+  rows <- do.call(rbind, lapply(seq_len(nrow(pct)), function(i) {
+    compute_robmen_auto_row(paste("A vs", LETTERS[i + 1]), 0.1, "mixed", "A",
+                            LETTERS[i + 1], pct$pct_fav_t1[i], pct$pct_fav_t2[i],
+                            sse_auto = NO_SSE)
+  }))
+  rows <- cbind(rows, evidence_type = "mixed", pct)
+  expect_equal(rows$robmen_auto, c("Low risk", "Low risk", "Some concerns", "Low risk"))
+  expect_equal(count_threshold_changes(rows, 15), 0L)
+  expect_equal(count_threshold_changes(rows, 10), 1L)
+  expect_equal(count_threshold_changes(rows, 20), 0L)
+  expect_equal(count_threshold_changes(rows, 30), 1L)
+  expect_equal(count_threshold_changes(rows[0, ], 10), 0L)
+})
+
 test_that("only-indirect estimates follow ProposeOverallRob() of the official ROB-MEN app", {
   overall <- function(contrib, sse, bias, p1 = 0, p2 = 0, type = "indirect") {
     compute_overall_robmen(contrib, sse, evidence_type = type, indirect_bias = bias,

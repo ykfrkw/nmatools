@@ -17,7 +17,9 @@ new_queue <- function() {
 pluralise <- function(n, noun) paste(n, if (n == 1) noun else paste0(noun, "s"))
 
 # Targets are "overview/<domain>[/<field>]" or "detail/<row>/<domain>".
-build_review_queue <- function(counts_confirmed, questions_answered, provisional,
+# Reporting bias follows the two confirmations of the ROB-MEN app: the missing-evidence
+# answers (R1), then the rating of every comparison (R3).
+build_review_queue <- function(counts_confirmed, questions_answered, reporting_open,
                                delta_applied, unconfirmed, comparisons,
                                d1_rule_pending = FALSE, d3_rule_pending = FALSE) {
   items <- list()
@@ -31,10 +33,10 @@ build_review_queue <- function(counts_confirmed, questions_answered, provisional
     add("R1", "Answer 4 questions about missing evidence and check study counts.",
         "overview/2/reporting")
   }
-  if (length(provisional)) {
-    add("R3", sprintf("Check the automatic ROB-MEN judgement for %s.",
-                      pluralise(length(provisional), "comparison")),
-        paste0("detail/", first_row(provisional), "/2"), length(provisional))
+  if (length(reporting_open)) {
+    add("R3", sprintf("Check the reporting bias ratings for %s.",
+                      pluralise(length(reporting_open), "comparison")),
+        "overview/2/ratings", length(reporting_open))
   }
   if (isTRUE(d1_rule_pending)) {
     add("R6", "Confirm the risk of bias rule.", "overview/1")
@@ -68,6 +70,7 @@ parse_target <- function(target) {
 get_focus_target <- function(field) {
   switch(field,
     reporting = list(id = "reporting", focus = NULL),
+    ratings = list(id = "ratings", focus = NULL),
     delta = list(id = "delta", focus = NULL),
     NULL)
 }
@@ -77,9 +80,9 @@ confirm_destination <- function(origin) {
   if (isTRUE(grepl("^d[1-6]$", origin))) origin else "table"
 }
 
-get_open_marks <- function(comparisons, provisional, unconfirmed) {
+get_open_marks <- function(comparisons, reporting_open, unconfirmed) {
   marks <- matrix(FALSE, length(comparisons), length(review_cols))
-  marks[, 2] <- comparisons %in% provisional
+  marks[, 2] <- comparisons %in% reporting_open
   marks[, 7] <- comparisons %in% unconfirmed
   marks
 }
@@ -96,13 +99,17 @@ has_confirmed <- function(store, domain, comparisons) {
   comparisons %in% store$comparison[store$domain == domain]
 }
 
+# Changed answers can change every rating, so earlier confirmations no longer hold.
+drop_confirmed <- function(store, domain) store[store$domain != domain, ]
+
 # One log row per comparison, so the export shows exactly what the person accepted.
-accept_suggestions <- function(confirmed, log, comparisons, suggested, time) {
+accept_suggestions <- function(confirmed, log, comparisons, suggested, time, domain = 7,
+                               item = "Confidence") {
   if (!length(comparisons)) return(list(confirmed = confirmed, log = log))
-  entries <- data.frame(time, comparison = comparisons, item = "Confidence",
+  entries <- data.frame(time, comparison = comparisons, item = item,
                         automatic = suggested, final = suggested, reason = "",
                         action = "Accepted suggestion")
-  list(confirmed = add_confirmed(confirmed, 7, comparisons), log = rbind(log, entries))
+  list(confirmed = add_confirmed(confirmed, domain, comparisons), log = rbind(log, entries))
 }
 
 build_queue_ui <- function(ns, queue) {

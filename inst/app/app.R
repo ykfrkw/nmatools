@@ -67,6 +67,7 @@ nma_theme <- bslib::bs_theme(
 source("modules/_review.R", encoding = "UTF-8")
 source("modules/_evidence.R", encoding = "UTF-8")
 source("modules/_overview.R", encoding = "UTF-8")
+source("modules/_reporting_ratings.R", encoding = "UTF-8")
 source("modules/_queue.R", encoding = "UTF-8")
 source("modules/_decisions.R", encoding = "UTF-8")
 source("modules/utils.R",            encoding = "UTF-8")  # shared constants and helpers (load first)
@@ -194,6 +195,7 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                                domains_ready  = domains_ready,
                                robmen_state   = function() robmen_c$review_state(),
                                robmen_study_counts = function() robmen_c$study_counts(),
+                               robmen_ratings_review = function() robmen_c$ratings_review(),
                                go_to_export   = function() go_to_stage("export"))
 
     robmen_c <- moduleC_server("module_c",

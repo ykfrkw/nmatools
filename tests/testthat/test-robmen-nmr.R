@@ -60,10 +60,22 @@ test_that("compute_network_nmr returns a stable schema for all treatment pairs",
   expect_equal(res$t2, c("B", "C", "C"))
 })
 
+test_that("compute_network_nmr assumes unrelated slopes by default", {
+  skip_without_metafor()
+  expect_equal(formals(compute_network_nmr)$coef_type, "unrelated")
+  by_default <- compute_network_nmr(demo_nmr_data(), c("A", "B", "C"), reference = "A")
+  unrelated <- compute_network_nmr(demo_nmr_data(), c("A", "B", "C"), reference = "A",
+                                   coef_type = "unrelated")
+  common <- compute_network_nmr(demo_nmr_data(), c("A", "B", "C"), reference = "A",
+                                coef_type = "common")
+  expect_identical(by_default, unrelated)
+  expect_false(isTRUE(all.equal(by_default$nmr_te, common$nmr_te, tolerance = 1e-8)))
+})
+
 test_that("compute_network_nmr happy path locks fixed variance estimates", {
   skip_without_metafor()
   res <- compute_network_nmr(demo_nmr_data(), c("A", "B", "C"),
-                             reference = "A")
+                             reference = "A", coef_type = "common")
 
   expect_true(all(is.finite(res$nmr_te)))
   expect_true(all(res$nmr_lo < res$nmr_te))

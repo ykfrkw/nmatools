@@ -22,7 +22,7 @@
 #
 #     Across-study assessment (all groups):
 #       Qualitative conditions (grey literature search, novel agent bias,
-#       prior pub bias evidence) + quantitative (Egger's test if k>=10).
+#       prior pub bias evidence); Egger's test (k>=10) is supporting information.
 #       Output: "No bias detected" | "Suspected bias favouring X"
 #
 #     Pairwise overall judgement:
@@ -119,6 +119,7 @@ CONTRIB_CHOICES <- c(
 SSE_CHOICES <- c(
   "(auto)"                      = "",
   "No evidence of SSE"          = "No evidence of small-study effects",
+  "Could not be judged"         = "Could not be judged",
   "Evidence \u2013 reinforcing" = "Evidence of small-study effects \u2013 reinforcing biased contribution",
   "Evidence \u2013 not reinforcing" = "Evidence of small-study effects \u2013 not reinforcing biased contribution"
 )
@@ -237,6 +238,9 @@ robme_derive_rating <- function(q1, q2 = "", t1 = "t1", t2 = "t2") {
 #     Some concerns otherwise
 # `indirect_bias` is derive_indirect_bias(): "No suspected bias" is the official
 # ol == 1; "Suspected bias favouring t1/t2" give the direction.
+# Only "No evidence of small-study effects" counts as no small-study effects. A
+# blank or "Could not be judged" evaluation is the official el = 0, which never
+# gives Low risk on its own.
 compute_overall_robmen <- function(contrib_eval, sse_eval,
                                    evidence_type  = "mixed",
                                    indirect_bias  = "",
@@ -249,8 +253,7 @@ compute_overall_robmen <- function(contrib_eval, sse_eval,
   SSE_IN2  <- "Small-study effects \u2013 in direction of NMA result"  # backward compat
 
   is_fav_one <- contrib_eval %in% c(FAV_ONE, FAV_NMA)
-  has_no_sse <- is.na(sse_eval) || !nzchar(sse_eval) ||
-                sse_eval == "No evidence of small-study effects"
+  has_no_sse <- isTRUE(sse_eval == "No evidence of small-study effects")
   has_sse_same_side <- !is.na(sse_eval) && sse_eval %in% c(SSE_IN, SSE_IN2)
   is_indirect <- identical(evidence_type, "indirect")
   indirect_bias <- as.character(indirect_bias %||% "")
@@ -688,9 +691,9 @@ compute_robmen_auto_row <- function(comparison, te, evidence_type, t1, t2,
   i_auto <- ""
   if (identical(evidence_type, "indirect"))
     i_auto <- derive_indirect_bias(pairwise_overall, t1, t2)
-  # NMR cannot always be computed; the cell still carries a judgement
+  # NMR cannot always be computed; then small-study effects could not be judged
   s_auto <- if (length(sse_auto) > 0 && !is.na(sse_auto[1]) && nzchar(sse_auto[1]))
-    sse_auto[1] else "No evidence of small-study effects"
+    sse_auto[1] else ROBMEN_SSE_NOT_JUDGED
   ov_auto <- compute_overall_robmen(
     c_auto, s_auto,
     evidence_type = evidence_type,
@@ -701,6 +704,23 @@ compute_robmen_auto_row <- function(comparison, te, evidence_type, t1, t2,
   data.frame(comparison = comparison, contrib_auto = c_auto, sse_auto = s_auto,
              indirect_auto = i_auto, robmen_auto = ov_auto,
              stringsAsFactors = FALSE)
+}
+
+# Thresholds for the sensitivity line on the Reporting bias overview.
+ROBMEN_SENSITIVITY_PP <- c(10, 20)
+
+# How many automatic ratings change when only the contribution threshold changes.
+# `rows`: robmen_auto_df() columns plus evidence_type, pct_fav_t1 and pct_fav_t2.
+count_threshold_changes <- function(rows, threshold_pp) {
+  if (is.null(rows) || !nrow(rows)) return(0L)
+  p1 <- ifelse(is.na(rows$pct_fav_t1), 0, rows$pct_fav_t1)
+  p2 <- ifelse(is.na(rows$pct_fav_t2), 0, rows$pct_fav_t2)
+  rating <- vapply(seq_len(nrow(rows)), function(i) {
+    contrib <- compute_auto_contrib(NA_real_, p1[i], p2[i], threshold_pp)
+    compute_overall_robmen(contrib, rows$sse_auto[i], rows$evidence_type[i],
+                           rows$indirect_auto[i], p1[i], p2[i])
+  }, character(1))
+  sum(rating != rows$robmen_auto)
 }
 
 # User input wins; an absent or empty input (table not rendered yet) falls
@@ -1097,7 +1117,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
           b_int <- coef(fit)[1]   # bias (intercept)
           b_eff <- coef(fit)[2]   # eff  (slope = TE at SE=0)
 
-          # Egger p-value via metabias (for across_auto rating)
+          # Egger p-value via metabias (supporting information)
           m  <- metagen(TE = sub$y, seTE = sub$se, studlab = sub$studlab,
                         sm = "MD", common = FALSE, random = TRUE)
           mb <- metabias(m, method = "linreg")
@@ -1111,12 +1131,10 @@ moduleC_server <- function(id, processed_data, cinema_module,
           list(p = NA_real_, bias = NA_real_, eff = NA_real_)
         })
 
-        # Direction is outcome-aware: a negative intercept means small
-        # studies report LOWER values for t1, which favours t1 only when
-        # lower values are desirable (robmen_egger_auto handles both).
-        across_auto <- robmen_egger_auto(eg$p, eg$bias,
-                                         comps$t1[i], comps$t2[i],
-                                         small_values = sv_now)
+        # Egger's test is supporting information; the answers decide the rating.
+        fav <- robmen_favoured_treatment(eg$bias, comps$t1[i], comps$t2[i], sv_now)
+        across_auto <- if (!is.na(eg$p) && eg$p < 0.05 && !is.na(fav))
+          paste("Small-study effects favouring", fav) else "No small-study effects shown"
 
         data.frame(
           comp_key    = comps$comp_key[i],
@@ -1220,9 +1238,8 @@ moduleC_server <- function(id, processed_data, cinema_module,
 
     # ------------------------------------------------------------------
     # ② Across-study bias (Component 2) — AUTO.
-    #   Group A, k >= 10 : Egger's test (egger_df)
-    #   Group A, k <  10 : review-level qualitative conditions
-    #   Group C          : review-level qualitative conditions (NMA direction)
+    #   Groups A and C : review-level qualitative conditions decide
+    #   Group A, k >= 10 : Egger's test added as supporting information
     #   Group B          : not applicable
     # ------------------------------------------------------------------
     across_auto_df <- reactive({
@@ -1249,23 +1266,6 @@ moduleC_server <- function(id, processed_data, cinema_module,
           return(data.frame(comp_key = ck, grp = grp, rating = "",
                             provisional = FALSE, source = "", note = "",
                             stringsAsFactors = FALSE))
-        k <- if (isTRUE(comps$is_direct[i])) comps$n_direct[i] else 0L
-        if (grp == "A" && !is.na(k) && k >= 10 && !is.null(eg)) {
-          r <- eg[eg$comp_key == ck, , drop = FALSE]
-          if (nrow(r) > 0 && !isTRUE(r$n_few[1])) {
-            rating <- robmen_egger_auto(r$egger_p[1], r$egger_bias[1],
-                                        comps$t1[i], comps$t2[i], sv)
-            p_txt <- if (is.na(r$egger_p[1])) "Egger's test failed" else
-              paste0("Egger p = ", formatC(r$egger_p[1], digits = 3, format = "f"))
-            return(data.frame(comp_key = ck, grp = grp, rating = rating,
-                              provisional = is_suspected(rating),
-                              source = "egger",
-                              note = paste0("Auto: ", p_txt, " (k = ", k, ")",
-                                            if (is_suspected(rating))
-                                              "; check the funnel plot" else ""),
-                              stringsAsFactors = FALSE))
-          }
-        }
         te <- lo <- hi <- NA_real_
         if (grp == "A" && !is.null(pool)) {
           pr <- pool[pool$comp_key == ck, , drop = FALSE]
@@ -1279,8 +1279,15 @@ moduleC_server <- function(id, processed_data, cinema_module,
                                        conditions = conds, novel_agents = nov,
                                        bias_order = ord, lo = lo, hi = hi,
                                        effect_fallback = fb && grp == "A")
+        source <- "qual"
+        k <- if (isTRUE(comps$is_direct[i])) comps$n_direct[i] else 0L
+        r <- if (grp == "A" && !is.null(eg)) eg[eg$comp_key == ck, , drop = FALSE]
+        if (!is.null(r) && nrow(r) > 0 && !isTRUE(r$n_few[1])) {
+          res <- robmen_egger_auto(res, r$egger_p[1], k)
+          source <- "egger"
+        }
         data.frame(comp_key = ck, grp = grp, rating = res$rating,
-                   provisional = res$provisional, source = "qual",
+                   provisional = res$provisional, source = source,
                    note = res$note, stringsAsFactors = FALSE)
       }) %>% bind_rows()
     })
@@ -1388,8 +1395,9 @@ moduleC_server <- function(id, processed_data, cinema_module,
           " SR totals pre-filled from the data sheet (%d comparison%s with studies that did not report this outcome).",
           sum(ref$k_sr > ref$k_rep), if (sum(ref$k_sr > ref$k_rep) == 1) "" else "s")
         else " SR totals default to the reporting count (edit the cells, or keep unreported studies in the sheet with blank outcome cells).",
-        " ① auto ", strong(s$n_within_auto + s$n_within_prov), " / ② Egger ",
-        strong(s$n_across_egger), ", qualitative ", strong(s$n_across_qual), ". ",
+        " ① auto ", strong(s$n_within_auto + s$n_within_prov), " / ② from the answers ",
+        strong(s$n_across_egger + s$n_across_qual), ", with Egger's test ",
+        strong(s$n_across_egger), ". ",
         if (n_prov > 0) tagList(
           tags$br(),
           strong(sprintf("%d row%s carry a provisional judgement and need confirmation: ",
@@ -1794,7 +1802,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
     # Effective pairwise overall judgement for a comparison, derived directly
     # from the source-of-truth within_/across_ inputs (NEVER the lagging
     # ov_pw_ display input, which an observer updates via a client round-trip
-    # and therefore lags ① / ②). Across falls back to the Egger auto-rating
+    # and therefore lags ① / ②). Across falls back to the automatic rating
     # when the user has not set it. Shared by pct_biased(), the ③ auto-update
     # observer, and the indirect-bias derivation so any ① / ② edit always
     # flows forward deterministically (forward cascade ①②→③→④→⑤a→⑤b→⑤).
@@ -1821,11 +1829,10 @@ moduleC_server <- function(id, processed_data, cinema_module,
         arow <- if (!is.null(eg) && "comp_key" %in% names(eg))
                   eg[eg$comp_key == ck, , drop = FALSE] else NULL
         a_col <- if (!is.null(arow) && "rating" %in% names(arow)) "rating" else "across_auto"
-        # With auto-fill off, only the statistical (Egger) rating is used as
-        # a silent fallback — the qualitative rule is an auto-fill feature.
+        # With auto-fill off nothing is filled silently: the answers decide
+        # across-study bias, and filling them in is an auto-fill feature.
         use_row <- !is.null(arow) && nrow(arow) > 0 &&
-                   (auto_on || !"source" %in% names(arow) ||
-                    identical(arow$source[1], "egger"))
+                   (auto_on || !"source" %in% names(arow))
         a <- if (use_row && !is.na(arow[[a_col]][1]) && nzchar(arow[[a_col]][1]))
                arow[[a_col]][1] else NO_BIAS
       }
@@ -1919,7 +1926,6 @@ moduleC_server <- function(id, processed_data, cinema_module,
           reference      = tryCatch(net$reference.group, error = function(e) NULL),
           model_type     = mt,
           covar          = "variance",
-          coef_type      = "common",
           extrapolate_to = "min"
         ),
         error = function(e) NULL)
@@ -2323,10 +2329,9 @@ moduleC_server <- function(id, processed_data, cinema_module,
                     " shift to ⒤a's biased-contribution direction."),
             tags$li(strong("Edge cases:"),
                     " when NMR cannot be fitted (metafor unavailable,",
-                    " disconnected comparisons, or insufficient df), ⒤b falls back to ",
-                    em("No evidence "),
-                    "so the cell still carries an interpretable",
-                    " judgement.")
+                    " disconnected comparisons, or insufficient df), ⒤b is ",
+                    em("Could not be judged"),
+                    ", which is not read as no small-study effects.")
           ),
 
           tags$hr(),
@@ -3151,9 +3156,8 @@ moduleC_server <- function(id, processed_data, cinema_module,
 
         # Algorithmic judgments — pre-fill so they appear together with the
         # NMA / NMR effect cells in the same render pass. When NMR cannot
-        # be computed (e.g. tau²=0 boundary, insufficient df) sse_a falls
-        # back to "No evidence of small-study effects" so the cell still
-        # carries an interpretable judgment instead of "(auto)".
+        # be computed (e.g. tau²=0 boundary, insufficient df) small-study
+        # effects could not be judged.
         indirect_bias_a <- ""
         if (identical(ne$evidence_type[i], "indirect")) {
           pw_ck  <- paste(pmin(ne$t1[i], ne$t2[i]),
@@ -3165,7 +3169,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
         }
 
         c_a <- compute_auto_contrib(ne$te[i], p1, p2, threshold_pp)
-        if (!nzchar(sse_a)) sse_a <- "No evidence of small-study effects"
+        if (!nzchar(sse_a)) sse_a <- ROBMEN_SSE_NOT_JUDGED
         ov_a <- compute_overall_robmen(
           c_a, sse_a,
           evidence_type = ne$evidence_type[i],
@@ -3236,13 +3240,14 @@ moduleC_server <- function(id, processed_data, cinema_module,
             if (r$n_s < 10 || isTRUE(r$n_few)) return(NULL)
             if (is.na(r$egger_p)) return(div(class = "alert alert-warning",
               "Egger's test failed for this comparison."))
-            bg <- rating_bg(r$across_auto)
+            bg <- if (startsWith(r$across_auto, "Small-study")) "#FFE0E0" else "#E2EFDA"
             div(style = paste0("padding:8px 12px; background:", bg,
                                "; border-radius:4px; margin-bottom:8px;"),
               strong(paste0("N = ", r$n_s, " studies.  ")),
               paste0("Egger p = ", round(r$egger_p, 3), ".  "),
               paste0("Bias coefficient (slope) = ", round(r$egger_bias, 3), ".  "),
-              "Auto-rating: ", strong(r$across_auto), ".",
+              "Egger's test: ", strong(r$across_auto),
+              " (supporting information; the answers decide the rating).",
               tags$br(),
               if (!is.na(r$egger_eff))
                 tags$span(style = "font-size:0.9em; color:#333;",
@@ -3253,7 +3258,8 @@ moduleC_server <- function(id, processed_data, cinema_module,
                     " Red dashed line = Egger regression line."))),
               tags$br(),
               tags$small(style = "color:#555;",
-                HTML("p &ge; 0.05 \u2192 No bias detected | p &lt; 0.05 \u2192 suspected bias in the Egger direction"))
+                HTML(paste("Supporting information only. p &lt; 0.05 while the answers give",
+                           "No bias detected flags the row for a closer look.")))
             )
           })
 
@@ -3429,8 +3435,29 @@ moduleC_server <- function(id, processed_data, cinema_module,
       list(
         provisional_keys = robmen_auto_summary(rows)$prov_keys,
         questions_answered = length(bias_order()) > 0 || length(novel_agents()) > 0 ||
-          any(unlist(qual_conditions()))
+          any(unlist(qual_conditions())),
+        answers_key = paste(c(unlist(qual_conditions()), bias_order(), "|", novel_agents()),
+                            collapse = ",")
       )
+    })
+
+    # The automatic evaluations behind each rating, and how many ratings a
+    # 10 or 20 pp contribution threshold would change.
+    ratings_review <- reactive({
+      auto <- robmen_auto_df()
+      req(!is.null(auto), nrow(auto) > 0)
+      ne <- nma_estimates()
+      pb <- tryCatch(pct_biased(), error = function(e) NULL)
+      idx <- if (is.null(pb)) rep(NA_integer_, nrow(auto)) else
+        match(auto$comparison, pb$comparison)
+      rows <- cbind(auto,
+        evidence_type = ne$evidence_type[match(auto$comparison, ne$comparison)],
+        pct_fav_t1 = if (is.null(pb)) NA_real_ else pb$pct_fav_t1[idx],
+        pct_fav_t2 = if (is.null(pb)) NA_real_ else pb$pct_fav_t2[idx])
+      changes <- vapply(ROBMEN_SENSITIVITY_PP, function(threshold) {
+        count_threshold_changes(rows, threshold)
+      }, integer(1))
+      list(auto = auto, changes = stats::setNames(changes, ROBMEN_SENSITIVITY_PP))
     })
 
     study_counts <- reactive({
@@ -3447,6 +3474,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
     return(list(
       robmen_results = robmen_results,
       review_state = review_state,
+      ratings_review = ratings_review,
       study_counts = study_counts
     ))
   })
