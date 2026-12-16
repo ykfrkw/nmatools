@@ -3,6 +3,8 @@
 * Review now shows a colour-coded CINeMA table with evidence for each judgement
   and records reasons for individual and bulk changes.
   Details open before evidence loads, with interval charts and live Run progress.
+  Saves can be undone, judgements reset to the suggestion, and the table and
+  details respond to the keyboard (press ? for shortcuts).
 * The app now guides you from Data through Review to Figures & export,
   with a compact preview, advanced settings drawer and three-step progress display.
 * CINeMA and ROB-MEN overrides now require a reason. Word and Excel exports

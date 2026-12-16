@@ -33,6 +33,9 @@ append_decision <- function(log, time, comparison, item, automatic, selected, re
 
   previous <- tail(which(log$comparison == comparison & log$item == item), 1L)
   active <- length(previous) > 0L && log$action[previous] %in% c("Override", "Bulk override")
+  if (length(previous) && log$action[previous] == "Undo") {
+    active <- has_reason(log$reason[previous])
+  }
   if (!manual && !active) return(log)
   if (manual && active && identical(log$final[previous], selected) &&
       identical(log$reason[previous], reason)) return(log)

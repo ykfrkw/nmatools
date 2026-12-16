@@ -67,11 +67,23 @@ build_review_ui <- function(id) {
   overview <- function(d, content) {
     tabPanel(paste0("d", d), back, h2(review_names[d]), content)
   }
-  div(class = "review",
+  div(class = "review", id = ns("review"), 'data-undo' = ns("undo"),
+    tags$button(type = "button", class = "review-link shortcut-help", "Keyboard shortcuts"),
+    tags$dialog(class = "shortcut-list", 'aria-label' = "Keyboard shortcuts",
+      h3("Keyboard shortcuts"),
+      p("Table · Arrow keys to move, Enter to open"),
+      p("Detail · 1–3 to select a judgement, 1–4 for confidence"),
+      p("Enter to confirm, Ctrl or Cmd + Enter while editing the reason"),
+      p("← → Previous or next domain · ↑ ↓ Previous or next comparison"),
+      p("Esc to return to the table · ? for shortcuts"),
+      tags$form(method = "dialog", tags$button(class = "review-link", "Close"))
+    ),
+    div(class = "review-notice", role = "status", hidden = NA, "Saved ·",
+        tags$button(type = "button", class = "review-link", "Undo")),
     uiOutput(ns("nma_error_banner")),
     tabsetPanel(type = "hidden", id = ns("view"),
       tabPanel("table", uiOutput(ns("signals"))),
-      tabPanel("detail", back, uiOutput(ns("detail"))),
+      tabPanel("detail", uiOutput(ns("detail"))),
       overview(1, moduleB_d1_ui(id)), overview(2, moduleB_d2_ui(id)),
       overview(3, moduleB_d3_ui(id)), overview(4, moduleB_d4_ui(id)),
       overview(5, moduleB_d5_ui(id)), overview(6, moduleB_d6_ui(id))
@@ -88,20 +100,43 @@ get_rating_style <- function(value) {
 }
 
 build_cell_button <- function(ns, i, d, ..., class = NULL) {
-  tags$button(type = "button", class = class,
+  tags$button(type = "button", class = class, 'data-row' = i, 'data-domain' = d,
     onclick = sprintf("Shiny.setInputValue('%s',[%d,%d],{priority:'event'})", ns("open"), i, d),
     ...)
 }
 
-build_signals <- function(ns, rows, evidence, global) {
+filter_comparisons <- function(confidence, changed, filter) {
+  switch(filter,
+    "All" = seq_along(confidence),
+    "Changed by you" = which(changed),
+    "Very low or Low" = which(confidence %in% c("Very low", "Low"))
+  )
+}
+
+sort_comparisons <- function(indices, confidence, sorted) {
+  if (!sorted) return(indices)
+  indices[order(match(confidence[indices], get_choices(7)))]
+}
+
+review_filters <- c("All", "Changed by you", "Very low or Low")
+
+build_signals <- function(ns, rows, evidence, global, filter = "All", sorted = FALSE) {
+  changed <- vapply(seq_len(nrow(rows)), function(i) {
+    any(unlist(rows[i, review_cols]) != evidence[[i]]$auto)
+  }, logical(1))
+  if (nrow(rows) <= 10) filter <- "All"
+  indices <- filter_comparisons(rows$confidence, changed, filter)
+  indices <- sort_comparisons(indices, rows$confidence, sorted)
   headers <- lapply(1:6, function(d) tags$th(build_cell_button(ns, 0, d, review_names[d])))
-  body <- lapply(seq_len(nrow(rows)), function(i) {
-    tags$tr(tags$th(scope = "row", rows$comparison[i]), lapply(1:7, function(d) {
+  body <- lapply(indices, function(i) {
+    label <- tags$th(scope = "row", title = rows$comparison[i], rows$comparison[i])
+    tags$tr(label, lapply(1:7, function(d) {
       value <- rows[[review_cols[d]]][i]
       if (d == 7 && !nzchar(value)) value <- rows$suggested_confidence[i]
       tip <- ns(paste("tip", i, d, sep = "-"))
       tags$td(
-        build_cell_button(ns, i, d, value, class = "signal", style = get_rating_style(value),
+        build_cell_button(ns, i, d, value, class = "signal rating",
+          style = get_rating_style(value),
           'aria-describedby' = tip,
           if (value != evidence[[i]]$auto[d]) span(class = "changed", "✎")),
         span(id = tip, class = "signal-tip", role = "tooltip", evidence[[i]]$text[d])
@@ -110,9 +145,22 @@ build_signals <- function(ns, rows, evidence, global) {
   })
   tagList(
     h3("Confidence in each comparison"),
-    tags$table(class = "signals",
-      tags$thead(tags$tr(tags$th("Comparison"), headers, tags$th("Confidence (suggested)"))),
-      tags$tbody(body)),
+    if (nrow(rows) > 10) div(class = "review-filters",
+      tags$label("Show ", tags$select('data-filter' = ns("filter"),
+        lapply(review_filters, function(x) tags$option(selected = if (filter == x) NA, x))
+      )),
+      if (filter != "All")
+        tags$button(type = "button", 'aria-label' = "Clear filter", filter, "×")
+    ),
+    div(class = "signal-scroll",
+      tags$table(class = "signals",
+        tags$thead(tags$tr(tags$th("Comparison"), headers,
+          tags$th('aria-sort' = if (sorted) "descending" else "none",
+            tags$button(type = "button", 'data-sort' = ns("sort"),
+                        "Confidence (suggested)", if (sorted) "↓" else "↕")))),
+        tags$tbody(body)),
+      if (!length(indices)) p("No comparisons match this filter.")
+    ),
     p("✎ changed by you"),
     p("Global incoherence (design-by-treatment)", global,
       "· CINeMA (Nikolakopoulou et al. 2020) · ROB-MEN (Chiocchia et al. 2021)")
@@ -126,7 +174,9 @@ build_detail <- function(ns, row, i, d, evidence) {
   doi <- if (d == 2) "10.1186/s12916-021-02166-3" else "10.1371/journal.pmed.1003082"
   div(class = "review-layout",
     div(
-      h2(row$comparison),
+      tags$nav(class = "review-path", 'aria-label' = "Breadcrumb",
+        tags$button(type = "button", class = "review-link", 'data-back' = ns("back"), "Review"),
+        "/", row$comparison, "/", review_names[d]),
       div(class = "review-strip", lapply(1:7, function(j) {
         value <- row[[review_cols[j]]]
         build_cell_button(ns, i, j, span(style = get_rating_style(value)), review_names[j],
@@ -136,17 +186,19 @@ build_detail <- function(ns, row, i, d, evidence) {
           div(span(class = "rating", style = get_rating_style(auto), auto)), evidence$text[d]),
       h3("Your judgement"),
       div(class = "judgement", 'data-auto' = auto, 'data-confirm' = ns("confirm"),
+        'data-row' = i, 'data-domain' = d,
         div(class = "choices", lapply(choices, function(x) {
-          tags$button(type = "button", value = x, x,
+          tags$button(type = "button", value = x, x, 'data-style' = get_rating_style(x),
                       'aria-pressed' = if (x == selected) "true" else "false")
         })),
-        if (!auto %in% choices)
-          tags$button(type = "button", class = "review-link", value = auto,
-                      'aria-pressed' = if (auto == selected) "true" else "false",
-                      "Use automatic rating"),
+        tags$button(type = "button", class = "review-link reset-rating",
+                    'data-style' = get_rating_style(auto), "Reset to suggested"),
         tags$label("Reason", span(hidden = if (auto == selected) NA, " · Required"),
-                   tags$textarea(rows = 3, row[[review_reasons[d]]])),
+                   tags$textarea(rows = 3, 'aria-describedby' = ns("example"),
+                                 row[[review_reasons[d]]])),
         div(role = "alert", hidden = NA, "Reason required to apply this change"),
+        div(id = ns("example"), class = "reason-example",
+            "e.g. Both high-risk studies used blinded outcome assessors."),
         tags$button(type = "button", class = "apply-rating", "Confirm")
       )
     ),

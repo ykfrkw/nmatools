@@ -331,6 +331,8 @@ moduleB_server <- function(id, processed_data,
     )
 
     nma_result <- eventReactive(run_counter(), {
+      # ignoreInit would swallow the first Run when nothing reads the fit before it.
+      req(run_counter() > 0)
       res <- processed_data()
       req(!is.null(res), !is.null(res$data), nrow(res$data) > 0)
       df  <- res$data
@@ -374,7 +376,7 @@ moduleB_server <- function(id, processed_data,
 
       list(net = net, contrib = contrib, contrib_err = contrib_err,
            nsplit = nsplit, df = df)
-    }, ignoreInit = TRUE, ignoreNULL = TRUE)
+    }, ignoreNULL = TRUE)
 
     # ------------------------------------------------------------------
     # All pairwise comparisons (canonical t1 < t2 alphabetical ordering)
@@ -492,6 +494,15 @@ moduleB_server <- function(id, processed_data,
     # Effective cinema results: auto + manual overrides
     # ------------------------------------------------------------------
     overrides <- reactiveVal(new_overrides())
+    last_save <- reactiveVal(NULL)
+    save_id <- 0L
+    filter <- reactiveVal("All")
+    sorted <- reactiveVal(FALSE)
+    observeEvent(input$filter, {
+      req(input$filter %in% review_filters)
+      filter(input$filter)
+    })
+    observeEvent(input$sort, sorted(!sorted()))
     cell <- reactiveVal(NULL)
     panel_cell <- reactiveVal(NULL)
     bulk_choice <- reactiveVal(NULL)
@@ -503,6 +514,10 @@ moduleB_server <- function(id, processed_data,
     }
     observeEvent(run_counter(), {
       overrides(new_overrides())
+      last_save(NULL)
+      filter("All")
+      sorted(FALSE)
+      session$sendCustomMessage("reviewSaved", list(id = ns("review"), token = NULL))
       decision_log(new_decision_log())
       bulk_choice(NULL)
       back_to_table()
@@ -619,13 +634,36 @@ moduleB_server <- function(id, processed_data,
       } else {
         record_decision(decision_log, comparisons, item, auto, result$final, result$reason)
       }
+      save_id <<- save_id + 1L
+      last_save(list(token = save_id, store = overrides(), d = d, i = i, item = item))
       overrides(store)
     }
+
+    notify_save <- function() {
+      session$sendCustomMessage("reviewSaved", list(id = ns("review"), token = save_id))
+    }
+
+    observeEvent(input$undo, {
+      saved <- req(last_save())
+      req(identical(as.numeric(input$undo), as.numeric(saved$token)))
+      rows <- cinema_results()$merged
+      comparisons <- rows$comparison[saved$i]
+      auto <- get_automatic(auto_domains(), rows, saved$d)[saved$i]
+      restored <- read_override(saved$store, saved$d, comparisons, auto)
+      decision_log(rbind(decision_log(), data.frame(
+        time = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+        comparison = comparisons, item = saved$item, automatic = auto,
+        final = restored$final, reason = restored$reason, action = "Undo"
+      )))
+      overrides(saved$store)
+      last_save(NULL)
+    })
 
     observeEvent(input$report_choice, {
       x <- input$report_choice
       req(is.numeric(x$i), length(x$i) == 1)
       save_rating(7, x$i, x$value, x$reason)
+      last_save(NULL)
     })
 
     observeEvent(input$back, back_to_table())
@@ -648,7 +686,11 @@ moduleB_server <- function(id, processed_data,
     })
     observeEvent(input$confirm, {
       x <- req(cell())
+      if (!is.null(input$confirm$row)) {
+        req(x[1] == input$confirm$row, x[2] == input$confirm$domain)
+      }
       save_rating(x[2], x[1], input$confirm$value, input$confirm$reason)
+      notify_save()
       back_to_table()
     })
 
@@ -662,7 +704,8 @@ moduleB_server <- function(id, processed_data,
       })
     })
     output$signals <- renderUI({
-      build_signals(ns, cinema_results()$merged, evidence(), auto_domains()$d6$global[1])
+      build_signals(ns, cinema_results()$merged, evidence(), auto_domains()$d6$global[1],
+                    filter(), sorted())
     })
     output$detail <- renderUI({
       x <- req(cell())
@@ -1034,6 +1077,7 @@ moduleB_server <- function(id, processed_data,
       }
       save_rating(2, seq_len(nrow(cinema_results()$merged)), req(bulk_choice()),
                   input$bulk_reason, bulk = TRUE)
+      notify_save()
       bulk_choice(NULL)
       removeModal()
     })
