@@ -897,16 +897,18 @@ moduleA_server <- function(id, initial_data = NULL) {
       req(data_source())
       res <- read_result()
       if (!is.null(res$error)) return(div(class = "data-error", res$error))
-      tagList(res$warning, sr_note_tag(res))
+      res$warning
     })
 
     output$data_summary <- renderText({
-      df <- read_result()$data
+      res <- read_result()
+      df <- res$data
       req(df)
       label <- switch(data_source(), injected = "Loaded from R", demo = "W2I demo",
                       file = input$file_upload$name)
-      sprintf("%s · %d studies · %d treatments · %d contrasts", label,
-              length(unique(df$studlab)), length(unique(c(df$t1, df$t2))), nrow(df))
+      line <- sprintf("%s · %d studies · %d treatments · %d contrasts", label,
+                      length(unique(df$studlab)), length(unique(c(df$t1, df$t2))), nrow(df))
+      paste0(line, describe_unreported(res))
     })
 
     output$data_preview <- renderUI({
@@ -1347,13 +1349,14 @@ convert_wide <- function(df, outcome_type, sm, studlab_col, arm_maps,
 }
 
 # ----------------------------------------------------------------------------
-# sr_note_tag: one-line banner addition describing the SR studies without
-# outcome data that were kept aside for ROB-MEN (NULL when there are none).
+# describe_unreported: tail of the data summary line for studies kept aside
+# for the reporting-bias counts ("" when there are none).
 # ----------------------------------------------------------------------------
-sr_note_tag <- function(res) {
-  n_st <- res$n_unreported_studies %||% 0L
-  if (is.null(n_st) || n_st == 0) return(NULL)
-  div(sprintf("Studies without outcome data included only in ROB-MEN: %d.", n_st))
+describe_unreported <- function(res) {
+  n_studies <- res$n_unreported_studies %||% 0L
+  if (n_studies == 0) return("")
+  sprintf(" · %d %s without this outcome (counted for reporting bias)", n_studies,
+          if (n_studies == 1) "study" else "studies")
 }
 
 # ----------------------------------------------------------------------------

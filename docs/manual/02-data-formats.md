@@ -62,8 +62,13 @@ for continuous outcomes) as a **quoted string**, for example `studlab = "id"`.
 > counted by the ROB-MEN assessment as studies identified in the SR that did
 > not report this outcome, which pre-fills the "Total identified in the SR"
 > cells and the Group B classification ([Chapter 9](09-gui-robmen.md)). A
-> blank `n` is tolerated on those rows. The scripting interface
-> (`netmetawrap()`) does not use this information.
+> blank `n` is tolerated on those rows. Include each study that did not
+> report the outcome as rows with the outcome left blank: nmatools leaves them
+> out of the analysis and uses them for the reporting-bias study counts
+> ("Reported studies" and "Studies in review" on the Review screen), so
+> nothing needs typing. The Data screen's summary line says how many such
+> studies it found. The scripting interface (`netmetawrap()`) does not use this
+> information.
 
 ## Pairwise contrast format
 
