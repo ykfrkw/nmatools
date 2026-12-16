@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<!-- Purpose: Surface mockup of screen B' (one comparison x one domain) with the bundled demo data. -->
+<html lang="en"><head><meta charset="utf-8"><title>Within-study bias · nmatools</title><link rel="stylesheet" href="tokens.css"></head>
+<body><div class="app">
+  <div class="top"><div class="brand">nmatools</div>
+    <div class="steps"><span class="step done">1 Data</span><span class="step done">2 Results</span><span class="step on">3 Review · 4 left</span><span class="step">4 Figures &amp; export</span></div>
+    <div class="adv">Advanced settings</div></div>
+  <div class="main cols">
+    <div class="grow">
+      <div class="sub"><span class="link">← Back to table</span></div>
+      <h2 style="margin-top:8px">CBT-I vs Pharmacotherapy</h2>
+      <div class="dtabs">
+        <span class="dtab on"><span class="dot some"></span>Within-study bias</span><span class="dtab"><span class="dot no"></span>Reporting bias</span><span class="dtab"><span class="dot no"></span>Indirectness</span><span class="dtab"><span class="dot some"></span>Imprecision</span><span class="dtab"><span class="dot some"></span>Heterogeneity</span><span class="dtab"><span class="dot no"></span>Incoherence</span><span class="dtab"><span class="dot some"></span>Confidence</span></div>
+      <div class="panel" style="margin-bottom:16px">
+        <div class="sub">Suggested</div>
+        <div style="font-size:16px;font-weight:600;margin:4px 0"><span class="some" style="padding:4px 8px;border-radius:var(--radius)">Some concerns</span></div>
+        Studies at high risk of bias contribute 41% of this estimate.</div>
+      <h3>Your judgement</h3>
+      <div class="seg"><span class="btn">No concerns</span><span class="btn sel">Some concerns</span><span class="btn">Major concerns</span></div>
+      <div class="sub" style="margin:16px 0 4px">Reason <span style="color:var(--sub)">· required only if you change the suggestion</span></div>
+      <textarea placeholder="e.g. The two high-risk studies used blinded outcome assessors."></textarea>
+      <div style="display:flex;justify-content:flex-end;margin-top:16px"><span class="btn primary">Confirm and go to next item</span></div>
+    </div>
+    <div class="side">
+      <div class="panel">
+        <h3>Contribution by risk of bias</h3>
+        <div style="display:flex;height:22px;border-radius:var(--radius);overflow:hidden;margin:8px 0 4px">
+          <div class="no" style="width:28%"></div><div class="some" style="width:31%"></div><div class="major" style="width:41%"></div></div>
+        <div class="sub" style="display:flex;justify-content:space-between"><span>Low 28%</span><span>Some 31%</span><span>High 41%</span></div>
+        <div style="height:16px"></div>
+        <h3>Without high-risk studies</h3>
+        <table style="width:100%;font-size:13px"><tr><td class="sub">All studies (k = 7)</td><td style="text-align:right">OR 1.83 [1.19, 2.80]</td></tr>
+          <tr><td class="sub">Excluding high risk (k = 5)</td><td style="text-align:right">OR 1.53 [0.96, 2.43]</td></tr></table>
+        <div style="height:16px"></div>
+        <span class="link" style="font-size:13px">How this rule works (CINeMA, Nikolakopoulou et al. 2020)</span>
+      </div>
+    </div>
+  </div>
+</div></body></html>

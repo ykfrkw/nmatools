@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<!-- Purpose: Surface mockup of screen B (Review) with the bundled demo data. -->
+<html lang="en"><head><meta charset="utf-8"><title>Review · nmatools</title><link rel="stylesheet" href="tokens.css"></head>
+<body><div class="app">
+  <div class="top"><div class="brand">nmatools</div>
+    <div class="steps"><span class="step done">1 Data</span><span class="step done">2 Results</span><span class="step on">3 Review · 4 left</span><span class="step">4 Figures &amp; export</span></div>
+    <div class="adv">Advanced settings</div></div>
+  <div class="main">
+    <div class="panel" style="display:flex;align-items:center;gap:24px">
+      <div class="grow"><h2>Needs your judgement</h2>
+        <ol class="q">
+          <li>Studies in the review that did not report this outcome</li>
+          <li>Review-level questions on missing evidence</li>
+          <li>Check the clinical threshold for imprecision (default in use)</li>
+          <li>Suggested confidence · 3 comparisons</li></ol></div>
+      <span class="btn primary">Next item →</span></div>
+    <div style="height:24px"></div>
+    <h3>Confidence in each comparison</h3>
+    <table class="sig">
+      <tr><th style="width:230px">Comparison</th><th>Within-study bias</th><th>Reporting bias</th><th>Indirectness</th><th>Imprecision</th><th>Heterogeneity</th><th>Incoherence</th><th style="width:170px">Confidence (suggested)</th></tr>
+      <tr><td>CBT-I vs Combination</td><td class="c some">Some concerns</td><td class="c no need">No concerns</td><td class="c no">No concerns</td><td class="c major need">Major concerns</td><td class="c no">No concerns</td><td class="c no">No concerns</td><td class="c major need">Very low</td></tr>
+      <tr><td>CBT-I vs Pharmacotherapy</td><td class="c some hover">Some concerns</td><td class="c no need">No concerns</td><td class="c no">No concerns</td><td class="c some need">Some concerns</td><td class="c some">Some concerns</td><td class="c no">No concerns</td><td class="c some need">Low</td></tr>
+      <tr><td>Combination vs Pharmacotherapy</td><td class="c some">Some concerns</td><td class="c no need">No concerns</td><td class="c no">No concerns</td><td class="c major need">Major concerns</td><td class="c no">No concerns</td><td class="c no">No concerns</td><td class="c major need">Very low</td></tr>
+    </table>
+    <div style="display:flex;justify-content:space-between;margin-top:8px">
+      <span class="sub">● needs your judgement · ✎ changed by you · select a cell for details, a column title for all comparisons</span>
+      <span class="link" style="font-size:13px">Accept all suggested confidence</span></div>
+    <div class="box" style="margin-top:16px;width:560px;position:relative;left:250px;top:-8px">
+      <span class="sub">Within-study bias · CBT-I vs Pharmacotherapy</span><br>
+      High risk of bias studies contribute 41% of the estimate.</div>
+    <p class="sub" style="margin-top:8px">Global incoherence (design-by-treatment): Q = 1.2, p = 0.27 &nbsp;·&nbsp; CINeMA: Nikolakopoulou et al. 2020 &nbsp;·&nbsp; ROB-MEN: Chiocchia et al. 2021</p>
+  </div>
+</div></body></html>

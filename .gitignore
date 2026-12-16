@@ -41,6 +41,8 @@ secrets/
 # user manual (docs/manual/) under source control so it renders on GitHub.
 docs/*
 !docs/manual/
+# 5S design documents for the cinema() app (docs/5s/)
+!docs/5s/
 
 # ── testthat snapshot artifacts ───────────────────────────────────────────────
 tests/testthat/_snaps/
