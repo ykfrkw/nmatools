@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!-- Purpose: Skeleton wireframe of screen R (NMA results, phase 2). Grayscale; red text = annotations. -->
+<html lang="en"><head><meta charset="utf-8"><title>R. Results</title><link rel="stylesheet" href="wire.css"></head>
+<body><div class="app">
+  <div class="top"><span class="brand">nmatools</span>
+    <div class="steps"><span class="step done">1 Data</span><span class="step on">2 Results</span><span class="step">3 Review</span><span class="step">4 Figures &amp; export</span></div>
+    <span class="gear">⚙ Advanced</span></div>
+  <div class="body row">
+    <div style="flex:1">
+      <div class="box" style="display:flex;align-items:center;gap:16px"><div style="flex:1"><h3>Model checks</h3>
+        <table class="grid"><tr><th>Network connected</th><td>Yes</td><th>Heterogeneity</th><td>τ² = 0.xx · I² = xx%</td></tr>
+          <tr><th>Global incoherence</th><td>p = 0.xx</td><th>Direct vs indirect (SIDE)</th><td>n of 3 comparisons with p &lt; 0.10</td></tr></table></div>
+        <span class="btn primary">Go to review →</span></div>
+      <p class="annot">点検の表を最上部に。問題があれば行に印と 1 文。主ボタン「確認へ」は 1 つで、問題があっても止めない</p>
+      <div class="row" style="gap:6px;margin-bottom:8px"><span class="step on">Forest vs reference</span><span class="step">League table</span><span class="step">Ranking</span><span class="step">Pairwise</span></div>
+      <div class="ph" style="height:330px">selected result (forest plot vs CBT-I)</div>
+      <p class="annot">結果の 4 つは切り替えで 1 つずつ見る（色なし。確信度の色は 4 の図で付ける）。Pairwise は比較を選ぶと森林図、10 件以上ならファネルプロット</p>
+    </div>
+    <div style="width:380px">
+      <div class="box"><h3>Network</h3><div class="ph" style="height:220px">network graph (edge width = studies)</div>
+        <p class="muted">3 treatments · 3 direct comparisons · 9 studies</p></div>
+      <p class="annot">右はネットワークの見取り図（読むだけ）</p>
+    </div>
+  </div>
+</div></body></html>

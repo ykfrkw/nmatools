@@ -1,0 +1,28 @@
+/* Purpose: shared low-fidelity wireframe styles for the 5S Skeleton plane (grayscale only). */
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #222; background: #fff; }
+.app { width: 1280px; min-height: 800px; border: 1px solid #bbb; }
+.top { display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 24px; border-bottom: 1px solid #bbb; }
+.brand { font-weight: 700; }
+.steps { display: flex; gap: 8px; flex: 1; justify-content: center; }
+.step { padding: 6px 14px; border: 1px solid #999; border-radius: 16px; color: #666; }
+.step.on { border: 2px solid #222; color: #222; font-weight: 700; }
+.step.done::before { content: "✓ "; }
+.gear { color: #666; }
+.body { padding: 24px; }
+.row { display: flex; gap: 24px; }
+.box { border: 1px dashed #888; border-radius: 6px; padding: 16px; margin-bottom: 16px; }
+.box h3 { margin: 0 0 8px; font-size: 15px; }
+.muted { color: #777; font-size: 13px; }
+.ph { background: repeating-linear-gradient(45deg,#eee,#eee 8px,#f7f7f7 8px,#f7f7f7 16px); border: 1px solid #ccc; display: flex; align-items: center; justify-content: center; color: #777; }
+.btn { display: inline-block; padding: 8px 16px; border: 1px solid #666; border-radius: 6px; color: #444; background: #fff; }
+.btn.primary { background: #222; color: #fff; border-color: #222; font-weight: 700; }
+.note { position: relative; padding: 2px 8px; border: 1px solid #c00; color: #c00; border-radius: 10px; font-size: 12px; }
+table.grid { border-collapse: collapse; width: 100%; }
+table.grid th, table.grid td { border: 1px solid #bbb; padding: 8px; text-align: left; font-size: 13px; }
+table.grid td.cell { text-align: center; }
+.sel { outline: 3px solid #222; outline-offset: -3px; }
+.flag::after { content: " ●"; }
+.queue li { margin: 4px 0; }
+.sticky { position: sticky; top: 0; }
+.annot { color: #c00; font-size: 12px; }

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<!-- Purpose: Surface mockup of screen A (Data) with the bundled demo data loaded. -->
+<html lang="en"><head><meta charset="utf-8"><title>Data · nmatools</title><link rel="stylesheet" href="tokens.css"></head>
+<body><div class="app">
+  <div class="top"><div class="brand">nmatools</div>
+    <div class="steps"><span class="step on">1 Data</span><span class="step">2 Results</span><span class="step">3 Review</span><span class="step">4 Figures &amp; export</span></div>
+    <div class="adv">Advanced settings</div></div>
+  <div class="main cols">
+    <div class="grow">
+      <h3>Data</h3>
+      <div class="box" style="display:flex;align-items:center;gap:16px;margin-bottom:24px">
+        <span class="btn">Choose file</span><span class="sub">CSV or Excel · or</span><span class="link">use the demo data</span>
+        <span style="flex:1"></span><span class="sub">w2i_trials · 9 studies · 3 treatments</span></div>
+      <h3>Detected format</h3>
+      <div class="box" style="display:flex;align-items:center;margin-bottom:24px">
+        <span class="grow">One row per arm · Binary outcome (events, N) · Odds ratio</span><span class="btn">Change</span></div>
+      <h3>Analysis settings</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:14px" class="box">
+        <tr><td class="sub" style="padding:12px 16px;width:24%">Reference treatment</td><td style="width:26%">CBT-I</td><td class="sub" style="width:24%">Model</td><td>Random effects · REML</td></tr>
+        <tr><td class="sub" style="padding:12px 16px">Smaller values are</td><td>Undesirable</td><td class="sub">Clinical threshold (imprecision)</td><td>Default <span class="tag">check later</span></td></tr></table>
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:16px;margin-top:32px">
+        <span class="sub">Runs the network meta-analysis, the six CINeMA domains and ROB-MEN</span>
+        <span class="btn primary">Run</span></div>
+    </div>
+    <div class="side">
+      <div class="panel">
+        <h3>Preview</h3>
+        <table style="width:100%;font-size:13px;border-collapse:collapse">
+          <tr class="sub"><td>Study</td><td>Comparison</td><td style="text-align:right">log OR</td></tr>
+          <tr><td>Gross2011</td><td>CBT-I vs Pharm.</td><td style="text-align:right">0.20</td></tr>
+          <tr><td>Jacobs2004</td><td>CBT-I vs Comb.</td><td style="text-align:right">−0.13</td></tr>
+          <tr><td>Morin1999</td><td>CBT-I vs Comb.</td><td style="text-align:right">1.16</td></tr>
+          <tr><td>Morin1999</td><td>CBT-I vs Pharm.</td><td style="text-align:right">1.97</td></tr>
+          <tr><td>Morin2009</td><td>CBT-I vs Comb.</td><td style="text-align:right">−0.21</td></tr>
+          <tr><td>Morin2020</td><td>CBT-I vs Pharm.</td><td style="text-align:right">0.29</td></tr></table>
+        <div class="sub" style="margin-top:8px">15 study-level contrasts in 9 studies</div>
+        <div style="height:16px"></div>
+        <h3>Risk of bias</h3>
+        <div style="display:flex;height:18px;border-radius:var(--radius);overflow:hidden">
+          <div class="no" style="width:13%"></div><div class="some" style="width:54%"></div><div class="major" style="width:33%"></div></div>
+        <div class="sub" style="display:flex;justify-content:space-between;margin-top:4px"><span>Low 2</span><span>Some concerns 8</span><span>High 5</span></div>
+      </div>
+    </div>
+  </div>
+</div></body></html>
