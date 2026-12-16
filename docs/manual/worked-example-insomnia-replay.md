@@ -35,10 +35,18 @@ The [bundled W2I arm-level data](../../inst/extdata/w2i_trials.csv) contain 9 st
          upper = net$upper.random[i, j]))
    ```
 
-## What has been verified
+## Native end-to-end check (16 December 2026)
+
+At code commit `b9865b6`, using native R 4.5.3, netmeta 3.6-1 and meta 8.5-0, the local Shiny browser test ran the bundled raw arm data, changed the confidence rating and reason through both editing routes, and exported the bundle. The final demonstration rating and exact reason were present in the CSV and Word table; the corresponding Excel worksheet cells also contained both. The generated R script ran to completion in a separate R process, loaded the saved fitted model, and read the exact rating and reason back. A second comparison did not acquire the test reason. The locally installed app used a system-font fallback in place of the remote Inter font; this was not a repository change or a deployment.
+
+- **Fitted bundled example:** OR 1.9452 (95% CI 1.1531–3.2813) for CBT-I vs pharmacotherapy, both in the Shiny-exported model and the R helper. The value differs from the published OR 1.82. Do not describe this example as a reproduction of the published estimate; the exact source of the difference was not investigated in this check.
+- **Excel caution:** The cells and text are present, but the `openxlsx` 4.2.9 output declares the sheet dimensions as `A1` and contains a dangling drawing relationship. Strict reading with openpyxl failed; its read-only reader with dimensions reset exposed the full rows. The same metadata was independently reproduced with an unrelated minimal `openxlsx::write.xlsx()` workbook. Opening in Excel itself has not been tested.
+- The assessment is not a validation of CINeMA or ROB-MEN accuracy. The saved CSV is an output snapshot, not an independent reassessment by the generated script.
+
+## Component check
 
 - In an isolated R test of the actual module handlers using the bundled ratings fixture, edits through the two routes preserved the rating and reason for the target comparison in CSV and the script's read-back. An untouched comparison stayed unchanged. Missing reasons, stale analysis edits, and reset were also checked.
-- A full Shiny run from the raw arms, fresh fitting with netmeta, and Word/Excel exports have **not** been verified for this case yet. Do not claim numeric concordance with the article, agreement with independent reviewers, or end-to-end clinical validation without those checks. Keep manually changed labels out of any clinical results.
+- Keep manually changed labels out of any clinical results. Agreement with independent reviewers and clinical validity were not tested.
 
 ## Provisional manuscript text
 
