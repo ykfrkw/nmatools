@@ -1,0 +1,131 @@
+# nmatools ROB-MEN 自動判定 3 ルールの方法論レビュー
+
+作成日: 2026-12-16 / 対象: `inst/app/modules/_robmen_auto.R`、`module_C_robmen.R`（読み取りのみ。コードは変更していません）
+
+## 0. 結論（3 行）
+
+- 3 ルールとも、公式の ROB-MEN は「人の判断（ドロップダウン）」です。nmatools の自動判定は **提案（暫定値）として出し、人が確定する形** にすれば方法論的に守れます。
+- 最大の乖離は 2 点です。(a) k≥10 のとき Egger だけで across を決め、質的判断を上書きしている点（論文は逆で、質的判断が優先）。(b) 小研究効果の NMR を `coef_type = "common"` で当てている点（公式ガイドは unrelated を推奨）。
+- オーナーが 1 つだけ決めるなら、**ルール 2（across-study）を「自動確定」にするか「暫定（要確認）」に固定するか**です。推奨は暫定固定です。
+
+## 1. 現行コードの正確な記述
+
+| ルール | 実装（関数） | 内容 |
+|---|---|---|
+| 1 寄与 | `compute_auto_contrib` | 偏りのある証拠の寄与率 p1（t1 に有利）・p2（t2 に有利）。`|p1−p2| ≥ 15pp` → 「一方に有利な実質的寄与」。そうでなく `max(p1,p2) ≥ 15pp` → 「balanced」。それ以外 → 「実質的寄与なし」。閾値はユーザー変更可。`te` 引数は使われない |
+| 2 across | `robmen_egger_auto` / `robmen_across_qual_auto` | k≥10（Group A）: Egger p<0.05 なら切片の符号と `small_values` から有利な治療を決め「Suspected bias favouring X」、それ以外は「No bias」。k<10 と Group C: 偏り点（文献検索なし・過去の出版バイアス証拠・新規薬）− 非偏り点（前向き登録の慣行・未発表研究が整合）が 0 より大なら疑い。方向は利用者指定の「偏り有利順序」（なければ k≥10 でないため効果量に頼らない）。方向が決まらなければ「No bias」＋暫定フラグ |
+| 3 SSE | `robmen_sse_auto` | NMA 推定値と、分散を共変量とする NMR の最小分散への外挿値の 95% 区間が重ならなければ「小研究効果あり」。方向が寄与の偏り方向と同じなら reinforcing、違えば not reinforcing。NA は「なし」扱い |
+
+コード確認で気づいた点（レビューの根拠）:
+
+- 寄与ルールの「balanced」（`max ≥ 15pp`）は nmatools 独自の定義です。論文・公式アプリは balanced の定義を利用者に委ねています。
+- across の「点数方式（偏り点−非偏り点）」も nmatools 独自の集約です。論文は条件を列挙するだけで、点数化も閾値も示していません。
+- `module_C_robmen.R` の across 判定は、Group A かつ k≥10 のとき Egger を優先し、質的ルールを使いません（約 1223〜1262 行）。
+- 小研究効果の NMR は `compute_network_nmr(covar = "variance", coef_type = "common", extrapolate_to = "min")` で、頻度論の CI を使います。公式は Bayesian NMR（credible interval）です。
+
+## 2. 公式 ROB-MEN アプリの確認
+
+`esm-ispm-unibe-ch/rob-men`（`server.R`、`scripts/util.R`）を GitHub から取得して確認しました。
+
+- 寄与の評価（`util.R` 約 430 行）: 「No substantial / favouring treat1 / favouring treat2 / balanced」の選択肢のみ。判定ロジックなし。
+- across・within の判定（`util.R` 約 221 行）: 「No bias detected / Suspected bias favouring ...」の選択肢のみ。Egger 等の p 値で自動選択するコードなし。
+- 小研究効果（`util.R` 約 459 行）: 「Small-study effects favouring ...」の選択肢のみ。
+- 自動なのは、寄与率の計算、funnel plot と検定の表示（k≥10 のみ）、NMA/NMR の推定、最終 RoB 判定（Table 2 のルール）です。「置く」ボタンは「全部 No bias にする」だけです。
+
+つまり 3 ルールの自動化は、公式にはない nmatools の拡張です。
+
+## 3. ルール別レビュー
+
+### ルール 1: 寄与（15 パーセントポイント）
+
+**① 現行ルールと根拠**
+- 2021 年原著（BMC Med）は、冠動脈疾患の例で「relative difference between treatments was at least 15%」を採用し、抗うつ薬の例では差が「at least 15 percentage points」としています。ただし原著の記述は「we made the decision」という事例ごとの選択です。
+- 2023 年ガイダンス論文（BMC Med Res Methodol）は、何%を substantial とするかは「subjective and decided by the user」で、全推定で同じ値を使う（consistent）ことだけを求めています。
+- よって 15 は「論文の例で使われた既定」であり、検証済みの閾値ではありません。nmatools が 15 を既定にし変更可能にしているのは論文の趣旨に沿っています。
+
+**② 弱点**
+- 閾値に経験的根拠がありません。ネットワークが大きく寄与が分散する場合、15pp は到達しにくく、小さい場合は容易に超えます（ネットワーク構造への依存）。
+- 差（|p1−p2|）基準のため、両側が 40% ずつで偏っている場合は「balanced」に分類され、総量 80% の偏りが 1 語で片づきます。
+- 「balanced」の定義（max≥15pp）は独自で、論文では利用者が決める箇所です。
+- 寄与率は入力となる比較ごとの判定（ルール 2）の誤差をそのまま引き継ぎます。ルール 2 の暫定性が全体に伝播します。
+
+**③ 代替**
+- 閾値の感度分析（10 / 15 / 20pp）で判定が変わる推定を表示する。
+- 差と総量の 2 軸で表示し、判定は人に任せる。
+
+**④ 推奨: keep（15 既定・変更可）＋感度分析の併記。「balanced」は提案扱いにして、レポートに閾値を必ず記載する。** 理由: 論文自体が主観的閾値を認めており、自動化の害は小さい。
+
+### ルール 2: across-study（Egger p<0.05、k≥10／k<10 は質的点数）
+
+**① 現行ルールと根拠**
+- 2021 年原著: 質的条件（検索の不足、新規薬、過去の出版バイアス証拠 / 未発表データと一致、前向き登録の慣行）が基本。k≥10 の比較には「can additionally consider」統計手法（funnel plot、メタ回帰、検定、selection model）。方向は「larger benefits observed in smaller studies」を反映する、とあります。閾値 p<0.05 の指定はありません。
+- 抗うつ薬の例では、質的判断が統計手法に「priority」を持ち、Egger 等で有意でなくても新しい薬に有利な偏りを疑いとして残した比較が 2 つあります。nmatools の「k≥10 は Egger のみで決定」はこの運用と逆です。
+- Cochrane Handbook 第 13 章（Page, Higgins, Sterne）: 検定は「should be used only when there are at least 10 studies」、「typically have low power」と述べています。有意でないことは非報告バイアスの否定にならない、という趣旨です。p 値の閾値は検定自体には示されず、contour 線（0.01 / 0.05 / 0.1）への言及のみでした。
+- k<10 の点数方式は、論文が条件を並べただけの内容を nmatools が集計したものです。
+
+**② 弱点**
+- 検出力: k=10 付近は低検出力で、有意でない結果を「No bias」と自動表示すると偽の安心を与えます（Handbook の趣旨）。
+- 多重性: k≥10 の比較が多数あると、それぞれ α=0.05 で検定され、偽陽性が積み上がります。
+- 小研究効果の原因は出版バイアスに限りません。異質性・研究デザインの差でも非対称になります（Handbook は一般論として述べています）。
+- 方向: Egger の切片符号から有利な治療を決める処理は、効果指標（log OR 等）と `small_values` の取り扱い次第で誤りやすく、非有意なら方向を出さない設計は妥当です。
+- 質的点数: 見直し単位がレビュー全体（文献検索・登録慣行）の条件なので、比較ごとの差は新規薬の有無だけで決まります。実質、ネットワーク全体が「疑い」か「なし」の二択になり、1 点（新規薬）だけで疑いになります。非偏り点が 1 つでも付くと打ち消されます。この点数に妥当性検証はありません。
+- 方向の入力（偏り有利順序）は、利用者の主観に依存し、順序未入力なら方向なしで「No bias」＋暫定になります。この既定は安全側ではありません（見落としに倒れます）。
+- 背景知識（本セッションでは一次資料未確認）: log OR など二値指標では Egger 検定の偽陽性が増えることが知られており、代替の検定（Peters、Harbord、Rücker など）が提案されています。
+
+**③ 代替**
+- k≥10 は Egger を「参考情報」として併記し、質的判断を上書きしない（原著の運用）。
+- 二値アウトカムでは Peters / Harbord / Rücker の検定を併記する。
+- selection model（Copas 等）は感度分析として使う。
+- 偏り有利順序が空のときは「判定保留（要入力）」とする。
+
+**④ 推奨: suggest-but-require-human-confirmation（暫定固定）。** k≥10 でも Egger 非有意で質的判断を上書きしない。理由: 原著と Handbook はともに、検定は補助で検出力が低いと明言している。
+
+### ルール 3: 小研究効果（NMR vs NMA の CI 非重複）
+
+**① 現行ルールと根拠**
+- 2021 年原著: 精度の尺度（分散か標準誤差）を共変量とする NMR で、「extrapolating the regression line to the smallest observed variance」。推定値と NMA の信頼（または確信）区間の重なりを見て、「lack of overlap ... is an indication」。さらに「assumes there is no other explanation」（他の共変量では説明されない前提）と明記しています。
+- 2023 年ガイダンス: 係数は unrelated を推奨（「We recommend choosing the less strict assumption of unrelated coefficients」）。収束しない場合のみ exchangeable。判断は利用者がドロップダウンで入力します。
+- Handbook 第 13 章: NMA 用の小研究効果検定の記述はなく、ROB-MEN への言及のみ。
+
+**② 弱点**
+- 検出力: 外挿値の区間は広く、NMA 区間と重なりやすいため、ほとんどの推定が「証拠なし」になります（感度が低い）。論文の例でもすべて「重なり良好」でした。
+- 背景知識（未確認）: 95% 区間の非重複は、統計的には p≈0.005 前後に相当する厳しい基準と言われ、保守的です。
+- 論文の括弧書き（「or between one estimate and the interval for the other」）は、点推定が他方の区間外にある場合も含み、nmatools の「区間どうしの重なり」より緩い（感度が高い）基準です。実装との差が検出力に影響します。
+- 実装の差: `coef_type = "common"`（全治療で同一の係数）は、公式推奨の unrelated と異なります。common は小研究効果が治療ごとに異なる場合に外挿を歪め、方向判定（reinforcing / not reinforcing）にも影響します。頻度論 CI と Bayesian credible interval の違いも結果を変えます。
+- 他の説明（異質性、研究デザイン）と交絡し、NMR を因果的に読めない点は論文自身が前提にしています。
+- 方向: NMA−NMR の差から有利な治療を決め、寄与の方向と一致なら reinforcing としますが、寄与方向がないときは「縮小=reinforcing」という旧来の近似に落ちます。
+- 欠損（NMR が推定できない）は「証拠なし」と表示され、安全側ではありません。
+
+**③ 代替**
+- `coef_type` を unrelated（既定）にし、非収束・パラメータ過多のときだけ exchangeable に切り替える。
+- 区間重なりに加え、差の推定値と SE から直接検定する（差の Z 検定）。
+- Egger / 比較ごとの funnel plot の補足としてのみ使う。
+- NMR が推定不能なら「判定不能」を明示する。
+
+**④ 推奨: suggest-but-require-human-confirmation。** あわせて、`coef_type` を unrelated にそろえる（コード変更の提案）。NA は「判定不能」と表示する。理由: 公式は人の判断で、自動の検出力が低く、NA が安全側に倒れていない。
+
+## 4. 意思決定表（1 回で決められる形）
+
+| ルール | 現行 | 根拠 | 主な弱点 | 推奨 |
+|---|---|---|---|---|
+| 1 寄与 | 差 ≥15pp → 一方に有利／max ≥15pp → balanced（閾値変更可） | 原著の例と 2023 ガイダンス（閾値は利用者が決めて一貫させる） | 閾値に実証根拠なし。balanced の定義は独自 | keep（15・変更可）。10/15/20 の感度表示を追加し、balanced は提案扱い |
+| 2 across | k≥10 は Egger p<0.05 のみ。k<10 は質的点数（偏り−非偏り>0）＋有利順序 | 原著: 質的優先・検定は補助。Handbook: ≥10 研究・低検出力 | 低検出力で非有意を No bias と表示。多重検定。点数方式は独自。k≥10 で質的判断を上書き | suggest-but-require-human-confirmation（暫定固定）。k≥10 でも質的判断を上書きしない |
+| 3 SSE | NMR（分散）の外挿値と NMA の 95% 区間が非重複なら小研究効果あり | 原著・2023 ガイダンス（重なりの目視判断。unrelated 推奨） | 区間が広く検出力低い。common 係数は推奨と異なる。NA が「なし」 | suggest-but-require-human-confirmation。coef を unrelated に、NA は「判定不能」 |
+
+## 5. 読めなかった資料・限界
+
+| 資料 | 状態 | URL / 備考 |
+|---|---|---|
+| Chiocchia 2021 BMC Med（ROB-MEN） | 全文を読了 | Europe PMC `PMC8609747` の fullTextXML |
+| Chiocchia 2023 BMC Med Res Methodol（ROB-MEN アプリのガイダンス） | 全文を読了 | PubMed の PMC 全文 `PMC10559514`（DOI 10.1186/s12874-023-02038-9）。Europe PMC は一時的に 500 で、PubMed 側で取得 |
+| ROB-MEN 公式 GitHub（`server.R`、`scripts/util.R`） | 部分的（grep で該当箇所を確認、全行は未読） | github.com/esm-ispm-unibe-ch/rob-men |
+| Cochrane Handbook 第 13 章 | 部分的（全 101,302 文字のうち先頭 100,000 文字） | cochrane.org の authors/handbooks-and-manuals/handbook/current/chapter-13（training.cochrane.org から 301）。WebFetch の要約経由で、原文の逐語確認ではない |
+| Sterne 2011 BMJ d4002（funnel plot 非対称の推奨） | 読めない（出版社が 403、PubMed の抄録なし。書誌情報のみ確認） | doi 10.1136/bmj.d4002。「k≥10」「検出力」は Handbook 経由で確認。Sterne 本文の記述は未確認 |
+| Page 2023 BMJ ROB-ME | 読めない（Europe PMC に全文なし、書誌情報のみ） | PMID 37984978 |
+| Chaimani & Salanti 2012（NMR による小研究効果）、Mavridis 関連 | 読めない（PubMed 検索で一致なし、取得できず） | 小研究効果 NMR の個別評価は ROB-MEN 2 論文の記述に依存 |
+
+「背景知識」と書いた記述（二値指標での Egger の偽陽性、95% 区間非重複の保守性）は、今回の資料で確認していません。採用前に一次資料で確認してください。
+
+## 6. オーナーが決める 1 点
+
+**ルール 2（across-study）を「自動確定」にするか、「暫定（要確認）」に固定するか。** 推奨は暫定固定です。理由: 3 ルールのうち、最終判定への影響が最も大きく（寄与率の計算の入力になる）、原著と Handbook が検定の補助的位置づけと低検出力を明言しているためです。あわせて、k≥10 で Egger が質的判断を上書きしている現行の挙動を、原著の運用（質的判断を優先）に合わせることを提案します。

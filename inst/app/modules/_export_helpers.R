@@ -30,6 +30,16 @@
 #   ROB-MEN has not been run.
 # =============================================================================
 
+# Shown in the ROB-MEN exports (the screen line is ROBMEN_AUTOMATION_LINE in _overview.R).
+ROBMEN_AUTOMATION_NOTE <- paste(
+  "Note: three parts of this evaluation are suggested automatically by nmatools and are not",
+  "part of the original ROB-MEN software, which leaves them to the reviewer: (1) substantial",
+  "contribution from bias, judged against a percentage-point threshold (15 by default);",
+  "(2) across-study bias, judged with Egger's test when there are 10 or more studies and",
+  "from the review-wide answers otherwise; (3) small-study effects, judged by comparing the",
+  "confidence intervals of the network meta-analysis and the network meta-regression.",
+  "Each suggestion can be changed.")
+
 # ----------------------------------------------------------------------------
 # write_landscape_table_docx
 # ----------------------------------------------------------------------------
@@ -107,7 +117,8 @@ write_table_xlsx <- function(df, file,
                              sheet            = "Table",
                              cell_colors      = NULL,
                              cell_text_colors = NULL,
-                             decision_log     = NULL) {
+                             decision_log     = NULL,
+                             note             = NULL) {
   stopifnot(is.data.frame(df))
   if (!requireNamespace("openxlsx", quietly = TRUE))
     stop("openxlsx is required for Excel export")
@@ -136,6 +147,9 @@ write_table_xlsx <- function(df, file,
     }
   }
   openxlsx::setColWidths(wb, sheet, cols = seq_along(df), widths = "auto")
+  if (!is.null(note) && nzchar(note)) {
+    openxlsx::writeData(wb, sheet, note, startRow = nrow(df) + 3L, startCol = 1L)
+  }
   if (!is.null(decision_log)) add_decision_sheet(wb, decision_log)
   openxlsx::saveWorkbook(wb, file = file, overwrite = TRUE)
   invisible(file)

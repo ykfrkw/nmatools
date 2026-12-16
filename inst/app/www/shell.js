@@ -45,11 +45,26 @@ Shiny.addCustomMessageHandler("reviewSaved", function(message) {
   };
 });
 
-function findSignal(review, target) {
-  return review.querySelector(
-    `.signal[data-row="${target.row}"][data-domain="${target.domain}"]`
-  );
+function signalSelector(target) {
+  return `.signal[data-row="${target.row}"][data-domain="${target.domain}"]`;
 }
+
+function findSignals(review, target) {
+  return review.querySelectorAll(signalSelector(target));
+}
+
+// The same cell can sit in the table and in a domain overview; prefer the visible one.
+function findSignal(review, target) {
+  return review.querySelector(`.tab-pane.active ${signalSelector(target)}`) ||
+    review.querySelector(signalSelector(target));
+}
+
+// Remember which screen a cell was opened from, so Confirm can return there.
+$(document).on("click", ".review .signal, .review-queue button", function() {
+  const review = this.closest(".review");
+  review.dataset.origin = this.matches(".signal")
+    ? this.closest(".tab-pane").dataset.value : "table";
+});
 
 $(document).on("click", ".judgement button", function() {
   const form = this.closest(".judgement");
@@ -65,8 +80,7 @@ $(document).on("click", ".judgement button", function() {
   const reset = this.matches(".reset-rating");
   const choice = reset ? this : form.querySelector('[aria-pressed="true"]');
   const value = reset || !choice ? form.dataset.auto : choice.value;
-  const signal = findSignal(review, form.dataset);
-  if (signal) {
+  findSignals(review, form.dataset).forEach(signal => {
     signal.textContent = value;
     if (choice) signal.style.cssText = choice.dataset.style;
     if (value !== form.dataset.auto) {
@@ -75,12 +89,36 @@ $(document).on("click", ".judgement button", function() {
       mark.textContent = "✎";
       signal.append(mark);
     }
-  }
-  review.querySelector('.nav a[data-value="table"]').click();
+  });
+  const origin = review.dataset.origin || "table";
+  review.querySelector(`.nav a[data-value="${origin}"]`).click();
   sendReview(form.dataset.confirm, {
     row: Number(form.dataset.row), domain: Number(form.dataset.domain),
     value, reason: reset ? "" : form.querySelector("textarea").value
   });
+});
+
+// The overview renders after its tab opens, so retry until the target is visible.
+Shiny.addCustomMessageHandler("focusField", function(message) {
+  let tries = 0;
+  const attempt = () => {
+    const field = document.getElementById(message.id);
+    if (!field || field.offsetParent === null) {
+      if (++tries < 30) setTimeout(attempt, 100);
+      return;
+    }
+    field.scrollIntoView({block: "center"});
+    const control = (message.focus && document.getElementById(message.focus)) ||
+      (field.matches("input, select, textarea, button") ? field :
+       field.querySelector("input, select, textarea, button"));
+    control?.focus({preventScroll: true});
+  };
+  attempt();
+});
+
+$(document).on("click", ".overview-table tbody tr", function(event) {
+  if (event.target.closest("button, input, select, a")) return;
+  this.querySelector(".signal")?.click();
 });
 
 $(document).on("click", ".review [data-back]", function() {
@@ -110,7 +148,7 @@ $(document).on("shown.bs.tab", ".review .nav a", function() {
   const form = review.querySelector(".judgement");
   if (this.dataset.value === "detail") {
     review.querySelector(".review-strip [aria-current]")?.focus();
-  } else if (this.dataset.value === "table" && form) {
+  } else if (form) {
     focusSignal(findSignal(review, form.dataset));
   }
 });
@@ -182,7 +220,7 @@ $(document).on("keydown", function(event) {
   if (!signal) {
     if (!form && key.startsWith("Arrow") && $(review).find(".signals:visible").length) {
       event.preventDefault();
-      focusSignal(review.querySelector(".signal"));
+      focusSignal($(review).find(".signal:visible")[0]);
     }
     return;
   }
