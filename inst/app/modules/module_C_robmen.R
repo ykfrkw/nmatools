@@ -114,6 +114,16 @@ CONTRIB_CHOICES <- c(
   "Substantial \u2013 balanced" = "Substantial contribution from bias \u2013 balanced",
   "Substantial \u2013 favouring one" = "Substantial contribution from bias \u2013 favouring one treatment"
 )
+# The "favouring one" choice names the treatment the larger biased contribution
+# favours; the value stays generic so a saved choice still matches.
+name_contrib_choices <- function(t1, t2, pct_t1, pct_t2) {
+  choices <- CONTRIB_CHOICES
+  named <- name_contribution_eval(CONTRIB_FAV_ONE, t1, t2, pct_t1, pct_t2)
+  if (!identical(named, CONTRIB_FAV_ONE))
+    names(choices)[choices == CONTRIB_FAV_ONE] <-
+      sub("^Substantial contribution from bias ", "Substantial ", named)
+  choices
+}
 # Chiocchia 2021: SSE direction matters for the final rating algorithm (Table 5).
 # "Reinforcing biased contribution" = bias and SSE reinforce each other (High risk).
 SSE_CHOICES <- c(
@@ -177,13 +187,11 @@ direction_from_rating <- function(r, t1, t2) {
   NA_character_
 }
 
-# Pairwise overall judgement rule (Chiocchia 2021 / 2023 guidance)
-# Short-circuit logic:
-#   1. If within-study = "Suspected bias favouring X" → overall carries X
-#      (across-study assessment is not needed)
-#   2. Else check across-study:
-#      If across = "Suspected bias favouring X" → overall carries X
-#      Else → "No bias detected"
+# Pairwise overall judgement rule: proposeOverallJudgement() of the official
+# ROB-MEN app (scripts/util.R). A suspected within-study rating carries its
+# direction; otherwise the across-study rating is the overall judgement, so a
+# blank across-study rating leaves the overall judgement blank (no evaluation),
+# not "No bias detected".
 compute_overall_pw <- function(within_r, across_r, t1 = NULL, t2 = NULL) {
   if (is_suspected(within_r)) {
     fav <- favoured_from_rating(within_r, t1, t2)
@@ -195,11 +203,14 @@ compute_overall_pw <- function(within_r, across_r, t1 = NULL, t2 = NULL) {
     if (!is.na(fav)) return(bias_label(fav))
     return("Suspected bias")
   }
-  NO_BIAS
+  if (is_no_bias(across_r)) return(NO_BIAS)
+  ""
 }
 
 # Map the Pairwise Comparisons Table judgement to the indirect-evidence
-# assessment used only for ROB-MEN "only indirect" estimates.
+# assessment used only for ROB-MEN "only indirect" estimates. A blank judgement
+# or a suspicion without a direction stays blank (the official ol = 0), so it can
+# never give Low risk.
 derive_indirect_bias <- function(pairwise_overall, t1 = NULL, t2 = NULL) {
   pairwise_overall <- as.character(pairwise_overall %||% "")
 
@@ -210,7 +221,27 @@ derive_indirect_bias <- function(pairwise_overall, t1 = NULL, t2 = NULL) {
     if (!is.na(dir) && dir == "t1") return("Suspected bias favouring t1")
     if (!is.na(dir) && dir == "t2") return("Suspected bias favouring t2")
   }
-  "No suspected bias"
+  ""
+}
+
+# A person's choice in column 3 (overall judgement) is kept and used downstream,
+# as the confirmed overall_bias of the official app. It becomes provisional when
+# the proposal it was chosen against has changed since (new answers in 1 / 2).
+# `manual`: NULL or list(value, basis).
+resolve_pairwise_overall <- function(proposal, manual = NULL) {
+  if (is.null(manual))
+    return(list(value = proposal, is_manual = FALSE, is_stale = FALSE))
+  list(value = manual$value, is_manual = TRUE,
+       is_stale = !identical(as.character(manual$basis), as.character(proposal)))
+}
+
+# Tell a person's change of a dropdown from the echo of a value the app pushed
+# itself. `pending`: values pushed and not yet echoed back by the browser.
+# Returns whether the change is manual and the pending values still expected.
+classify_dropdown_change <- function(new_value, pending = character(0)) {
+  hit <- match(new_value, pending)
+  if (is.na(hit)) return(list(is_manual = TRUE, pending = pending))
+  list(is_manual = FALSE, pending = pending[-seq_len(hit)])
 }
 
 # ROB-ME Step 2 decision logic (Page & Sterne, BMJ 2023)
@@ -449,18 +480,16 @@ make_pw_row <- function(ns, ck, t1, t2, n_direct, across_default,
 
   # ---- across-study bias cell ----
   # Group A: selectInput + Funnel button (k>=10) or Hints button (k<10)
-  # Group B: disabled "Not applicable" (no data for this outcome -> Egger's not applicable)
-  # Group C: selectInput + Hints button, qualitative assessment
+  # Groups B and C: selectInput + Hints button, qualitative assessment (no
+  # outcome data, so no funnel plot or Egger's test)
   hints_button <- actionButton(ns(paste0("hints_btn_", sid)),
                    label = tagList(icon("lightbulb"), " Hints"),
                    class = "btn btn-xs btn-outline-secondary",
                    style = "margin-top:2px; white-space:nowrap; font-size:0.75em;",
                    title = "Show qualitative conditions for across-study bias")
-  across_cell <- if (is_group_b) {
-    disabled_cell("Not applicable",
-      title = "Group B: no direct studies for this outcome — statistical tests (Egger's) not applicable")
-  } else {
-    across_help_button <- if (!is_group_c && !is.na(n_direct) && n_direct >= 10) {
+  across_cell <- {
+    across_help_button <- if (!is_group_b && !is_group_c && !is.na(n_direct) &&
+                              n_direct >= 10) {
       actionButton(ns(paste0("funnel_btn_", sid)),
                    label = tagList(icon("chart-bar"), " Funnel"),
                    class = "btn btn-xs btn-outline-secondary",
@@ -617,7 +646,8 @@ make_robmen_row <- function(ns, comp, te, lo, hi, pct_t1, pct_t2,
     tags$td(style = pct_cell_style(pct_t2, FALSE), pct_badge(pct_t2, FALSE)),
     tags$td(style = "padding:4px 6px;",
       selectInput(ns(paste0("contrib_eval_", sid)), label = NULL,
-                  choices = CONTRIB_CHOICES, selected = contrib_auto, width = "160px")
+                  choices = name_contrib_choices(t1, t2, pct_t1, pct_t2),
+                  selected = contrib_auto, width = "160px")
     ),
     indirect_bias_cell,
     tags$td(style = "padding:4px 8px; text-align:center; white-space:nowrap;", te_str),
@@ -1272,7 +1302,8 @@ moduleC_server <- function(id, processed_data, cinema_module,
     # ② Across-study bias (Component 2) — AUTO.
     #   Groups A and C : review-level qualitative conditions decide
     #   Group A, k >= 10 : Egger's test added as supporting information
-    #   Group B          : not applicable
+    #   Group B          : the answers too (official util.R offers across-study
+    #                      bias for every group); no direct effect to use
     # ------------------------------------------------------------------
     across_auto_df <- reactive({
       comps <- tryCatch(all_comps_df(),   error = function(e) NULL)
@@ -1294,10 +1325,6 @@ moduleC_server <- function(id, processed_data, cinema_module,
         grp <- if (!is.null(wa)) wa$grp[match(ck, wa$comp_key)] else
                  if (isTRUE(comps$is_direct[i])) "A" else "C"
         if (is.na(grp)) grp <- "C"
-        if (grp == "B")
-          return(data.frame(comp_key = ck, grp = grp, rating = "",
-                            provisional = FALSE, source = "", note = "",
-                            stringsAsFactors = FALSE))
         te <- lo <- hi <- NA_real_
         if (grp == "A" && !is.null(pool)) {
           pr <- pool[pool$comp_key == ck, , drop = FALSE]
@@ -1357,7 +1384,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
       }
       if (!is.null(aa)) {
         for (i in seq_len(nrow(aa))) {
-          if (aa$grp[i] %in% c("A", "C"))
+          if (aa$grp[i] %in% c("A", "B", "C"))
             push_auto(paste0("across_", safe_id(aa$comp_key[i])), aa$rating[i])
         }
       }
@@ -1368,7 +1395,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
       df <- tryCatch(if (col == "within") within_auto_df() else across_auto_df(),
                      error = function(e) NULL)
       if (is.null(df)) return()
-      ok_grp <- if (col == "within") c("A", "B") else c("A", "C")
+      ok_grp <- if (col == "within") c("A", "B") else c("A", "B", "C")
       for (i in seq_len(nrow(df))) {
         if (!df$grp[i] %in% ok_grp) next
         id <- paste0(col, "_", safe_id(df$comp_key[i]))
@@ -1395,7 +1422,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
         }
         keys
       }
-      unique(c(chk(wa, "within", c("A", "B")), chk(aa, "across", c("A", "C"))))
+      unique(c(chk(wa, "within", c("A", "B")), chk(aa, "across", c("A", "B", "C"))))
     })
 
     # Live status line above the pairwise table
@@ -1442,6 +1469,17 @@ moduleC_server <- function(id, processed_data, cinema_module,
             sprintf("Manually edited (auto will not overwrite): %s.",
                     paste(ov, collapse = ", ")))
         ),
+        {
+          stale <- pw_stale_keys()
+          if (length(stale) > 0) tagList(
+            tags$br(),
+            tags$span(style = "color:#b45309;",
+              icon("triangle-exclamation"),
+              sprintf(paste0(" \u2462 keeps your choice for %s, but \u2460 / \u2461 have",
+                             " changed since. Check it; \u201cauto\u201d in the \u2462",
+                             " header replaces it with the proposal."),
+                      paste(stale, collapse = ", "))))
+        },
         {
           conflicts <- robmen_order_conflicts(bias_order(), novel_agents())
           if (length(conflicts) > 0) tagList(
@@ -1818,12 +1856,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
           lo <- tryCatch(net$lower.common[t1, t2], error = function(e) NA_real_)
           hi <- tryCatch(net$upper.common[t1, t2], error = function(e) NA_real_)
         }
-        ev <- "indirect"
-        if (!is.null(core$nsplit)) {
-          lbls <- core$nsplit$comparison
-          if (any(lbls == paste(t1, t2, sep = ":") |
-                  lbls == paste(t2, t1, sep = ":"))) ev <- "mixed"
-        }
+        ev <- get_evidence_type(t1, t2, core$nsplit, net)
         data.frame(comparison = comp,
                    t1 = t1, t2 = t2, te = te, lo = lo, hi = hi,
                    evidence_type = ev, stringsAsFactors = FALSE)
@@ -1831,45 +1864,113 @@ moduleC_server <- function(id, processed_data, cinema_module,
     })
 
     # ------------------------------------------------------------------
-    # Effective pairwise overall judgement for a comparison, derived directly
-    # from the source-of-truth within_/across_ inputs (NEVER the lagging
-    # ov_pw_ display input, which an observer updates via a client round-trip
-    # and therefore lags ① / ②). Across falls back to the automatic rating
-    # when the user has not set it. Shared by pct_biased(), the ③ auto-update
-    # observer, and the indirect-bias derivation so any ① / ② edit always
-    # flows forward deterministically (forward cascade ①②→③→④→⑤a→⑤b→⑤).
-    # `sid` / `ck` identify the PAIRWISE row (comp_key-based safe_id, e.g.
-    # "A_B"), distinct from the ROB-MEN table sid ("A_vs_B").
+    # Pairwise judgements ①②③ for one comparison. `sid` / `ck` identify the
+    # PAIRWISE row (comp_key-based safe_id, e.g. "A_B"), distinct from the
+    # ROB-MEN table sid ("A_vs_B").
+    # ① / ② are read from their dropdowns; a blank dropdown takes the automatic
+    # rating while auto-fill is on and otherwise stays blank (no evaluation), as
+    # in the official app. `eg` may be the across_auto_df() table (preferred:
+    # covers Egger AND the qualitative rule) or the legacy egger_df().
     # ------------------------------------------------------------------
-    # `eg` may be the across_auto_df() table (preferred: covers Egger AND the
-    # qualitative rule) or the legacy egger_df(); both carry comp_key.
-    pw_overall_from_inputs <- function(sid, ck, t1, t2, eg = NULL) {
+    pw_within_from_inputs <- function(sid, ck) {
       w <- input[[paste0("within_", sid)]]
-      a <- input[[paste0("across_", sid)]]
-      auto_on <- auto_fill_on()
-      if (is.null(w) || !nzchar(w)) {
-        w <- NO_BIAS
-        if (auto_on) {
-          wa <- tryCatch(within_auto_df(), error = function(e) NULL)
-          wrow <- if (!is.null(wa)) wa[wa$comp_key == ck, , drop = FALSE] else NULL
-          if (!is.null(wrow) && nrow(wrow) > 0 && nzchar(wrow$rating[1]))
-            w <- wrow$rating[1]
-        }
-      }
-      if (is.null(a) || !nzchar(a)) {
-        if (is.null(eg)) eg <- tryCatch(across_auto_df(), error = function(e) NULL)
-        arow <- if (!is.null(eg) && "comp_key" %in% names(eg))
-                  eg[eg$comp_key == ck, , drop = FALSE] else NULL
-        a_col <- if (!is.null(arow) && "rating" %in% names(arow)) "rating" else "across_auto"
-        # With auto-fill off nothing is filled silently: the answers decide
-        # across-study bias, and filling them in is an auto-fill feature.
-        use_row <- !is.null(arow) && nrow(arow) > 0 &&
-                   (auto_on || !"source" %in% names(arow))
-        a <- if (use_row && !is.na(arow[[a_col]][1]) && nzchar(arow[[a_col]][1]))
-               arow[[a_col]][1] else NO_BIAS
-      }
-      compute_overall_pw(w, a, t1, t2)
+      if (!is.null(w) && nzchar(w)) return(w)
+      if (!auto_fill_on()) return("")
+      wa <- tryCatch(within_auto_df(), error = function(e) NULL)
+      wrow <- if (!is.null(wa)) wa[wa$comp_key == ck, , drop = FALSE] else NULL
+      if (!is.null(wrow) && nrow(wrow) > 0 && nzchar(wrow$rating[1])) wrow$rating[1] else ""
     }
+
+    pw_across_from_inputs <- function(sid, ck, eg = NULL) {
+      a <- input[[paste0("across_", sid)]]
+      if (!is.null(a) && nzchar(a)) return(a)
+      if (is.null(eg)) eg <- tryCatch(across_auto_df(), error = function(e) NULL)
+      arow <- if (!is.null(eg) && "comp_key" %in% names(eg))
+                eg[eg$comp_key == ck, , drop = FALSE] else NULL
+      a_col <- if (!is.null(arow) && "rating" %in% names(arow)) "rating" else "across_auto"
+      # With auto-fill off nothing is filled silently: the answers decide
+      # across-study bias, and filling them in is an auto-fill feature.
+      use_row <- !is.null(arow) && nrow(arow) > 0 &&
+                 (auto_fill_on() || !"source" %in% names(arow))
+      if (use_row && !is.na(arow[[a_col]][1]) && nzchar(arow[[a_col]][1]))
+        arow[[a_col]][1] else ""
+    }
+
+    # The proposal for ③, always derived from ① / ② (never the lagging ov_pw_
+    # input, which an observer updates via a client round-trip).
+    pw_proposal_from_inputs <- function(sid, ck, t1, t2, eg = NULL) {
+      compute_overall_pw(pw_within_from_inputs(sid, ck),
+                         pw_across_from_inputs(sid, ck, eg), t1, t2)
+    }
+
+    # ③ choices made by a person: sid -> list(value, basis). `basis` is the
+    # proposal at the time of the choice; when the proposal moves on, the
+    # choice is kept but flagged provisional. The pending / seen stores tell
+    # the app's own updateSelectInput() echoes from a person's change.
+    pw_manual  <- reactiveVal(list())
+    pw_pending <- new.env(parent = emptyenv())
+    pw_seen    <- new.env(parent = emptyenv())
+
+    push_pw_overall <- function(sid, value) {
+      id <- paste0("ov_pw_", sid)
+      current <- isolate(input[[id]])
+      if (identical(current, value)) return(invisible(FALSE))
+      # A dropdown not on screen yet sends no echo.
+      if (!is.null(current))
+        pw_pending[[sid]] <- c(pw_pending[[sid]] %||% character(0), value)
+      updateSelectInput(session, id, selected = value)
+      invisible(TRUE)
+    }
+
+    # The effective ③ used downstream (④ contribution, indirect bias, ⑤):
+    # the person's choice when there is one, otherwise the proposal. Forward
+    # cascade ①②→③→④→⑤a→⑤b→⑤ stays deterministic because the proposal is
+    # computed from ① / ② directly.
+    pw_overall_from_inputs <- function(sid, ck, t1, t2, eg = NULL) {
+      proposal <- pw_proposal_from_inputs(sid, ck, t1, t2, eg)
+      resolve_pairwise_overall(proposal, pw_manual()[[sid]])$value
+    }
+
+    observe({
+      comps <- tryCatch(all_comps_df(), error = function(e) NULL)
+      if (is.null(comps) || nrow(comps) == 0) return()
+      for (i in seq_len(nrow(comps))) {
+        sid <- safe_id(comps$comp_key[i])
+        value <- input[[paste0("ov_pw_", sid)]]
+        if (is.null(value)) next
+        seen <- pw_seen[[sid]]
+        if (identical(seen, value)) next
+        pw_seen[[sid]] <- value
+        # The first value is the one the table was rendered with.
+        if (is.null(seen)) next
+        change <- classify_dropdown_change(value, pw_pending[[sid]] %||% character(0))
+        pw_pending[[sid]] <- change$pending
+        if (!change$is_manual) next
+        proposal <- isolate(pw_proposal_from_inputs(sid, comps$comp_key[i],
+                                                    comps$t1[i], comps$t2[i]))
+        manual <- isolate(pw_manual())
+        manual[[sid]] <- if (identical(value, proposal)) NULL
+                         else list(value = value, basis = proposal)
+        pw_manual(manual)
+      }
+    })
+
+    # Comparisons whose ③ choice was made against a proposal that has changed.
+    pw_stale_keys <- reactive({
+      manual <- pw_manual()
+      if (length(manual) == 0) return(character(0))
+      comps <- tryCatch(all_comps_df(), error = function(e) NULL)
+      if (is.null(comps)) return(character(0))
+      aa <- tryCatch(across_auto_df(), error = function(e) NULL)
+      is_stale <- vapply(seq_len(nrow(comps)), function(i) {
+        sid <- safe_id(comps$comp_key[i])
+        if (is.null(manual[[sid]])) return(FALSE)
+        proposal <- pw_proposal_from_inputs(sid, comps$comp_key[i],
+                                            comps$t1[i], comps$t2[i], aa)
+        resolve_pairwise_overall(proposal, manual[[sid]])$is_stale
+      }, logical(1))
+      comps$comp_key[is_stale]
+    })
 
     # ------------------------------------------------------------------
     # % contribution from biased comparisons (reactive — updates on input change)
@@ -1887,7 +1988,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
                           pct_fav_t1 = numeric(0),
                           pct_fav_t2 = numeric(0)))
       }
-      cm <- get_contrib_matrix(core$contrib)
+      cm <- get_contrib_matrix(core$contrib, core$model_type)
 
       lapply(seq_len(nrow(ne)), function(i) {
         pct_t1 <- 0; pct_t2 <- 0
@@ -2031,7 +2132,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
 
     # ------------------------------------------------------------------
     # Set-all observers — Pairwise Table
-    # Applies to Group A (within+across) + Group B (within only) + Group C (across only)
+    # Applies to Groups A and B (within + across) and Group C (across only)
     # ------------------------------------------------------------------
     set_all_pw_col <- function(col_prefix, val) {
       comps <- tryCatch(
@@ -2042,9 +2143,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
       for (i in seq_len(nrow(comps))) {
         ck  <- comps$comp_key[i]
         sid <- safe_id(ck)
-        is_b <- ck %in% b_keys
-        # Skip across_ for Group B (not applicable), skip within_ for Group C
-        if (col_prefix == "across" && is_b) next
+        # Skip within_ for Group C (no studies, so no within-study bias)
         if (col_prefix == "within" && !ck %in% c(direct_comps_df()$comp_key, b_keys)) next
         updateSelectInput(session, paste0(col_prefix, "_", sid), selected = val)
       }
@@ -2141,7 +2240,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
             tags$li(strong("Group A (Mixed/Direct):"),
                     " evaluate both \u2460 and \u2461 normally."),
             tags$li(strong("Group B (Other outcomes):"),
-                    " \u2460 only \u2014 \u2461 is Not applicable",
+                    " \u2460 and \u2461; \u2461 from the qualitative answers only",
                     " (no outcome data \u2192 no funnel/Egger possible)."),
             tags$li(strong("Group C (Unobserved):"),
                     " \u2461 only (qualitative) \u2014 \u2460 is Not",
@@ -2495,24 +2594,23 @@ moduleC_server <- function(id, processed_data, cinema_module,
     })
 
     # ------------------------------------------------------------------
-    # Auto-compute pairwise overall judgements
-    # Group A: combine within + across
-    # Group B: within only (across has no outcome data, so no-bias default)
-    # Group C: across only (within = "Not applicable" → treat as "No bias" in formula)
+    # Auto-compute pairwise overall judgements (official
+    # proposeOverallJudgement): a suspected within-study rating wins,
+    # otherwise the across-study rating. Groups A and B use both; Group C has
+    # no within-study rating.
     # ------------------------------------------------------------------
-    # The header "auto" button and the reactive observer below both derive
-    # ③ from the same source of truth: pw_overall_from_inputs(), which reads
-    # the ① / ② dropdowns and falls back to the auto tables when blank.
+    # The header "auto" button copies the proposals into ③, as the official
+    # "calculate overall judgement" button does, and so also replaces choices
+    # a person made. The observer below keeps a person's choice.
     observeEvent(input$calc_overall_pw, {
       comps <- tryCatch(all_comps_df(), error = function(e) NULL)
       if (is.null(comps)) return()
       aa <- tryCatch(across_auto_df(), error = function(e) NULL)
+      pw_manual(list())
       for (i in seq_len(nrow(comps))) {
         ck  <- comps$comp_key[i]
         sid <- safe_id(ck)
-        updateSelectInput(session, paste0("ov_pw_", sid),
-                          selected = pw_overall_from_inputs(
-                            sid, ck, comps$t1[i], comps$t2[i], aa))
+        push_pw_overall(sid, pw_proposal_from_inputs(sid, ck, comps$t1[i], comps$t2[i], aa))
       }
     })
 
@@ -2527,6 +2625,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
       if (is.null(comps) || nrow(comps) == 0) return()
       aa <- tryCatch(across_auto_df(), error = function(e) NULL)
       auto_on <- auto_fill_on()
+      manual <- pw_manual()
 
       for (i in seq_len(nrow(comps))) {
         ck  <- comps$comp_key[i]
@@ -2538,12 +2637,12 @@ moduleC_server <- function(id, processed_data, cinema_module,
         has_a <- !is.null(a_raw) && nzchar(a_raw)
 
         # Recompute ③ from ① / ② whenever either has been assessed — or
-        # always while auto-fill is on, so the column never stays blank.
-        # With auto-fill off, skip untouched rows to preserve the blank.
+        # always while auto-fill is on. A person's own ③ choice is never
+        # overwritten: pw_stale_keys() flags it for review instead.
+        if (!is.null(manual[[sid]])) next
         if (auto_on || has_w || has_a) {
-          updateSelectInput(session, paste0("ov_pw_", sid),
-                            selected = pw_overall_from_inputs(
-                              sid, ck, comps$t1[i], comps$t2[i], aa))
+          push_pw_overall(sid, pw_proposal_from_inputs(
+            sid, ck, comps$t1[i], comps$t2[i], aa))
         }
       }
     }, priority = -60)
@@ -2989,13 +3088,12 @@ moduleC_server <- function(id, processed_data, cinema_module,
         wrow <- auto_row(wa, ck)
         arow <- auto_row(aa, ck)
         within_def  <- if (grp == "C") "" else pick_default(paste0("within_", sid), wrow)
-        across_def  <- if (grp == "B") "" else pick_default(paste0("across_", sid), arow)
-        # ③ follows ① / ② deterministically; show it in the same render pass
+        across_def  <- pick_default(paste0("across_", sid), arow)
+        # ③ follows ① / ② deterministically; show it in the same render pass.
+        # Blank ① / ② stay blank, so ③ can stay blank too.
         overall_def <- cur(paste0("ov_pw_", sid)) %||% {
-          w_eff <- if (grp == "C") NO_BIAS else if (nzchar(within_def)) within_def else NO_BIAS
-          a_eff <- if (grp == "B") NO_BIAS else if (nzchar(across_def)) across_def else NO_BIAS
           if (auto_on || nzchar(within_def) || nzchar(across_def))
-            compute_overall_pw(w_eff, a_eff, t1, t2) else ""
+            compute_overall_pw(within_def, across_def, t1, t2) else ""
         }
         provisional <- (auto_on && !is.null(wrow) && isTRUE(wrow$provisional[1])) ||
                        (auto_on && !is.null(arow) && isTRUE(arow$provisional[1]))
@@ -3023,7 +3121,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
                     k_sr_default    = cur_num(paste0("n_sr_k_", sid)) %||% sr_default(ck, "k_sr"),
                     n_sr_default    = cur_num(paste0("n_sr_n_", sid)) %||% sr_default(ck, "n_sr"),
                     within_note     = if (grp != "C") note_for(wrow) else NULL,
-                    across_note     = if (grp != "B") note_for(arow) else NULL,
+                    across_note     = note_for(arow),
                     group_toggle    = toggle)
       }
 
@@ -3051,7 +3149,8 @@ moduleC_server <- function(id, processed_data, cinema_module,
               group_a_rows,
 
               grp_header("Group B — Observed for other outcomes",
-                         subtitle = "(studies exist but did NOT report this outcome: within-study only)"),
+                         subtitle = paste("(studies exist but did NOT report this outcome:",
+                                          "within-study + qualitative across-study)")),
               if (nrow(grp_b) > 0) grp_b_rows
               else tags$tr(tags$td(colspan = 6,
                 style = "padding:6px 10px; color:#6c757d; font-style:italic; font-size:0.88em;",
@@ -3464,12 +3563,15 @@ moduleC_server <- function(id, processed_data, cinema_module,
         across_source = aa$source[match(wa$comp_key, aa$comp_key)],
         stringsAsFactors = FALSE
       )
+      # A kept ③ choice whose proposal has changed is provisional again, and
+      # a new set of such choices asks for step 2 again (the item reappears).
+      stale <- pw_stale_keys()
       list(
-        provisional_keys = robmen_auto_summary(rows)$prov_keys,
+        provisional_keys = union(robmen_auto_summary(rows)$prov_keys, stale),
         questions_answered = length(bias_order()) > 0 || length(novel_agents()) > 0 ||
           any(unlist(qual_conditions())),
-        answers_key = paste(c(unlist(qual_conditions()), bias_order(), "|", novel_agents()),
-                            collapse = ",")
+        answers_key = paste(c(unlist(qual_conditions()), bias_order(), "|", novel_agents(),
+                              "|", stale), collapse = ",")
       )
     })
 
@@ -3503,8 +3605,38 @@ moduleC_server <- function(id, processed_data, cinema_module,
                  stringsAsFactors = FALSE)
     })
 
+    # The Pairwise Comparisons Table as the official app writes it to CSV.
+    pairwise_table <- reactive({
+      comps <- tryCatch(all_comps_df(), error = function(e) NULL)
+      req(!is.null(comps), nrow(comps) > 0)
+      wa <- tryCatch(within_auto_df(), error = function(e) NULL)
+      aa <- tryCatch(across_auto_df(), error = function(e) NULL)
+      totals <- tryCatch(sr_totals(), error = function(e) NULL)
+      rows <- lapply(seq_len(nrow(comps)), function(i) {
+        ck <- comps$comp_key[i]
+        sid <- safe_id(ck)
+        grp <- if (!is.null(wa)) wa$grp[match(ck, wa$comp_key)] else NA_character_
+        within <- if (identical(grp, "C")) "" else pw_within_from_inputs(sid, ck)
+        across <- pw_across_from_inputs(sid, ck, aa)
+        total_idx <- if (is.null(totals)) NA_integer_ else match(ck, totals$comp_key)
+        data.frame(
+          comp_key = ck, t1 = comps$t1[i], t2 = comps$t2[i],
+          group = grp %||% NA_character_,
+          k = if (isTRUE(comps$is_direct[i])) comps$n_direct[i] else 0L,
+          n = if (isTRUE(comps$is_direct[i])) comps$n_total[i] else NA_real_,
+          k_sr = if (is.na(total_idx)) NA_real_ else totals$k_sr[total_idx],
+          n_sr = if (is.na(total_idx)) NA_real_ else totals$n_sr[total_idx],
+          within = within, across = across,
+          proposed = compute_overall_pw(within, across, comps$t1[i], comps$t2[i]),
+          overall = pw_overall_from_inputs(sid, ck, comps$t1[i], comps$t2[i], aa),
+          stringsAsFactors = FALSE)
+      })
+      build_pairwise_export_df(bind_rows(rows))
+    })
+
     return(list(
       robmen_results = robmen_results,
+      pairwise_table = pairwise_table,
       review_state = review_state,
       ratings_review = ratings_review,
       study_counts = study_counts

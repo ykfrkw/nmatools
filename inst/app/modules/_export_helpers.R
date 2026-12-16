@@ -529,7 +529,7 @@ write_pairwise_appendix_docx <- function(net,
 build_robmen_export_df <- function(robmen_results) {
   if (is.null(robmen_results)) return(NULL)
   if (is.data.frame(robmen_results) && nrow(robmen_results) > 0)
-    return(robmen_pretty_names(robmen_results))
+    return(robmen_pretty_names(name_robmen_contribution(robmen_results)))
   # If it's a list with named slots, prefer a "final" table; otherwise the
   # first data.frame we find.
   if (is.list(robmen_results)) {
@@ -542,6 +542,19 @@ build_robmen_export_df <- function(robmen_results) {
     }
   }
   NULL
+}
+
+# "favouring one treatment" names the treatment (utils.R name_contribution_eval).
+name_robmen_contribution <- function(df) {
+  needed <- c("comparison", "contribution_eval", "pct_biased_fav_t1", "pct_biased_fav_t2")
+  if (!all(needed %in% names(df))) return(df)
+  treatments <- strsplit(as.character(df$comparison), " vs ", fixed = TRUE)
+  first <- vapply(treatments, function(x) x[1], character(1))
+  second <- vapply(treatments, function(x) if (length(x) > 1) x[2] else NA_character_,
+                   character(1))
+  df$contribution_eval <- name_contribution_eval(df$contribution_eval, first, second,
+                                                 df$pct_biased_fav_t1, df$pct_biased_fav_t2)
+  df
 }
 
 # Human-readable headers for the columns moduleC's robmen_results emits.
@@ -563,6 +576,43 @@ robmen_pretty_names <- function(df) {
   hit <- names(df) %in% names(map)
   names(df)[hit] <- unname(map[names(df)[hit]])
   df
+}
+
+# ----------------------------------------------------------------------------
+# build_pairwise_export_df: the Pairwise Comparisons Table with the columns of
+# the official ROB-MEN CSV (pairwise_comparison_table.csv). Judgements use the
+# official codes: 0 blank, 1 no bias detected, 2 suspected bias favouring
+# treat1, 3 suspected bias favouring treat2. `rows` has one row per comparison
+# with comp_key, t1, t2, group (A/B/C), k, n, k_sr, n_sr, within, across,
+# proposed and overall (rating labels as shown in the app).
+# ----------------------------------------------------------------------------
+PAIRWISE_NO_BIAS <- "No bias detected"
+PAIRWISE_SUSPECTED_PREFIX <- "Suspected bias favouring "
+
+code_pairwise_rating <- function(rating, t1, t2) {
+  rating <- ifelse(is.na(rating), "", as.character(rating))
+  ifelse(rating == PAIRWISE_NO_BIAS, 1L,
+    ifelse(rating == paste0(PAIRWISE_SUSPECTED_PREFIX, t1), 2L,
+      ifelse(rating == paste0(PAIRWISE_SUSPECTED_PREFIX, t2), 3L, 0L)))
+}
+
+build_pairwise_export_df <- function(rows) {
+  if (is.null(rows) || !is.data.frame(rows) || nrow(rows) == 0) return(NULL)
+  data.frame(
+    comparison        = rows$comp_key,
+    numstudies        = rows$k,
+    samplesize        = rows$n,
+    total.numstudies  = rows$k_sr,
+    total.samplesize  = rows$n_sr,
+    compgroup         = paste0("group", rows$group),
+    treat1            = rows$t1,
+    treat2            = rows$t2,
+    known_unknowns    = code_pairwise_rating(rows$within, rows$t1, rows$t2),
+    unknown_unknowns  = code_pairwise_rating(rows$across, rows$t1, rows$t2),
+    proposed          = code_pairwise_rating(rows$proposed, rows$t1, rows$t2),
+    overall_bias      = code_pairwise_rating(rows$overall, rows$t1, rows$t2),
+    stringsAsFactors  = FALSE
+  )
 }
 
 format_decision_log <- function(log) {

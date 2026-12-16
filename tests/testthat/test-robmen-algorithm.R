@@ -71,16 +71,15 @@ test_that("pairwise overall carries direction and resolves conflicts", {
 test_that("pairwise overall reverts when within is set back to No bias", {
   # Forward cascade depends on the overall being recomputed from the source
   # within/across inputs every time. When ① is reverted from suspected back
-  # to "No bias detected" (with across unset/no-bias), the overall must
-  # revert to "No bias detected" rather than remain stale.
+  # to "No bias detected", the overall follows across-study bias; a blank
+  # across-study rating leaves it blank, as in the official app.
   expect_equal(
     compute_overall_pw("Suspected bias favouring A", "", "A", "B"),
     "Suspected bias favouring A"
   )
-  expect_equal(
-    compute_overall_pw("No bias detected", "", "A", "B"),
-    "No bias detected"
-  )
+  expect_equal(compute_overall_pw("No bias detected", "", "A", "B"), "")
+  expect_equal(compute_overall_pw("", "", "A", "B"), "")
+  expect_equal(compute_overall_pw("", "No bias detected", "A", "B"), "No bias detected")
   expect_equal(
     compute_overall_pw("No bias detected", "No bias detected", "A", "B"),
     "No bias detected"
@@ -98,8 +97,8 @@ test_that("derive_indirect_bias copies pairwise judgement direction", {
     derive_indirect_bias("Suspected bias favouring B", "A", "B"),
     "Suspected bias favouring t2"
   )
-  expect_equal(derive_indirect_bias("Suspected bias", "A", "B"),
-               "No suspected bias")
+  expect_equal(derive_indirect_bias("Suspected bias", "A", "B"), "")
+  expect_equal(derive_indirect_bias("", "A", "B"), "")
 })
 
 test_that("ROB-ME helper maps to two ROB-MEN pairwise categories", {
@@ -157,12 +156,15 @@ test_that("make_pw_row pre-fills auto judgements and preserves SR counts", {
   expect_true(grepl("hints_btn_B_C", html_c, fixed = TRUE))
   expect_true(grepl("grpb_toggle_B_C", html_c, fixed = TRUE))
 
-  # Group B row: within enabled, across disabled
+  # Group B row: within and across enabled (official util.R offers across-study
+  # bias for every group), across from the answers only (hints, no funnel)
   row_b <- make_pw_row(shiny::NS("rob"), "B:C", "B", "C", n_direct = 0,
                        across_default = "", is_group_b = TRUE, k_sr_default = 2)
   html_b <- paste(as.character(row_b), collapse = "")
   expect_true(grepl("within_B_C", html_b, fixed = TRUE))
-  expect_false(grepl("across_B_C", html_b, fixed = TRUE))
+  expect_true(grepl("across_B_C", html_b, fixed = TRUE))
+  expect_true(grepl("hints_btn_B_C", html_b, fixed = TRUE))
+  expect_false(grepl("funnel_btn_B_C", html_b, fixed = TRUE))
   expect_true(grepl('value="2"', html_b, fixed = TRUE))
 })
 

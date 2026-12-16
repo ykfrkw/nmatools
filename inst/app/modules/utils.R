@@ -504,17 +504,66 @@ trim_png_in_place <- function(path, border_px = 25, fuzz = 2) {
 }
 
 # ----------------------------------------------------------------------------
-# get_contrib_matrix: extract the contribution matrix from a netcontrib object.
-# Tries multiple field names across different netmeta versions.
+# get_contrib_matrix: the contribution matrix of the model in use. netcontrib()
+# always computes both models, and the official ROB-MEN app uses the one chosen
+# for the analysis. Older netmeta versions used other field names.
 # ----------------------------------------------------------------------------
-get_contrib_matrix <- function(contrib) {
+get_contrib_matrix <- function(contrib, model_type = NULL) {
   if (is.null(contrib)) return(NULL)
-  contrib[["random"]]                       %||%
-    contrib[["common"]]                     %||%
-    contrib[["fixed"]]                      %||%
-    contrib[["contribution.matrix.random"]] %||%
-    contrib[["contribution.matrix"]]        %||%
-    contrib[["contribution.matrix.common"]] %||%
-    contrib[["H.random"]]                   %||%
+  is_common <- isTRUE(model_type %in% c("common", "fixed"))
+  common_matrix <- contrib[["common"]] %||% contrib[["fixed"]] %||%
+    contrib[["contribution.matrix.common"]]
+  random_matrix <- contrib[["random"]] %||% contrib[["contribution.matrix.random"]]
+  preferred <- if (is_common) common_matrix %||% random_matrix
+               else random_matrix %||% common_matrix
+  preferred %||%
+    contrib[["contribution.matrix"]] %||%
+    contrib[["H.random"]]            %||%
     contrib[["H"]]
+}
+
+# ----------------------------------------------------------------------------
+# get_evidence_type: "mixed" when at least one study compares t1 and t2
+# directly, otherwise "indirect". netsplit()$comparison lists every pair, also
+# pairs without a study (k = 0), so the study count decides, not the label.
+# Falls back to the adjacency matrix of the network; "mixed" when neither is
+# available.
+# ----------------------------------------------------------------------------
+count_direct_studies <- function(t1, t2, nsplit = NULL, net = NULL) {
+  if (!is.null(nsplit) && !is.null(nsplit$k) && !is.null(nsplit$comparison)) {
+    idx <- match(c(paste(t1, t2, sep = ":"), paste(t2, t1, sep = ":")),
+                 nsplit$comparison)
+    idx <- idx[!is.na(idx)]
+    if (length(idx) > 0) return(as.numeric(nsplit$k[idx[1]]))
+  }
+  adjacency <- if (!is.null(net)) net$A.matrix else NULL
+  if (!is.null(adjacency) && all(c(t1, t2) %in% rownames(adjacency)))
+    return(as.numeric(adjacency[t1, t2]))
+  NA_real_
+}
+
+get_evidence_type <- function(t1, t2, nsplit = NULL, net = NULL) {
+  vapply(seq_along(t1), function(i) {
+    k <- count_direct_studies(t1[i], t2[i], nsplit, net)
+    if (!is.na(k) && k == 0) "indirect" else "mixed"
+  }, character(1))
+}
+
+# ----------------------------------------------------------------------------
+# name_contribution_eval: the contribution evaluation as people read it, with
+# the treatment that the larger biased contribution favours ("Substantial
+# contribution from bias - favouring CBT-I"). The stored value keeps the
+# generic wording so saved choices still match.
+# ----------------------------------------------------------------------------
+CONTRIB_FAV_ONE <- "Substantial contribution from bias \u2013 favouring one treatment"
+
+name_contribution_eval <- function(contribution_eval, t1, t2, pct_t1, pct_t2) {
+  contribution_eval <- as.character(contribution_eval)
+  favoured <- ifelse(is.na(pct_t1) | is.na(pct_t2) | pct_t1 == pct_t2, NA_character_,
+                     ifelse(pct_t1 > pct_t2, as.character(t1), as.character(t2)))
+  is_named <- !is.na(contribution_eval) & contribution_eval == CONTRIB_FAV_ONE &
+              !is.na(favoured)
+  contribution_eval[is_named] <- paste0(
+    "Substantial contribution from bias \u2013 favouring ", favoured[is_named])
+  contribution_eval
 }

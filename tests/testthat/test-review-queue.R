@@ -113,7 +113,8 @@ test_that("the ratings block lists each comparison and the threshold sensitivity
   rating_rows <- build_rating_rows(c("A vs B", "A vs C"), robmen, auto)
   expect_equal(rating_rows$evidence, c("Mixed or direct", "Indirect only"))
   expect_equal(rating_rows$contribution[1], "20% favouring B · 0% favouring A")
-  expect_equal(rating_rows$contribution_eval, c("Substantial, favouring one", "No substantial"))
+  # The favoured treatment is named: 20% of the biased contribution favours B.
+  expect_equal(rating_rows$contribution_eval, c("Substantial, favouring B", "No substantial"))
   expect_equal(rating_rows$is_contribution_suggested, c(TRUE, TRUE))
   expect_equal(rating_rows$is_sse_suggested, c(TRUE, FALSE))
   expect_equal(describe_sensitivity(c(`10` = 2L, `20` = 1L)),
