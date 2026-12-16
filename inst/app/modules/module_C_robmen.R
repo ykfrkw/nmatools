@@ -986,18 +986,50 @@ moduleC_server <- function(id, processed_data, cinema_module,
       if (nrow(r) == 0) NULL else r
     }
 
+    # A typed count wins only until the data change: the old cells still hold
+    # the previous sheet's numbers until the table is drawn again.
+    counts_reset_pending <- reactiveVal(FALSE)
+    get_default_study_count <- function(comps, ref) {
+      reported <- ifelse(comps$is_direct, comps$n_direct, 0L)
+      in_review <- vapply(comps$comp_key, function(ck) {
+        r <- sr_ref_row(ref, ck)
+        if (is.null(r)) NA_real_ else as.numeric(r$k_sr[1])
+      }, numeric(1))
+      ifelse(is.na(in_review), reported, in_review)
+    }
+    observeEvent(processed_data(), {
+      comps <- tryCatch(isolate(all_comps_df()), error = function(e) NULL)
+      if (is.null(comps)) return()
+      counts_reset_pending(TRUE)
+      defaults_now <- get_default_study_count(comps, isolate(sr_reference()))
+      for (i in seq_len(nrow(comps))) {
+        updateNumericInput(session, paste0("n_sr_k_", safe_id(comps$comp_key[i])),
+                           value = defaults_now[i])
+      }
+    }, ignoreInit = TRUE, priority = 1000)
+    observe({
+      if (!counts_reset_pending()) return()
+      comps <- tryCatch(all_comps_df(), error = function(e) NULL)
+      if (is.null(comps)) return()
+      typed <- vapply(comps$comp_key, function(ck) read_num_input(paste0("n_sr_k_", safe_id(ck))),
+                      numeric(1))
+      shown <- get_default_study_count(comps, sr_reference())
+      if (all(is.na(typed) | typed == shown)) counts_reset_pending(FALSE)
+    })
+
     sr_totals <- reactive({
       comps <- tryCatch(all_comps_df(), error = function(e) NULL)
       if (is.null(comps) || nrow(comps) == 0)
         return(data.frame(comp_key = character(0), k_sr = numeric(0),
                           n_sr = numeric(0), stringsAsFactors = FALSE))
       ref <- sr_reference()
+      is_reset_pending <- counts_reset_pending()
       # The cell wins once it exists; before the table is rendered (or when
       # the cell is blank) fall back to the sheet-derived totals so the
       # automation is right from the first render.
       pick <- function(ck, col) {
         id  <- paste0(if (col == "k_sr") "n_sr_k_" else "n_sr_n_", safe_id(ck))
-        val <- read_num_input(id)
+        val <- if (is_reset_pending) NA_real_ else read_num_input(id)
         if (!is.na(val)) return(val)
         r <- sr_ref_row(ref, ck)
         if (is.null(r)) NA_real_ else as.numeric(r[[col]][1])

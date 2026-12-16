@@ -76,6 +76,7 @@ source("modules/_robmen_bg_plots.R", encoding = "UTF-8")  # pure forest/funnel b
 source("modules/_robmen_nmr.R",      encoding = "UTF-8")  # pure network NMR builder (used by Module C)
 source("modules/_robmen_auto.R",     encoding = "UTF-8")  # pure ROB-MEN auto-judgement rules (used by Module C)
 source("modules/_export_helpers.R",  encoding = "UTF-8")  # Word/Excel writers + table builders (Bundle Export Phase B+)
+source("modules/_export_bundles.R",  encoding = "UTF-8")  # export bundles, file names, stuck-link, league PNG
 source("modules/module_A_data_input.R", encoding = "UTF-8")
 source("modules/module_B_cinema.R",     encoding = "UTF-8")
 source("modules/module_C_robmen.R",     encoding = "UTF-8")
@@ -86,8 +87,8 @@ source("modules/_stages.R", encoding = "UTF-8")
 ui <- fluidPage(
   theme = nma_theme,
   tags$head(
-    tags$link(rel = "stylesheet", href = "shell.css"),
-    tags$script(src = "shell.js")
+    tags$link(rel = "stylesheet", href = versioned_asset("shell.css")),
+    tags$script(src = versioned_asset("shell.js"))
   ),
   tags$header(class = "app-header",
     strong("nmatools"),
@@ -102,7 +103,7 @@ ui <- fluidPage(
     h2("Advanced settings"),
     moduleA_advanced_ui("module_a"),
     moduleC_settings_ui("module_c"),
-    moduleD_palette_ui("module_d")
+    moduleD_algorithm_ui("module_d")
   ),
   div(id = "running", hidden = NA, role = "status",
     div(

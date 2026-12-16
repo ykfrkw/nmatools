@@ -7,3 +7,4 @@
 ^\.Rbuildignore$
 ^.*\.Rcheck$
 ^.*\.tar\.gz$
+^\.github$

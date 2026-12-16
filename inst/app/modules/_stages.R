@@ -7,9 +7,14 @@ get_stage_states <- function(current, completed) {
 }
 
 build_stage_buttons <- function(states, review_count = NULL) {
-  labels <- c(data = "1 Data", review = "3 Review", export = "4 Figures & export")
+  # No step numbers: they invite reading the bar as commands and gaps look broken.
+  labels <- c(data = "Data", review = "Review", export = "Figures & export")
   if (isTRUE(review_count > 0) && states[["review"]] != "locked") {
-    labels[["review"]] <- paste(labels[["review"]], "·", review_count)
+    labels[["review"]] <- paste0(labels[["review"]], " · ", review_count, " left")
+  }
+  # A tick next to Review with items still open would contradict the count.
+  if (isTRUE(review_count > 0) && states[["review"]] == "done") {
+    states[["review"]] <- "available"
   }
   lapply(names(labels), function(id) {
     state <- states[[id]]
@@ -21,4 +26,12 @@ build_stage_buttons <- function(states, review_count = NULL) {
       if (state == "done") "✓", labels[[id]]
     )
   })
+}
+
+# Browsers keep shell.css/shell.js across updates; the file time in the URL makes
+# them fetch the new copy after an upgrade.
+versioned_asset <- function(file_name, www_dir = "www") {
+  stamp <- file.mtime(file.path(www_dir, file_name))
+  if (is.na(stamp)) return(file_name)
+  paste0(file_name, "?v=", format(stamp, "%Y%m%d%H%M%S"))
 }

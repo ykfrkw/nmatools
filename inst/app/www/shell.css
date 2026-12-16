@@ -296,3 +296,45 @@ body > .container-fluid { padding: 0 24px; }
 .overview-table .interval-cell { min-width: 220px; width: 30%; }
 .overview-table .interval-chart { margin: 0; }
 .overview-table .interval-track { height: 20px; }
+
+.export-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 380px;
+  gap: 24px;
+  align-items: start;
+}
+.export-layout h3 { font-size: 15px; font-weight: 600; line-height: 1.4; margin: 0 0 8px; }
+.export-layout nav .shiny-options-group { display: flex; flex-direction: column; gap: 4px; }
+.export-layout nav .radio { margin: 0; }
+.export-layout nav label {
+  display: block; width: 100%; padding: 8px 12px; border: 1px solid transparent;
+  border-radius: var(--radius); cursor: pointer;
+}
+.export-layout nav label:has(input:checked) {
+  background: var(--pale); border-color: var(--primary); color: var(--primary); font-weight: 600;
+}
+.export-layout nav label:has(input:focus-visible) { outline: 2px solid var(--primary); }
+.export-layout nav input { position: absolute; opacity: 0; }
+.export-centre { min-width: 0; }
+.export-centre .shiny-plot-output, .export-centre img { max-width: 100%; }
+.export-centre #module_d-league_table_ui { overflow-x: auto; max-height: 440px; overflow-y: auto; }
+.export-centre #module_d-forest_plot_ui { max-height: 440px; overflow: auto; }
+.export-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.export-settings label { color: var(--sub); font-weight: 400; }
+.export-bundle { background: var(--panel); border-radius: var(--radius); padding: 16px; }
+.export-bundle .checkbox { margin: 0 0 12px; }
+.export-bundle .checkbox label { display: flex; align-items: flex-start; gap: 8px; }
+.export-bundle .checkbox input { margin: 4px 0 0; flex: none; }
+.export-bundle .checkbox span:not(.bundle-label):not(.bundle-hint) { display: block; }
+.bundle-label { display: block; font-weight: 600; }
+.bundle-hint { display: block; color: var(--sub); font-size: 13px; line-height: 1.45; }
+.export-bundle .btn-primary {
+  width: 100%; justify-content: center; margin-top: 16px; height: 40px;
+  background: var(--primary); border-color: var(--primary); color: white; font-weight: 600;
+}
+.stuck-link {
+  display: block; margin-top: 12px; text-align: center; color: #2D6FA3;
+  font-size: 13px; text-decoration: underline;
+}
+.export-citations { margin-top: 32px; color: var(--sub); font-size: 13px; }
+.export-citations a { color: #2D6FA3; }

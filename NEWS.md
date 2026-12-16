@@ -1,5 +1,10 @@
 # nmatools 0.3.0 (development)
 
+* Reporting bias counts fill themselves: studies in your long-format data whose outcome is left blank are kept out of the analysis and counted as "Studies in review" (next to "Reported studies") for every comparison. A number you type still wins until you load different data, and the Data screen's summary line says how many such studies were found.
+* Figures & export is rebuilt: pick a figure (league table, forest plot or network graph) on the
+  left, tune its settings under the preview, and take everything out with one Download ZIP button
+  from four bundles (Tables, Figures, Decision log, Reproducibility). A "Stuck? Tell us in one
+  line" link opens a short issue form.
 * Reporting bias on the Review screen now has the two confirmation steps of the official ROB-MEN
   app. After the missing-evidence answers, "Ratings for each comparison" lists every estimate
   with its evidence, biased contribution, small-study effects and rating, marks suggested

@@ -144,8 +144,13 @@ test_that("the Review stage shows the open count only once it is unlocked", {
   expect_no_match(as.character(build_stage_buttons(locked, 4)), "·")
   open <- get_stage_states("review", "data")
   html <- paste(as.character(build_stage_buttons(open, 4)), collapse = "")
-  expect_match(html, "3 Review · 4")
+  expect_match(html, "Review · 4 left")
   expect_no_match(paste(as.character(build_stage_buttons(open, 0)), collapse = ""), "·")
+  left_review <- get_stage_states("export", c("data", "review"))
+  expect_no_match(as.character(tagList(build_stage_buttons(left_review, 5))),
+                  "✓\\s*Review")
+  expect_match(as.character(tagList(build_stage_buttons(left_review, 0))),
+               "done\"[^>]*>\\s*✓\\s*Review")
 })
 
 test_that("the first Run builds the queue, and Accept all suggested can be undone", {
@@ -160,7 +165,7 @@ test_that("the first Run builds the queue, and Accept all suggested can be undon
     queue <- cinema_b$review_queue()
     expect_true(all(c("R1", "R4", "R5", "R6", "R7") %in% queue$kind))
     expect_equal(queue$n[queue$kind == "R5"], 3)
-    expect_match(paste(output$steps$html, collapse = ""), sprintf("3 Review · %d", nrow(queue)))
+    expect_match(paste(output$steps$html, collapse = ""), sprintf("Review · %d left", nrow(queue)))
     expect_match(output[["module_b-queue"]]$html, "Needs your judgement")
     expect_match(output[["module_b-queue"]]$html, "Next item")
     expect_match(output[["module_b-signals"]]$html, "Accept all suggested")
@@ -321,4 +326,9 @@ test_that("Yes / No / Not sure map to the old logical conditions", {
 test_that("the reporting bias summary counts each rating", {
   html <- as.character(build_rating_summary(c("No concerns", "No concerns", "Major concerns")))
   expect_match(html, "With these answers: 2 No concerns · 0 Some · 1 Major.", fixed = TRUE)
+})
+
+test_that("asset URLs carry the file time so browsers fetch updated styles", {
+  expect_match(versioned_asset("shell.css", file.path(app_dir, "www")), "^shell\\.css\\?v=\\d{14}$")
+  expect_identical(versioned_asset("missing.css", tempdir()), "missing.css")
 })

@@ -2,8 +2,8 @@
 # Module D: Dashboard & Export
 # =============================================================================
 # PURPOSE:
-#   Display a colour-coded CINeMA + ROB-MEN summary table.
-#   Provide CSV, Excel, and forest-plot PNG downloads.
+#   Stage 4 "Figures & export": preview and tune the league table, forest plot and
+#   network graph, then download the chosen bundles as one ZIP.
 #
 # INPUTS:
 #   cinema_module  — returned by moduleB_server()
@@ -11,7 +11,7 @@
 #
 # NOTES:
 #   "Confidence" column = manually set value if provided, else suggested_confidence.
-#   Override reasons from D1-D6 are included in CSV/Excel exports.
+#   Override reasons from D1-D6 are included in Word/Excel exports.
 #   Excel export requires openxlsx:  install.packages("openxlsx")
 # =============================================================================
 
@@ -26,244 +26,128 @@ library(ggplot2)
 # UI FUNCTION
 # --------------------------------------------------------------------------
 moduleD_palette_ui <- function(id) {
-  radioButtons(NS(id, "palette"), "Color palette",
+  radioButtons(NS(id, "palette"), "Colour set",
                c("Pastel" = "pastel", "Classic" = "classic"), inline = TRUE)
+}
+
+NETGRAPH_PREVIEW_HEIGHT_PX <- 380
+
+moduleD_algorithm_ui <- function(id) {
+  selectInput(
+    NS(id, "algo"), "Downgrade algorithm",
+    choices = c(
+      "Standard: Some = -1, Major = -2; D4/D5/D6 counted once" = "standard",
+      "Fractional: Some = -1/3, Major = -1, summed and rounded" = "fractional"
+    ),
+    selected = "standard", width = "100%"
+  )
+}
+
+# Figure kinds on the left of the screen; phase 1 has three.
+EXPORT_FIGURES <- c(
+  "League table" = "league",
+  "Forest plot" = "forest",
+  "Network graph" = "netgraph"
+)
+
+show_when_figure <- function(ns, figure_id, ...) {
+  conditionalPanel(sprintf("input['%s'] === '%s'", ns("figure"), figure_id), ...)
+}
+
+moduleD_settings_ui <- function(id) {
+  ns <- NS(id)
+  tagList(
+    conditionalPanel(sprintf("input['%s'] !== 'forest'", ns("figure")),
+      div(class = "export-settings", moduleD_palette_ui(id))),
+    show_when_figure(ns, "league",
+      div(class = "export-settings",
+        selectInput(ns("league_sort"), "Order of treatments",
+          c("Alphabetic" = "alpha", "P-score (best first)" = "pscore",
+            "P-score (worst first)" = "pscore_reverse"))
+      )),
+    show_when_figure(ns, "forest",
+      div(class = "export-settings",
+        uiOutput(ns("forest_ref_picker")),
+        selectInput(ns("forest_sort"), "Order of treatments",
+          c("P-score" = "pscore", "P-score (reversed)" = "pscore_reverse",
+            "Confidence, then P-score" = "cinema_pscore",
+            "Point estimate" = "estimate", "Alphabetic" = "alpha")),
+        # The grid fills two columns in order: keep each pair on one row.
+        uiOutput(ns("forest_smlab_input")),
+        sliderInput(ns("forest_fontsize"), "Font size (pt)", 5, 18, 10, step = 0.5),
+        textInput(ns("forest_label_left"), "Label: favours left", ""),
+        textInput(ns("forest_label_right"), "Label: favours right", ""),
+        numericInput(ns("forest_xlim_lo"), "x-axis minimum (blank = auto)", NA),
+        numericInput(ns("forest_xlim_hi"), "x-axis maximum (blank = auto)", NA),
+        checkboxInput(ns("forest_log_scale"), "Log x-axis (OR / RR)", TRUE),
+        checkboxInput(ns("forest_show_n"), "Show total N", TRUE),
+        checkboxInput(ns("forest_show_k"), "Show number of studies", FALSE),
+        checkboxInput(ns("forest_print_hetstat"), "Show heterogeneity row", FALSE)
+      )),
+    show_when_figure(ns, "netgraph",
+      div(class = "export-settings",
+        selectInput(ns("netgraph_seq"), "Order of treatments",
+          c("Optimal (fewest crossings)" = "optimal", "Alphabetic" = "alphabetic")),
+        selectInput(ns("netgraph_node_size"), "Node size",
+          c("Total sample size" = "n", "Number of studies" = "k", "Equal" = "equal")),
+        selectInput(ns("netgraph_edge_width"), "Edge thickness",
+          c("Number of trials" = "number.of.studies", "Inverse variance" = "se.fixed",
+            "Equal" = "equal")),
+        selectInput(ns("netgraph_edge_color"), "Edge colour",
+          c("CINeMA confidence" = "cinema", "Within-study bias" = "wsb",
+            "Monochrome" = "mono")),
+        sliderInput(ns("netgraph_rotate"), "Rotation (degrees)", -180, 180, 0, step = 5),
+        sliderInput(ns("netgraph_edge_label_pos"), "Edge-label position",
+                    0.1, 0.9, 0.45, step = 0.05),
+        checkboxInput(ns("netgraph_show_labels"), "Show treatment labels", TRUE),
+        checkboxInput(ns("netgraph_edge_label"), "Show number of studies on edges", TRUE)
+      ))
+  )
 }
 
 moduleD_ui <- function(id) {
   ns <- NS(id)
 
   tagList(
-    h3("Report"),
-
-    uiOutput(ns("status_msg")),
-
-    # Confidence downgrade algorithm selector
-    tags$div(
-      style = "display:flex; align-items:flex-start; gap:10px; margin:4px 0 10px;",
-      tags$span(
-        style = "font-weight:600; white-space:nowrap; padding-top:6px;",
-        "Downgrade algorithm:"
+    div(class = "export-layout",
+      tags$nav(`aria-label` = "Figure type",
+        h3("Figures"),
+        radioButtons(ns("figure"), NULL, EXPORT_FIGURES, selected = "league")
       ),
-      tags$div(
-        style = "margin-bottom:0;",
-        selectInput(
-          ns("algo"), label = NULL,
-          choices = c(
-            "\u2460 Standard: Some=-1, Major=-2; D4/D5/D6 anti-double-counted as one group" = "standard",
-            "\u2461 Fractional: Some=-1/3, Major=-1, sum all domains, round" = "fractional"
-          ),
-          selected = "standard",
-          width = "480px"
-        )
-      )
-    ),
-    br(),
-
-    h4("Summary Table"),
-    p(em("Click the ", strong("Confidence"), " column to set the confidence level",
-         " (High / Moderate / Low / Very low).")),
-    tags$small(style = "color:#666; display:block; margin-bottom:6px;",
-      "Rows are shown in the analysis's default order ",
-      "(mixed evidence first, then indirect-only). ",
-      "Use the Excel download for offline reordering."),
-    DTOutput(ns("combined_dt")),
-    br(),
-
-    hr(),
-    h4("Network Graph"),
-    tags$details(
-      tags$summary(style = "cursor:pointer; color:#444; font-size:0.9em;
-                            margin-bottom:6px;",
-                   "Display options"),
-      wellPanel(
-        fluidRow(
-          column(4, selectInput(ns("netgraph_node_size"), "Node sizing",
-            choices = c("By total sample size" = "n",
-                        "By number of studies" = "k",
-                        "Equal"                = "equal"),
-            selected = "n")),
-          column(4, selectInput(ns("netgraph_edge_width"), "Edge thickness",
-            choices = c("By number of trials" = "number.of.studies",
-                        "Inverse variance"    = "se.fixed",
-                        "Equal"               = "equal"),
-            selected = "number.of.studies")),
-          column(4, selectInput(ns("netgraph_seq"), "Treatment order (around circle)",
-            choices = c("Optimal (minimise crossings)" = "optimal",
-                        "Alphabetic"                   = "alphabetic"),
-            selected = "optimal"))
-        ),
-        fluidRow(
-          column(4, selectInput(ns("netgraph_edge_color"), "Edge colour",
-            choices = c("CINeMA confidence"           = "cinema",
-                        "Within-study bias (Domain 1)" = "wsb",
-                        "Monochrome"                  = "mono"),
-            selected = "cinema")),
-          column(4, sliderInput(ns("netgraph_rotate"),
-                                "Rotation (°)", -180, 180, 0, step = 5)),
-          column(4, sliderInput(ns("netgraph_edge_label_pos"),
-                                "Edge-label position (0 = node A → 1 = node B)",
-                                min = 0.1, max = 0.9, value = 0.45,
-                                step = 0.05))
-        ),
-        fluidRow(
-          column(4, checkboxInput(ns("netgraph_show_labels"),
-                                  "Show treatment labels", TRUE)),
-          column(4, checkboxInput(ns("netgraph_edge_label"),
-                                  "Show n-studies on edges", TRUE)),
-          column(4, sliderInput(ns("netgraph_height"),
-                                "Plot height (px)", 300, 900, 400, step = 50))
-        )
-      )
-    ),
-    uiOutput(ns("netgraph_plot_ui")),
-    br(),
-
-    hr(),
-    h4("Forest Plot"),
-    p(em("Canonical netmeta::forest() output. Use Display Options to",
-         " change reference, sort order, x-axis, or appearance.")),
-    tags$details(
-      tags$summary(style = "cursor:pointer; color:#444; font-size:0.9em;
-                            margin-bottom:6px;",
-                   "Display options"),
-      wellPanel(
-        fluidRow(
-          column(4, uiOutput(ns("forest_ref_picker"))),
-          column(4, selectInput(ns("forest_sort"), "Sort order",
-            choices = c(
-              "P-score"                                        = "pscore",
-              "▲ P-score"                                      = "pscore_reverse",
-              "CINeMA category (High+Moderate first), then P-score"
-                                                               = "cinema_pscore",
-              "By point estimate"                              = "estimate",
-              "Alphabetic"                                     = "alpha"),
-            selected = "pscore")),
-          column(4, sliderInput(ns("forest_height"),
-                                "Display height (px) — 0 = auto-fit",
-                                min = 0, max = 1800, value = 0, step = 50))
-        ),
-        fluidRow(
-          column(4, numericInput(ns("forest_xlim_lo"), "x min (blank = auto)",
-                                 value = NA)),
-          column(4, numericInput(ns("forest_xlim_hi"), "x max (blank = auto)",
-                                 value = NA)),
-          column(4, checkboxInput(ns("forest_log_scale"),
-                                  "Log x-axis (OR/RR)", TRUE))
-        ),
-        fluidRow(
-          column(4, checkboxInput(ns("forest_show_k"),
-                                  "Show k (number of studies) column", FALSE)),
-          column(4, checkboxInput(ns("forest_show_n"),
-                                  "Show total N column", TRUE)),
-          column(4, checkboxInput(ns("forest_print_hetstat"),
-                                  "Show heterogeneity row (tau², I²)", FALSE))
-        ),
-        fluidRow(
-          column(4, sliderInput(ns("forest_fontsize"),
-                                "Font size (pt)",
-                                min = 5, max = 18, value = 10, step = 0.5)),
-          column(8, uiOutput(ns("forest_smlab_input")))
-        ),
-        fluidRow(
-          column(6, textInput(ns("forest_label_left"),
-                              "Favours left (under x-axis)", value = "")),
-          column(6, textInput(ns("forest_label_right"),
-                              "Favours right (under x-axis)", value = ""))
-        )
-      )
-    ),
-    uiOutput(ns("forest_plot_ui")),
-    br(),
-
-    hr(),
-    h4("League Table"),
-    p(em(
-      "Lower-left triangle: NMA estimate [95% CI] for column vs row treatment.",
-      " Cell color = CINeMA confidence."
-    )),
-    fluidRow(
-      column(4, selectInput(ns("league_sort"), "Sort treatments by",
-        choices = c(
-          "Alphabetic"  = "alpha",
-          "P-score"     = "pscore",
-          "▲ P-score"   = "pscore_reverse"),
-        selected = "alpha"))
-    ),
-    uiOutput(ns("league_table_ui")),
-    br(),
-
-    wellPanel(
-      h4("Export"),
-
-      div(style = "border:1px solid #d4d4d8; background:#fafafa;
-                   border-radius:0.5rem; padding:14px 16px;",
-        h5(style = "margin-top:0;",
-           icon("file-archive"), " Bundle export (ZIP)"),
-        p(style = "font-size:0.9em; color:#555; margin-bottom:8px;",
-          "All analysis artefacts in a single ZIP. Untick anything you",
-          " don't want; everything is selected by default."),
-        fluidRow(
-          column(8,
-            checkboxGroupInput(ns("bundle_items"),
-              label = NULL,
-              choices = c(
-                "R script (reproducibility template)"          = "r_script",
-                "netmeta object (.rds)"                        = "netmeta_rds",
-                "{netmetaviz}-format CSV"                      = "cinema_csv",
-                "Network graph (PNG)"                          = "netgraph_png",
-                "Forest plot (PNG)"                            = "forest_png",
-                "CINeMA Summary table — landscape Word"        = "summary_docx",
-                "CINeMA Summary table — Excel"                 = "summary_xlsx",
-                "League table — landscape Word"                = "league_docx",
-                "League table — Excel"                         = "league_xlsx",
-                "ROB-MEN evaluation — landscape Word"          = "robmen_docx",
-                "ROB-MEN evaluation — Excel"                   = "robmen_xlsx",
-                "Local & global tests of incoherence — Word (Monaco)"
-                                                               = "tests_docx",
-                "Pairwise meta-analyses — Word (forest + funnel)"
-                                                               = "pairwise_docx"),
-              selected = c("r_script", "netmeta_rds", "cinema_csv",
-                           "netgraph_png", "forest_png",
-                           "summary_docx", "summary_xlsx",
-                           "league_docx",  "league_xlsx",
-                           "robmen_docx",  "robmen_xlsx",
-                           "tests_docx",   "pairwise_docx"))
-          ),
-          column(4,
-            downloadButton(ns("dl_bundle"), "Download Bundle (ZIP)",
-                           class = "btn btn-primary btn-block",
-                           icon  = icon("file-archive")),
-            tags$div(style = "margin-top:8px;",
-              actionButton(ns("save_to_env"),
-                           "Save CINeMA data frame to R environment",
-                           class = "btn btn-outline-secondary btn-sm btn-block",
-                           icon  = icon("r-project"))),
-            tags$small(style = "color:#888; display:block; margin-top:6px;",
-              "Tick at least one item.")
-          )
-        )
-      )
-    ),
-
-    hr(),
-    h4("Recommended Citations"),
-    tags$ol(
-      tags$li(
-        "Nikolakopoulou A, Higgins JPT, Papakonstantinou T, et al. CINeMA: An approach for assessing",
-        " confidence in the results of a network meta-analysis.",
-        em(" PLoS Med."), " 2020;17(4):e1003082.",
-        tags$a("doi:10.1371/journal.pmed.1003082",
-               href = "https://doi.org/10.1371/journal.pmed.1003082",
-               target = "_blank")
+      tags$section(class = "export-centre",
+        h3("Preview"),
+        show_when_figure(ns, "league", uiOutput(ns("league_table_ui"))),
+        show_when_figure(ns, "forest", uiOutput(ns("forest_plot_ui"))),
+        show_when_figure(ns, "netgraph", uiOutput(ns("netgraph_plot_ui"))),
+        h3("Settings"),
+        moduleD_settings_ui(id)
       ),
-      tags$li(
-        "Chiocchia V, Nikolakopoulou A, Higgins JPT, et al. ROB-MEN: a tool to assess risk of bias",
-        " due to missing evidence in network meta-analysis.",
-        em(" BMC Med."), " 2021;19(1):304.",
-        tags$a("doi:10.1186/s12916-021-02166-3",
-               href = "https://doi.org/10.1186/s12916-021-02166-3",
-               target = "_blank")
+      tags$aside(class = "export-bundle",
+        h3("Export"),
+        build_export_bundle_ui(ns("bundles")),
+        checkboxInput(ns("save_to_env"), "Also save the results to my R session", FALSE),
+        downloadButton(ns("dl_bundle"), "Download ZIP", class = "btn btn-primary"),
+        tags$a(class = "stuck-link", href = get_stuck_issue_url(), target = "_blank",
+               rel = "noopener", "Stuck? Tell us in one line")
+      )
+    ),
+    tags$footer(class = "export-citations",
+      h3("Please cite"),
+      tags$ol(
+        tags$li(
+          "Nikolakopoulou A, Higgins JPT, Papakonstantinou T, et al. CINeMA: An approach for",
+          " assessing confidence in the results of a network meta-analysis.",
+          em(" PLoS Med."), " 2020;17(4):e1003082. ",
+          tags$a("doi:10.1371/journal.pmed.1003082",
+                 href = "https://doi.org/10.1371/journal.pmed.1003082", target = "_blank")
+        ),
+        tags$li(
+          "Chiocchia V, Nikolakopoulou A, Higgins JPT, et al. ROB-MEN: a tool to assess risk of",
+          " bias due to missing evidence in network meta-analysis.",
+          em(" BMC Med."), " 2021;19(1):304. ",
+          tags$a("doi:10.1186/s12916-021-02166-3",
+                 href = "https://doi.org/10.1186/s12916-021-02166-3", target = "_blank")
+        )
       )
     )
   )
@@ -355,10 +239,6 @@ moduleD_server <- function(id, cinema_module, robmen_module,
       tryCatch(robmen_module$robmen_results(), error = function(e) NULL)
     })
 
-    observeEvent(input$go_to_cinema_link, {
-      if (!is.null(go_to_cinema)) go_to_cinema()
-    })
-
     observeEvent(input$algo, {
       cinema_module$algorithm(input$algo)
       record_decision(cinema_module$decision_log, "All comparisons",
@@ -432,6 +312,20 @@ moduleD_server <- function(id, cinema_module, robmen_module,
     # ------------------------------------------------------------------
     # league_export_pack: lower-triangle league table + colour matrices.
     # ------------------------------------------------------------------
+    league_order_r <- reactive({
+      net <- cinema_data()$net
+      sort_choice <- input$league_sort %||% "alpha"
+      if (!sort_choice %in% c("pscore", "pscore_reverse")) return(sort(net$trts))
+      small_val <- if (!is.null(nma_settings_r))
+                     (nma_settings_r()$small_value_desirable %||% "desirable")
+                   else "desirable"
+      ps_obj <- tryCatch(netrank(net, small.values = small_val), error = function(e) NULL)
+      ps <- if (!is.null(ps_obj)) ps_obj$Pscore.random %||% ps_obj$Pscore.common
+      if (is.null(ps)) return(sort(net$trts))
+      ps <- ps[net$trts]
+      net$trts[if (sort_choice == "pscore_reverse") order(ps) else order(-ps)]
+    })
+
     league_export_pack <- reactive({
       cr     <- cinema_data()
       merged <- cinema_merged()
@@ -442,7 +336,8 @@ moduleD_server <- function(id, cinema_module, robmen_module,
       pal <- current_palette()
       build_league_table_df(cr$net, merged, sm = sm,
                             conf_bg  = pal$conf,
-                            conf_txt = pal$conf_txt)
+                            conf_txt = pal$conf_txt,
+                            trts     = league_order_r())
     })
 
     # ------------------------------------------------------------------
@@ -508,112 +403,10 @@ moduleD_server <- function(id, cinema_module, robmen_module,
     })
 
     # ------------------------------------------------------------------
-    # OUTPUT: status message
-    # ------------------------------------------------------------------
-    output$status_msg <- renderUI({
-      tryCatch({
-        cr <- cinema_module$cinema_results()
-        if (is.null(cr)) {
-          return(div(
-            class = "alert alert-warning",
-            icon("exclamation-circle"),
-            " Module B (CINeMA) has not been run yet.",
-            actionLink(
-              ns("go_to_cinema_link"),
-              "\u2192 Go to Module B",
-              style = "font-weight:bold; margin-left:8px;"
-            )
-          ))
-        }
-        NULL  # ready — no banner needed
-      }, error = function(e) {
-        div(
-          class = "alert alert-warning",
-          icon("exclamation-circle"),
-          " Module B (CINeMA) has not been run yet.",
-          actionLink(
-            ns("go_to_cinema_link"),
-            "\u2192 Go to Module B",
-            style = "font-weight:bold; margin-left:8px;"
-          )
-        )
-      })
-    })
-
-    output$combined_dt <- renderDT({
-      df <- summary_df()
-      merged <- cinema_merged()
-      pal           <- current_palette()
-      domain_cols   <- c("D1: Within-study bias", "D2: Reporting bias",
-                         "D3: Indirectness", "D4: Imprecision",
-                         "D5: Heterogeneity", "D6: Incoherence")
-
-      df$Confidence <- vapply(seq_len(nrow(df)), function(i) {
-        automatic <- merged$suggested_confidence[i]
-        choice <- cinema_module$confidence_choice(i) %||% ""
-        reason <- merged$downgrade_reason[i]
-        level <- df$Confidence[i]
-        style <- sprintf(
-          "background-color:%s;color:%s;font-weight:bold;width:100%%;",
-          pal$conf[[level]], pal$conf_txt[[level]]
-        )
-        options <- c("High", "Moderate", "Low", "Very low")
-        if (!choice %in% options) choice <- automatic
-        as.character(tagList(
-          tags$select(
-            class = "conf-select", style = style,
-            'data-input' = cinema_module$input_id("report_choice"),
-            'data-index' = i, 'data-auto' = automatic,
-            lapply(options, function(x) {
-              tags$option(value = x, selected = if (x == choice) "selected", x)
-            })
-          ),
-          tags$input(
-            type = "text", value = reason, placeholder = "Override reason",
-            style = "width:100%;", class = "conf-reason"
-          ),
-          tags$small(hidden = NA, style = "color:#B3261E;",
-                     "Reason required to apply this change")
-        ))
-      }, character(1))
-      dt <- datatable(
-        df, rownames = FALSE, escape = which(names(df) != "Confidence"),
-        callback = JS("
-          table.on('change', '.conf-select, .conf-reason', function() {
-            const cell = this.closest('td');
-            const field = cell.querySelector('.conf-select');
-            const reason = cell.querySelector('.conf-reason').value;
-            const valid = field.value === field.dataset.auto || !!reason.trim();
-            cell.querySelector('small').hidden = valid;
-            if (valid) Shiny.setInputValue(field.dataset.input, {
-              i: Number(field.dataset.index), value: field.value, reason: reason
-            }, {priority: 'event'});
-          });
-        "),
-        options = list(paging = FALSE, scrollX = TRUE, dom = "t", ordering = FALSE),
-        class = "cell-border stripe"
-      )
-
-      for (col in domain_cols) {
-        if (!col %in% names(df)) next
-        dt <- dt %>%
-          formatStyle(col,
-            backgroundColor = styleEqual(names(pal$cinema), unname(pal$cinema)),
-            color           = styleEqual(names(pal$cinema_txt), unname(pal$cinema_txt))
-          )
-      }
-
-      dt
-    })
-
-    # ------------------------------------------------------------------
     # OUTPUT: Network graph (base R plot via netmeta::netgraph)
     # ------------------------------------------------------------------
-    # Dynamic-height wrapper so the slider in the Display options accordion
-    # actually resizes the rendered plot.
     output$netgraph_plot_ui <- renderUI({
-      h <- input$netgraph_height %||% 400
-      plotOutput(ns("netgraph_plot"), height = paste0(h, "px"))
+      plotOutput(ns("netgraph_plot"), height = paste0(NETGRAPH_PREVIEW_HEIGHT_PX, "px"))
     })
 
     # ------------------------------------------------------------------
@@ -702,8 +495,10 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         ec_label <- "Within-study bias (Domain 1)"
       } else {
         # CINeMA confidence (default).
+        # Pastel fills vanish as thin lines on white; the text colours read as a
+        # different palette. A 60:40 blend stays pastel and remains visible.
         conf_col_map <- if ((input$palette %||% "pastel") == "classic") pal$conf
-                        else                                            pal$conf_txt
+                        else blend_colours(pal$conf, pal$conf_txt, weight = 0.4)
         conf_final <- ifelse(nzchar(merged$confidence),
                              merged$confidence, merged$suggested_confidence)
         conf_final[!nzchar(conf_final)] <- "Not set"
@@ -1008,29 +803,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
               tryCatch(net$sm, error = function(e) "")
       is_ratio <- !is.null(sm) && sm %in% c("OR", "RR")
 
-      # Treatment ordering — Alphabetic / P-score (best first) / -P-score.
-      sort_choice <- input$league_sort %||% "alpha"
-      small_val   <- if (!is.null(nma_settings_r))
-                       (nma_settings_r()$small_value_desirable %||% "desirable")
-                     else "desirable"
-      trts <- if (identical(sort_choice, "pscore") ||
-                  identical(sort_choice, "pscore_reverse")) {
-        ps_obj <- tryCatch(netrank(net, small.values = small_val),
-                           error = function(e) NULL)
-        ps <- if (!is.null(ps_obj))
-                ps_obj$Pscore.random %||% ps_obj$Pscore.common
-              else NULL
-        if (!is.null(ps)) {
-          ps <- ps[net$trts]
-          ord <- if (identical(sort_choice, "pscore_reverse")) order(ps)
-                 else                                          order(-ps)
-          net$trts[ord]
-        } else {
-          sort(net$trts)
-        }
-      } else {
-        sort(net$trts)
-      }
+      trts <- league_order_r()
       k    <- length(trts)
 
       conf_final <- ifelse(nzchar(merged$confidence),
@@ -1160,12 +933,9 @@ moduleD_server <- function(id, cinema_module, robmen_module,
     # ------------------------------------------------------------------
     # DOWNLOAD: Bundle ZIP (spec Phase A)
     # ------------------------------------------------------------------
-    # Builds a ZIP of every artefact the user ticked in the Bundle export
-    # checkbox group. Reuses the same builders as the per-format download
-    # handlers (build_netmeta_forest, netgraph_args_r, nmv_cinema_df) so the
-    # bundle is byte-identical to what the individual buttons would
-    # produce. Word/Excel/test/pairwise items are recognised in the choices
-    # list but NOT yet implemented here — they are wired in Phase B-D.
+    # Builds a ZIP of the bundles ticked on the screen (see _export_bundles.R).
+    # Figures use the same builders as the previews (build_netmeta_forest,
+    # netgraph_args_r, league_export_pack), so each PNG shows the current settings.
     # ------------------------------------------------------------------
     build_r_script <- function(net, ref_trt, sm) {
       # Reproducibility template that loads the bundled netmeta_object.rds
@@ -1223,16 +993,18 @@ moduleD_server <- function(id, cinema_module, robmen_module,
       },
       content = function(file) {
         log <- cinema_module$decision_log()
-        items <- input$bundle_items
-        if (is.null(items) || length(items) == 0) {
+        items <- resolve_bundle_items(input$bundles)
+        wants_decision_log <- "decision_docx" %in% items
+        if (isTRUE(input$save_to_env)) save_results_to_session()
+        if (length(items) == 0) {
           # Avoid an empty ZIP: at least one human-readable file the user
           # can see when they unzip.
           tmp <- tempfile()
           dir.create(tmp); on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
           writeLines(c("No items were selected.",
-                       "Tick at least one box in the Bundle export panel."),
+                       "Tick at least one bundle next to the Download ZIP button."),
                      file.path(tmp, "README.txt"))
-          files <- c("README.txt", write_missing_logs(tmp, log, character()))
+          files <- "README.txt"
           zip::zip(zipfile = file, files = files, root = tmp)
           return()
         }
@@ -1245,10 +1017,11 @@ moduleD_server <- function(id, cinema_module, robmen_module,
           tmp <- tempfile()
           dir.create(tmp); on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
           writeLines(c("No completed network meta-analysis is available yet.",
-                       "Run the analysis on the Data / NMA tabs first, then",
-                       "come back to this tab and download the bundle."),
+                       "Run the analysis from the Data screen first, then",
+                       "come back to this screen and download the ZIP."),
                      file.path(tmp, "README.txt"))
-          files <- c("README.txt", write_missing_logs(tmp, log, character()))
+          files <- c("README.txt",
+                     if (wants_decision_log) write_decision_log_files(tmp, log))
           zip::zip(zipfile = file, files = files, root = tmp)
           return()
         }
@@ -1298,24 +1071,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
           })
         }
 
-        # 3. {netmetaviz} CSV
-        if ("cinema_csv" %in% items) {
-          tryCatch({
-            df <- tryCatch(nmv_cinema_df(), error = function(e) NULL)
-            if (is.null(df)) {
-              message("cinema_csv skipped: no CINeMA data frame")
-            } else {
-              fn <- paste0("cinema_netmetaviz_", date_tag, ".csv")
-              write.csv(df, file = file.path(stage, fn),
-                        row.names = FALSE, na = "")
-              files_in_zip <- c(files_in_zip, fn)
-            }
-          }, error = function(e) {
-            message("cinema_csv failed: ", conditionMessage(e))
-          })
-        }
-
-        # 4. Network graph PNG
+        # 3. Network graph PNG
         if ("netgraph_png" %in% items) {
           tryCatch({
             built <- tryCatch(netgraph_args_r(), error = function(e) NULL)
@@ -1375,7 +1131,18 @@ moduleD_server <- function(id, cinema_module, robmen_module,
           })
         }
 
-        # ---- Phase B: tables to Word + Excel -------------------------
+        # 3b. League table PNG (same cells and colours as the Word / Excel table)
+        if ("league_png" %in% items) {
+          fn <- paste0("league_table_", date_tag, ".png")
+          tryCatch({
+            draw_league_table_png(league_export_pack(), file.path(stage, fn))
+            files_in_zip <- c(files_in_zip, fn)
+          }, error = function(e) {
+            message("league_png failed: ", conditionMessage(e))
+          })
+        }
+
+        # ---- Tables to Word + Excel -----------------------------------
 
         # 6. Summary Table — Word (landscape)
         if ("summary_docx" %in% items) {
@@ -1483,6 +1250,23 @@ moduleD_server <- function(id, cinema_module, robmen_module,
           })
         }
 
+        # 3. {netmetaviz} CSV
+        if ("cinema_csv" %in% items) {
+          tryCatch({
+            df <- tryCatch(nmv_cinema_df(), error = function(e) NULL)
+            if (is.null(df)) {
+              message("cinema_csv skipped: no CINeMA data frame")
+            } else {
+              fn <- paste0("cinema_netmetaviz_", date_tag, ".csv")
+              write.csv(df, file = file.path(stage, fn),
+                        row.names = FALSE, na = "")
+              files_in_zip <- c(files_in_zip, fn)
+            }
+          }, error = function(e) {
+            message("cinema_csv failed: ", conditionMessage(e))
+          })
+        }
+
         # 12. Local & global tests of incoherence — Word (Phase C)
         if ("tests_docx" %in% items) {
           fn <- paste0("tests_of_inconsistency_", date_tag, ".docx")
@@ -1531,7 +1315,9 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         # are stored as top-level filenames instead of absolute paths.  The
         # {zip} package bundles its own compressor, so this also works on
         # Windows machines without Rtools/an external zip binary.
-        files_in_zip <- c(files_in_zip, write_missing_logs(stage, log, files_in_zip))
+        if (wants_decision_log) {
+          files_in_zip <- c(files_in_zip, write_decision_log_files(stage, log))
+        }
         zip::zip(zipfile = file, files = files_in_zip, root = stage)
       }
     )
@@ -1539,24 +1325,25 @@ moduleD_server <- function(id, cinema_module, robmen_module,
     # ------------------------------------------------------------------
     # ACTION: Save CINeMA data frame to R global environment
     # ------------------------------------------------------------------
-    observeEvent(input$save_to_env, {
+    save_results_to_session <- function() {
       df <- tryCatch(nmv_cinema_df(), error = function(e) NULL)
       if (is.null(df)) {
         showNotification("No CINeMA results to save.", type = "warning")
-        return()
+        return(invisible(FALSE))
       }
       var_name <- "cinema_results"
       assign(var_name, df, envir = .GlobalEnv)
       showNotification(
         tagList(
           icon("check-circle", class = "text-success"),
-          strong(paste0(" Saved as '", var_name, "' in R global environment.")),
+          strong(paste0(" Saved as '", var_name, "' in your R session.")),
           tags$br(),
           "Access it with: ", code(var_name)
         ),
         type = "message", duration = 8
       )
-    })
+      invisible(TRUE)
+    }
 
   })
 }
