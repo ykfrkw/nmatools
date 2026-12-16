@@ -562,25 +562,32 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         as.character(tagList(
           tags$select(
             class = "conf-select", style = style,
-            'data-input' = cinema_module$input_id(paste0("conf_", i)),
+            'data-input' = cinema_module$input_id("report_choice"),
+            'data-index' = i, 'data-auto' = automatic,
             lapply(options, function(x) {
               tags$option(value = x, selected = if (x == choice) "selected", x)
             })
           ),
           tags$input(
             type = "text", value = reason, placeholder = "Override reason",
-            style = "width:100%;", 'data-input' = cinema_module$input_id(paste0("reason_", i))
+            style = "width:100%;", class = "conf-reason"
           ),
-          if (is_manual_choice(automatic, choice) && !has_reason(reason)) {
-            tags$small(style = "color:#B3261E;", "Reason required to apply this change")
-          }
+          tags$small(hidden = NA, style = "color:#B3261E;",
+                     "Reason required to apply this change")
         ))
       }, character(1))
       dt <- datatable(
         df, rownames = FALSE, escape = which(names(df) != "Confidence"),
         callback = JS("
-          table.on('change', '[data-input]', function() {
-            Shiny.setInputValue(this.dataset.input, this.value);
+          table.on('change', '.conf-select, .conf-reason', function() {
+            const cell = this.closest('td');
+            const field = cell.querySelector('.conf-select');
+            const reason = cell.querySelector('.conf-reason').value;
+            const valid = field.value === field.dataset.auto || !!reason.trim();
+            cell.querySelector('small').hidden = valid;
+            if (valid) Shiny.setInputValue(field.dataset.input, {
+              i: Number(field.dataset.index), value: field.value, reason: reason
+            }, {priority: 'event'});
           });
         "),
         options = list(paging = FALSE, scrollX = TRUE, dom = "t", ordering = FALSE),

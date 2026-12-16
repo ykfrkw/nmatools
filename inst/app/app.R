@@ -64,6 +64,7 @@ nma_theme <- bslib::bs_theme(
   "navbar-light-color"       = "#55617A"
 )
 
+source("modules/_review.R", encoding = "UTF-8")
 source("modules/_decisions.R", encoding = "UTF-8")
 source("modules/utils.R",            encoding = "UTF-8")  # shared constants and helpers (load first)
 source("modules/_d1_sens_judge.R",   encoding = "UTF-8")  # pure RoB sensitivity flowchart (used by Module B)
@@ -110,14 +111,7 @@ ui <- fluidPage(
   ),
   tabsetPanel(type = "hidden", id = "stage",
     tabPanel("data", moduleA_ui("module_a")),
-    tabPanel("review", tabsetPanel(id = "domain_tabs",
-      tabPanel("① Within-study bias", moduleB_d1_ui("module_b")),
-      tabPanel("② Reporting bias",    moduleB_d2_ui("module_b")),
-      tabPanel("③ Indirectness",      moduleB_d3_ui("module_b")),
-      tabPanel("④ Imprecision",       moduleB_d4_ui("module_b")),
-      tabPanel("⑤ Heterogeneity",     moduleB_d5_ui("module_b")),
-      tabPanel("⑥ Incoherence",       moduleB_d6_ui("module_b"))
-    )),
+    tabPanel("review", build_review_ui("module_b")),
     tabPanel("export", moduleD_ui("module_d"))
   )
 )
@@ -163,14 +157,13 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
       div(class = "data-error", role = "alert", failure())
     })
 
-    go_to_stage <- function(id, domain = NULL) {
+    go_to_stage <- function(id) {
       req(id %in% names(states()), states()[[id]] != "locked", !running())
       if (current() == "review" && id == "export") {
         completed(union(completed(), "review"))
       }
       current(id)
       updateTabsetPanel(session, "stage", selected = id)
-      if (!is.null(domain)) updateTabsetPanel(session, "domain_tabs", selected = domain)
     }
     observeEvent(input$navigate, go_to_stage(input$navigate))
 
@@ -192,7 +185,7 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                                nma_settings   = data_a$nma_settings,
                                run_trigger    = data_a$run_trigger,
                                go_to_cinema   = function() {
-                                 go_to_stage("review", "② Reporting bias")
+                                 go_to_stage("review")
                                },
                                robmen_defaults = robmen_defaults)
     moduleD_server("module_d",
@@ -200,7 +193,7 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                    robmen_module  = robmen_c,
                    nma_settings_r = data_a$nma_settings,
                    go_to_cinema   = function() {
-                     go_to_stage("review", "① Within-study bias")
+                     go_to_stage("review")
                    })
 
     show_step <- function(step) session$sendCustomMessage("analysisStep", step)
@@ -235,7 +228,7 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
         if (NROW(robmen_c$robmen_results()) == 0) stop("No ROB-MEN ratings available")
         running(FALSE)
         completed("data")
-        go_to_stage("review", "① Within-study bias")
+        go_to_stage("review")
         show_step(0)
       }, error = fail_run)
     }, ignoreInit = TRUE, priority = -10)

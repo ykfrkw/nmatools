@@ -2861,7 +2861,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
     sync_to_cinema <- function(force = FALSE) {
       rb <- tryCatch(robmen_results(), error = function(e) NULL)
       if (is.null(rb) || nrow(rb) == 0) return(FALSE)
-      key <- rb[, c("comparison", "robmen_rating")]
+      key <- rb
       rownames(key) <- NULL
       if (!force && identical(key, last_synced())) return(FALSE)
       cinema_module$set_robmen(rb)
