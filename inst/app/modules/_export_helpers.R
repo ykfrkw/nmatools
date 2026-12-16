@@ -168,7 +168,8 @@ build_league_table_df <- function(net,
                                   merged,
                                   sm   = NULL,
                                   conf_bg  = NULL,
-                                  conf_txt = NULL) {
+                                  conf_txt = NULL,
+                                  trts = NULL) {
   stopifnot(!is.null(net), !is.null(merged))
   if (is.null(conf_bg))
     conf_bg <- c("High"     = "#1e8449",
@@ -179,7 +180,7 @@ build_league_table_df <- function(net,
   if (is.null(conf_txt))
     conf_txt <- setNames(rep("#ffffff", length(conf_bg)), names(conf_bg))
 
-  trts <- sort(net$trts)
+  trts <- trts %||% sort(net$trts)
   k    <- length(trts)
   if (k == 0)
     return(list(df = data.frame(), cell_colors = NULL,

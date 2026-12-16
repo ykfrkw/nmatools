@@ -1,0 +1,28 @@
+name: Stuck
+description: Tell us in one line where you got stuck in nmatools.
+title: "Stuck: "
+labels: ["stuck"]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where did you get stuck?
+      description: One line is enough.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: false
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Stage
+      options:
+        - Data
+        - Review
+        - Figures & export
+    validations:
+      required: false

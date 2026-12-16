@@ -1,5 +1,9 @@
 # nmatools 0.3.0 (development)
 
+* Figures & export is rebuilt: pick a figure (league table, forest plot or network graph) on the
+  left, tune its settings under the preview, and take everything out with one Download ZIP button
+  from four bundles (Tables, Figures, Decision log, Reproducibility). A "Stuck? Tell us in one
+  line" link opens a short issue form.
 * The Reporting bias screen, the ROB-MEN Word and Excel exports and the manual now say which ROB-MEN
   judgements nmatools suggests automatically (contribution threshold, Egger's test or review-wide
   answers, and small-study effects) and that the original ROB-MEN software leaves them to the reviewer.
