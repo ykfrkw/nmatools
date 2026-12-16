@@ -337,10 +337,8 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         `Confidence rating`           = ifelse(nzchar(merged$confidence),
                                                merged$confidence,
                                                merged$suggested_confidence),
-        `Reason(s) for downgrading`   = ifelse(
-          "downgrade_reason" %in% names(merged),
-          merged$downgrade_reason, ""
-        ),
+        `Reason(s) for downgrading`   = if ("downgrade_reason" %in% names(merged))
+          merged$downgrade_reason else rep("", nrow(merged)),
         stringsAsFactors = FALSE,
         check.names = FALSE
       )
@@ -402,7 +400,8 @@ moduleD_server <- function(id, cinema_module, robmen_module,
           `D5: Heterogeneity`     = heterogeneity,
           `D6: Incoherence`       = incoherence,
           Confidence              = ifelse(nzchar(confidence),
-                                           confidence, suggested_confidence)
+                                           confidence, suggested_confidence),
+          `Confidence reason`      = downgrade_reason
         )
 
       out
@@ -558,23 +557,9 @@ moduleD_server <- function(id, cinema_module, robmen_module,
       })
     })
 
-    # Confidence overrides set directly in the DT table
-    conf_overrides <- reactiveValues(vals = list())
-
-    # ------------------------------------------------------------------
-    # OUTPUT: combined DT
-    # ------------------------------------------------------------------
+    # Both the Report and the CINeMA panel use Module B's shared editor.
     output$combined_dt <- renderDT({
       df <- summary_df()
-
-      # Apply conf_overrides to the Confidence column
-      ov <- conf_overrides$vals
-      if (length(ov) > 0) {
-        for (nm in names(ov)) {
-          idx <- which(df$Comparison == nm)
-          if (length(idx) > 0) df$Confidence[idx] <- ov[[nm]]
-        }
-      }
 
       pal           <- current_palette()
       domain_cols   <- c("D1: Within-study bias", "D2: Reporting bias",
@@ -582,54 +567,20 @@ moduleD_server <- function(id, cinema_module, robmen_module,
                          "D5: Heterogeneity", "D6: Incoherence")
 
       conf_col_idx  <- which(names(df) == "Confidence") - 1L  # 0-indexed for DT
-      conf_input_id <- ns("conf_change")
-
-      # Inject palette colours into JS via sprintf so the DT reacts to palette changes
       cb_js <- sprintf("
-        var confBg  = {'High':'%s','Moderate':'%s','Low':'%s','Very low':'%s'};
-        var confTxt = {'High':'%s','Moderate':'%s','Low':'%s','Very low':'%s'};
-        table.on('change', 'select.conf-select', function() {
-          var row = parseInt($(this).data('row')) + 1;
-          var val = $(this).val();
-          var bg  = confBg[val]  || '%s';
-          var txt = confTxt[val] || '%s';
-          $(this).css({'background-color': bg, 'color': txt});
-          Shiny.setInputValue('%s', {row: row, value: val}, {priority: 'event'});
+        table.on('click', 'button.conf-edit', function() {
+          var row = parseInt($(this).data('row'), 10) + 1;
+          Shiny.setInputValue('%s', row, {priority: 'event'});
         });
-      ",
-        pal$conf[["High"]], pal$conf[["Moderate"]],
-        pal$conf[["Low"]],  pal$conf[["Very low"]],
-        pal$conf_txt[["High"]], pal$conf_txt[["Moderate"]],
-        pal$conf_txt[["Low"]],  pal$conf_txt[["Very low"]],
-        pal$conf[["Not set"]], pal$conf_txt[["Not set"]],
-        conf_input_id
-      )
+      ", ns("conf_edit"))
 
-      render_js <- sprintf("function(data, type, row, meta) {
+      render_js <- "function(data, type, row, meta) {
         if (type !== 'display') return data;
-        var confBg  = {'High':'%s','Moderate':'%s','Low':'%s','Very low':'%s'};
-        var confTxt = {'High':'%s','Moderate':'%s','Low':'%s','Very low':'%s'};
-        var bg  = confBg[data]  || '%s';
-        var txt = confTxt[data] || '%s';
-        var opts = ['High', 'Moderate', 'Low', 'Very low'];
-        var sel = '<select class=\"conf-select\" data-row=\"' + meta.row +
-          '\" style=\"background-color:' + bg +
-          '; color:' + txt +
-          '; font-size:0.9em; padding:2px 6px; border:none;' +
-          ' border-radius:3px; font-weight:bold; cursor:pointer; width:100%%;\">';
-        opts.forEach(function(o) {
-          sel += '<option value=\"' + o + '\"' +
-            (data === o ? ' selected' : '') + '>' + o + '</option>';
-        });
-        sel += '</select>';
-        return sel;
-      }",
-        pal$conf[["High"]], pal$conf[["Moderate"]],
-        pal$conf[["Low"]],  pal$conf[["Very low"]],
-        pal$conf_txt[["High"]], pal$conf_txt[["Moderate"]],
-        pal$conf_txt[["Low"]],  pal$conf_txt[["Very low"]],
-        pal$conf[["Not set"]], pal$conf_txt[["Not set"]]
-      )
+        var ratings = ['High', 'Moderate', 'Low', 'Very low'];
+        var label = ratings.indexOf(data) >= 0 ? data : 'Not set';
+        return '<button type=\"button\" class=\"btn btn-default btn-xs conf-edit\" data-row=\"' +
+          meta.row + '\" aria-label=\"Edit confidence: ' + label + '\">' + label + ' · Edit</button>';
+      }"
 
       dt <- datatable(df, rownames = FALSE,
                       callback = JS(cb_js),
@@ -654,26 +605,21 @@ moduleD_server <- function(id, cinema_module, robmen_module,
           )
       }
 
-      # NOTE: Confidence column colors are applied inline in the JS render function above.
+      # The confidence button uses the same palette as exports.
+      dt <- dt %>% formatStyle("Confidence",
+        backgroundColor = styleEqual(names(pal$conf), unname(pal$conf)),
+        color = styleEqual(names(pal$conf_txt), unname(pal$conf_txt)))
       # No formatStyle() call here — that would override the inline styles.
 
       dt
     })
 
-    observeEvent(input$conf_change, {
-      info <- input$conf_change
-      if (is.null(info)) return()
-      df   <- summary_df()
-      row  <- info$row
-      val  <- info$value
-      if (is.null(row) || row < 1 || row > nrow(df)) return()
-      comp <- df$Comparison[row]
-      valid_vals <- c("High", "Moderate", "Low", "Very low", "")
-      if (val %in% valid_vals) {
-        conf_overrides$vals[[comp]] <- val
-      }
+    observeEvent(input$conf_edit, {
+      df <- summary_df()
+      i <- suppressWarnings(as.numeric(input$conf_edit))
+      req(length(i) == 1L, is.finite(i), i == floor(i), i >= 1, i <= nrow(df))
+      cinema_module$edit_confidence(df$Comparison[i])
     })
-
 
     # ------------------------------------------------------------------
     # OUTPUT: Network graph (base R plot via netmeta::netgraph)
@@ -1236,7 +1182,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
     # produce. Word/Excel/test/pairwise items are recognised in the choices
     # list but NOT yet implemented here — they are wired in Phase B-D.
     # ------------------------------------------------------------------
-    build_r_script <- function(net, ref_trt, sm) {
+    build_r_script <- function(net, ref_trt, sm, ratings_file = NULL) {
       # Reproducibility template that loads the bundled netmeta_object.rds
       # and re-runs the headline outputs. Users will customise; the goal is
       # to give them a working starting point that matches what's in the
@@ -1277,12 +1223,15 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         "# ---- Local test of inconsistency (per design) -----------------------",
         "netsplit(net)",
         "",
-        "# ---- {netmetaviz}-format CSV ----------------------------------------",
-        "# cinema_netmetaviz_<date>.csv in this bundle is suitable for direct",
-        "# use with the {netmetaviz} package or the CINeMA web tool.",
-        "# Read it with:",
-        "# dat <- read.csv(\"cinema_netmetaviz_<date>.csv\",",
-        "#                 check.names = FALSE)",
+        "# ---- Saved CINeMA ratings (not a re-assessment) --------------------",
+        "# A previously saved human judgment is restored from the CSV snapshot.",
+        if (!is.null(ratings_file)) c(
+          sprintf("ratings_file <- %s", encodeString(ratings_file, quote = '"')),
+          "if (file.exists(ratings_file)) {",
+          "  cinema_ratings <- read.csv(ratings_file, check.names = FALSE)",
+          "  print(cinema_ratings[c('Comparison', 'Confidence rating', 'Reason(s) for downgrading')])",
+          "} else warning('The CINeMA ratings CSV was not included in this bundle.')"
+        ) else "# No CINeMA ratings CSV was selected at export.",
         ""), collapse = "\n")
     }
 
@@ -1345,7 +1294,9 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         if ("r_script" %in% items) {
           fn <- "reproducibility.R"
           tryCatch({
-            writeLines(build_r_script(cr$net, ref_trt, sm_val),
+            ratings_file <- if ("cinema_csv" %in% items)
+              paste0("cinema_netmetaviz_", date_tag, ".csv") else NULL
+            writeLines(build_r_script(cr$net, ref_trt, sm_val, ratings_file),
                        file.path(stage, fn))
             files_in_zip <- c(files_in_zip, fn)
           }, error = function(e) {

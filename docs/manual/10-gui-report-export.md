@@ -98,6 +98,12 @@ or **▲ P-score** ordering.
 
 ---
 
+The **Edit** button in the confidence column and the **Overall confidence**
+panel below the Incoherence domain open the same editor. Select a rating and
+enter a reason; saving updates both views and the exports. Select **Use
+suggested rating** to remove a manual rating and its reason. These edits apply
+only to the current analysis run.
+
 ## 10.6 Export
 
 ![The Export section, showing the Download Bundle (ZIP) checklist.](images/gui_16_report_export.png)
@@ -110,7 +116,7 @@ The checklist (all ticked by default) contains:
 
 | Item | Description |
 | --- | --- |
-| R script (reproducibility template) | Script that reloads the bundled netmeta object and regenerates the figures. |
+| R script (reproducibility template) | Reloads the bundled netmeta model and regenerates outputs. If the CINeMA CSV is also selected, the script reads the saved ratings and reasons; it does not reassess them. |
 | netmeta object (.rds) | The fitted `netmeta` object. |
 | {netmetaviz}-format CSV | The CINeMA ratings in netmetaviz-compatible layout (see Section 10.7). |
 | Network graph (PNG) | The network graph as configured above. |
