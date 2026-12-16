@@ -144,13 +144,13 @@ test_that("the Review stage shows the open count only once it is unlocked", {
   expect_no_match(as.character(build_stage_buttons(locked, 4)), "·")
   open <- get_stage_states("review", "data")
   html <- paste(as.character(build_stage_buttons(open, 4)), collapse = "")
-  expect_match(html, "3 Review · 4")
+  expect_match(html, "2 Review · 4 left")
   expect_no_match(paste(as.character(build_stage_buttons(open, 0)), collapse = ""), "·")
   left_review <- get_stage_states("export", c("data", "review"))
   expect_no_match(as.character(tagList(build_stage_buttons(left_review, 5))),
-                  "✓\\s*3 Review")
+                  "✓\\s*2 Review")
   expect_match(as.character(tagList(build_stage_buttons(left_review, 0))),
-               "done\"[^>]*>\\s*✓\\s*3 Review")
+               "done\"[^>]*>\\s*✓\\s*2 Review")
 })
 
 test_that("the first Run builds the queue, and Accept all suggested can be undone", {
@@ -165,7 +165,7 @@ test_that("the first Run builds the queue, and Accept all suggested can be undon
     queue <- cinema_b$review_queue()
     expect_true(all(c("R1", "R4", "R5", "R6", "R7") %in% queue$kind))
     expect_equal(queue$n[queue$kind == "R5"], 3)
-    expect_match(paste(output$steps$html, collapse = ""), sprintf("3 Review · %d", nrow(queue)))
+    expect_match(paste(output$steps$html, collapse = ""), sprintf("2 Review · %d left", nrow(queue)))
     expect_match(output[["module_b-queue"]]$html, "Needs your judgement")
     expect_match(output[["module_b-queue"]]$html, "Next item")
     expect_match(output[["module_b-signals"]]$html, "Accept all suggested")

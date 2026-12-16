@@ -7,9 +7,11 @@ get_stage_states <- function(current, completed) {
 }
 
 build_stage_buttons <- function(states, review_count = NULL) {
-  labels <- c(data = "1 Data", review = "3 Review", export = "4 Figures & export")
+  # Number only the stages on screen, so a hidden stage never leaves a gap.
+  names_shown <- c(data = "Data", review = "Review", export = "Figures & export")
+  labels <- stats::setNames(paste(seq_along(names_shown), names_shown), names(names_shown))
   if (isTRUE(review_count > 0) && states[["review"]] != "locked") {
-    labels[["review"]] <- paste(labels[["review"]], "·", review_count)
+    labels[["review"]] <- paste0(labels[["review"]], " · ", review_count, " left")
   }
   # A tick next to Review with items still open would contradict the count.
   if (isTRUE(review_count > 0) && states[["review"]] == "done") {
