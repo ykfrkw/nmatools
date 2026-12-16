@@ -835,6 +835,41 @@ moduleC_ui <- function(id) {
 # robmen_defaults: optional list passed from R via cinema(robmen = list(...)):
 #   bias_order, novel_agents, no_grey_lit, prior_pub_bias, registration,
 #   unpub_consistent, auto_fill, auto_sync_d2, contrib_threshold_pp.
+# Automatic 5a / 5b / indirect / 5 judgements for one NMA estimate. Pure so it
+# can run without the ROB-MEN table inputs (which only exist once the tab has
+# been rendered). `pairwise_overall` is only used for only-indirect estimates.
+compute_robmen_auto_row <- function(comparison, te, evidence_type, t1, t2,
+                                    pct_fav_t1, pct_fav_t2, sse_auto = "",
+                                    pairwise_overall = NULL, threshold_pp = 15) {
+  p1 <- if (length(pct_fav_t1) == 0 || is.na(pct_fav_t1[1])) 0 else pct_fav_t1[1]
+  p2 <- if (length(pct_fav_t2) == 0 || is.na(pct_fav_t2[1])) 0 else pct_fav_t2[1]
+  c_auto <- compute_auto_contrib(te, p1, p2, threshold_pp)
+  i_auto <- ""
+  if (identical(evidence_type, "indirect"))
+    i_auto <- derive_indirect_bias(pairwise_overall, t1, t2)
+  # NMR cannot always be computed; the cell still carries a judgement
+  s_auto <- if (length(sse_auto) > 0 && !is.na(sse_auto[1]) && nzchar(sse_auto[1]))
+    sse_auto[1] else "No evidence of small-study effects"
+  ov_auto <- compute_overall_robmen(
+    c_auto, s_auto,
+    evidence_type = evidence_type,
+    indirect_bias = i_auto,
+    pct_fav_t1    = p1,
+    pct_fav_t2    = p2
+  )
+  data.frame(comparison = comparison, contrib_auto = c_auto, sse_auto = s_auto,
+             indirect_auto = i_auto, robmen_auto = ov_auto,
+             stringsAsFactors = FALSE)
+}
+
+# User input wins; an absent or empty input (table not rendered yet) falls
+# back to the automatic value.
+robmen_input_or_auto <- function(input_value, auto_value) {
+  if (is.null(input_value) || length(input_value) == 0 || !nzchar(input_value[1]))
+    return(auto_value)
+  as.character(input_value[1])
+}
+
 moduleC_server <- function(id, processed_data, cinema_module,
                            nma_settings = NULL, run_trigger = NULL,
                            go_to_cinema = NULL, robmen_defaults = NULL) {
@@ -2634,62 +2669,59 @@ moduleC_server <- function(id, processed_data, cinema_module,
     # arg and Shiny preserves whatever value the client had — the auto value
     # we just pushed gets overwritten. With low priority the observer runs
     # last and the updateSelectInput call wins.
-    observe({
+    # One row per NMA comparison with the automatic 5a / 5b / indirect / 5
+    # judgements. Shared by the observer below (fills the table) and by
+    # robmen_results() (fallback while the table inputs do not exist yet,
+    # i.e. before the ROB-MEN tab is first opened).
+    robmen_auto_df <- reactive({
       ne  <- tryCatch(nma_estimates(),  error = function(e) NULL)
       pb  <- tryCatch(pct_biased(),     error = function(e) NULL)
       nmr <- tryCatch(network_sse_df(), error = function(e) NULL)
-      if (is.null(ne) || nrow(ne) == 0) return()
-      for (i in seq_len(nrow(ne))) {
-        sid <- safe_id(ne$comparison[i])
-
-        # ⑤a Contribution
-        p1 <- 0; p2 <- 0
-        if (!is.null(pb)) {
-          pb_row <- pb %>% filter(comparison == ne$comparison[i])
-          if (nrow(pb_row) > 0) {
-            p1 <- if (is.na(pb_row$pct_fav_t1[1])) 0 else pb_row$pct_fav_t1[1]
-            p2 <- if (is.na(pb_row$pct_fav_t2[1])) 0 else pb_row$pct_fav_t2[1]
-          }
-        }
-        c_auto <- compute_auto_contrib(ne$te[i], p1, p2,
-                                       contrib_threshold_pp())
-        updateSelectInput(session, paste0("contrib_eval_", sid), selected = c_auto)
-
-        # Indirect-evidence bias is only part of ROB-MEN for only-indirect
-        # estimates; derive it from the pairwise judgement (computed from the
-        # source-of-truth within/across inputs of the PAIRWISE row, whose
-        # safe_id is comp_key-based "A_B", not the ROB-MEN table's "A_vs_B").
-        i_auto <- ""
+      if (is.null(ne) || nrow(ne) == 0) return(NULL)
+      lapply(seq_len(nrow(ne)), function(i) {
+        pb_row <- if (is.null(pb)) NULL else pb %>% filter(comparison == ne$comparison[i])
+        has_pb <- !is.null(pb_row) && nrow(pb_row) > 0
+        nmr_row <- if (is.null(nmr)) NULL else nmr %>% filter(comparison == ne$comparison[i])
+        has_nmr <- !is.null(nmr_row) && nrow(nmr_row) > 0 && nzchar(nmr_row$sse_auto[1])
+        # Indirect-evidence bias comes from the pairwise judgement of the
+        # PAIRWISE row (comp_key-based safe_id "A_B", not the table's "A_vs_B").
+        pw_overall <- NULL
         if (identical(ne$evidence_type[i], "indirect")) {
-          pw_ck  <- paste(pmin(ne$t1[i], ne$t2[i]),
-                          pmax(ne$t1[i], ne$t2[i]), sep = ":")
+          pw_ck <- paste(pmin(ne$t1[i], ne$t2[i]), pmax(ne$t1[i], ne$t2[i]), sep = ":")
           pw_overall <- pw_overall_from_inputs(
             safe_id(pw_ck), pw_ck,
             pmin(ne$t1[i], ne$t2[i]), pmax(ne$t1[i], ne$t2[i]))
-          i_auto <- derive_indirect_bias(pw_overall, ne$t1[i], ne$t2[i])
-          updateSelectInput(session, paste0("indirect_bias_", sid),
-                            selected = i_auto)
         }
-
-        # ⑤b Small-study effects (fall back to "No evidence" when NMR
-        # cannot be computed, so the cell always carries a judgment)
-        s_auto <- "No evidence of small-study effects"
-        if (!is.null(nmr) && nrow(nmr) > 0) {
-          nmr_row <- nmr %>% filter(comparison == ne$comparison[i])
-          if (nrow(nmr_row) > 0 && nzchar(nmr_row$sse_auto[1]))
-            s_auto <- nmr_row$sse_auto[1]
-        }
-        updateSelectInput(session, paste0("sse_eval_", sid), selected = s_auto)
-
-        # ⑤ ROB-MEN rating (using the auto-computed ⑤a / ⑤b)
-        ov_auto <- compute_overall_robmen(
-          c_auto, s_auto,
+        compute_robmen_auto_row(
+          comparison    = ne$comparison[i],
+          te            = ne$te[i],
           evidence_type = ne$evidence_type[i],
-          indirect_bias = i_auto,
-          pct_fav_t1    = p1,
-          pct_fav_t2    = p2
+          t1            = ne$t1[i],
+          t2            = ne$t2[i],
+          pct_fav_t1    = if (has_pb) pb_row$pct_fav_t1[1] else NA_real_,
+          pct_fav_t2    = if (has_pb) pb_row$pct_fav_t2[1] else NA_real_,
+          sse_auto      = if (has_nmr) nmr_row$sse_auto[1] else "",
+          pairwise_overall = pw_overall,
+          threshold_pp  = contrib_threshold_pp()
         )
-        updateSelectInput(session, paste0("ov_robmen_", sid), selected = ov_auto)
+      }) %>% bind_rows()
+    })
+
+    observe({
+      auto_df <- robmen_auto_df()
+      if (is.null(auto_df) || nrow(auto_df) == 0) return()
+      ne <- tryCatch(nma_estimates(), error = function(e) NULL)
+      for (i in seq_len(nrow(auto_df))) {
+        sid <- safe_id(auto_df$comparison[i])
+        updateSelectInput(session, paste0("contrib_eval_", sid),
+                          selected = auto_df$contrib_auto[i])
+        if (identical(ne$evidence_type[i], "indirect"))
+          updateSelectInput(session, paste0("indirect_bias_", sid),
+                            selected = auto_df$indirect_auto[i])
+        updateSelectInput(session, paste0("sse_eval_", sid),
+                          selected = auto_df$sse_auto[i])
+        updateSelectInput(session, paste0("ov_robmen_", sid),
+                          selected = auto_df$robmen_auto[i])
       }
     }, priority = -100)
 
@@ -2747,14 +2779,21 @@ moduleC_server <- function(id, processed_data, cinema_module,
       req(!is.null(ne))
       pb  <- tryCatch(pct_biased(),     error = function(e) NULL)
       nmr <- tryCatch(network_sse_df(), error = function(e) NULL)
+      auto_df <- tryCatch(robmen_auto_df(), error = function(e) NULL)
       sm_val <- tryCatch(nma_core()$sm, error = function(e) "") %||% ""
       lapply(seq_len(nrow(ne)), function(i) {
         sid <- safe_id(ne$comparison[i])
-        ov  <- input[[paste0("ov_robmen_", sid)]]
-        get_in <- function(prefix) {
-          v <- input[[paste0(prefix, sid)]]
-          if (is.null(v) || !nzchar(v)) "" else as.character(v)
+        # The table inputs only exist once the ROB-MEN tab has been rendered;
+        # until then (or when empty) use the automatic judgement.
+        auto_row <- if (!is.null(auto_df))
+          auto_df[auto_df$comparison == ne$comparison[i], , drop = FALSE] else NULL
+        get_auto <- function(column) {
+          if (is.null(auto_row) || nrow(auto_row) == 0) "" else auto_row[[column]][1]
         }
+        get_in <- function(prefix, auto_column) {
+          robmen_input_or_auto(input[[paste0(prefix, sid)]], get_auto(auto_column))
+        }
+        ov <- get_in("ov_robmen_", "robmen_auto")
         pb_row  <- if (!is.null(pb)) pb[pb$comparison == ne$comparison[i], , drop = FALSE] else NULL
         nmr_row <- if (!is.null(nmr)) nmr[nmr$comparison == ne$comparison[i], , drop = FALSE] else NULL
         p1 <- if (!is.null(pb_row) && nrow(pb_row) > 0) pb_row$pct_fav_t1[1] else NA_real_
@@ -2762,22 +2801,22 @@ moduleC_server <- function(id, processed_data, cinema_module,
         nmr_te <- if (!is.null(nmr_row) && nrow(nmr_row) > 0) nmr_row$nmr_te[1] else NA_real_
         nmr_lo <- if (!is.null(nmr_row) && nrow(nmr_row) > 0) nmr_row$nmr_lo[1] else NA_real_
         nmr_hi <- if (!is.null(nmr_row) && nrow(nmr_row) > 0) nmr_row$nmr_hi[1] else NA_real_
-        ib <- get_in("indirect_bias_")
+        ib <- get_in("indirect_bias_", "indirect_auto")
         ib_label <- if (identical(ib, "Suspected bias favouring t1")) bias_label(ne$t1[i])
                     else if (identical(ib, "Suspected bias favouring t2")) bias_label(ne$t2[i])
                     else ib
         data.frame(
           comparison             = ne$comparison[i],
-          robmen_rating          = if (!is.null(ov) && nzchar(ov)) ov else "Not assessed",
+          robmen_rating          = if (nzchar(ov)) ov else "Not assessed",
           evidence_type          = ne$evidence_type[i],
           pct_biased_fav_t1      = p1,
           pct_biased_fav_t2      = p2,
-          contribution_eval      = get_in("contrib_eval_"),
+          contribution_eval      = get_in("contrib_eval_", "contrib_auto"),
           indirect_evidence_bias = if (identical(ne$evidence_type[i], "indirect")) ib_label else "",
           nma_effect             = format_te_ci(ne$te[i], ne$lo[i], ne$hi[i], sm_val),
           nmr_effect             = if (is.na(nmr_te)) "" else
                                      format_te_ci(nmr_te, nmr_lo, nmr_hi, sm_val),
-          sse_eval               = get_in("sse_eval_"),
+          sse_eval               = get_in("sse_eval_", "sse_auto"),
           stringsAsFactors = FALSE
         )
       }) %>% bind_rows()

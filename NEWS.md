@@ -1,5 +1,7 @@
 # nmatools 0.3.0 (development)
 
+* ROB-MEN judgements now feed CINeMA Domain 2 and the report right after Run, without opening the ROB-MEN tab first (automatic ratings are used until the table inputs exist).
+
 ## Bayesian component NMA (from bcnma)
 
 * The standalone package bcnma (0.2.0, github.com/ykfrkw/bcnma) is merged
