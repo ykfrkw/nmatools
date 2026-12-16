@@ -11,6 +11,10 @@ build_stage_buttons <- function(states, review_count = NULL) {
   if (isTRUE(review_count > 0) && states[["review"]] != "locked") {
     labels[["review"]] <- paste(labels[["review"]], "·", review_count)
   }
+  # A tick next to Review with items still open would contradict the count.
+  if (isTRUE(review_count > 0) && states[["review"]] == "done") {
+    states[["review"]] <- "available"
+  }
   lapply(names(labels), function(id) {
     state <- states[[id]]
     tags$button(

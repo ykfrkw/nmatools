@@ -93,6 +93,11 @@ test_that("the Review stage shows the open count only once it is unlocked", {
   html <- paste(as.character(build_stage_buttons(open, 4)), collapse = "")
   expect_match(html, "3 Review · 4")
   expect_no_match(paste(as.character(build_stage_buttons(open, 0)), collapse = ""), "·")
+  left_review <- get_stage_states("export", c("data", "review"))
+  expect_no_match(as.character(tagList(build_stage_buttons(left_review, 5))),
+                  "✓\\s*3 Review")
+  expect_match(as.character(tagList(build_stage_buttons(left_review, 0))),
+               "done\"[^>]*>\\s*✓\\s*3 Review")
 })
 
 test_that("the first Run builds the queue, and Accept all suggested can be undone", {
