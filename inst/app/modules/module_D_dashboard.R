@@ -72,15 +72,16 @@ moduleD_settings_ui <- function(id) {
           c("P-score" = "pscore", "P-score (reversed)" = "pscore_reverse",
             "Confidence, then P-score" = "cinema_pscore",
             "Point estimate" = "estimate", "Alphabetic" = "alpha")),
+        # The grid fills two columns in order: keep each pair on one row.
         uiOutput(ns("forest_smlab_input")),
+        sliderInput(ns("forest_fontsize"), "Font size (pt)", 5, 18, 10, step = 0.5),
         textInput(ns("forest_label_left"), "Label: favours left", ""),
         textInput(ns("forest_label_right"), "Label: favours right", ""),
         numericInput(ns("forest_xlim_lo"), "x-axis minimum (blank = auto)", NA),
         numericInput(ns("forest_xlim_hi"), "x-axis maximum (blank = auto)", NA),
-        sliderInput(ns("forest_fontsize"), "Font size (pt)", 5, 18, 10, step = 0.5),
         checkboxInput(ns("forest_log_scale"), "Log x-axis (OR / RR)", TRUE),
-        checkboxInput(ns("forest_show_k"), "Show number of studies", FALSE),
         checkboxInput(ns("forest_show_n"), "Show total N", TRUE),
+        checkboxInput(ns("forest_show_k"), "Show number of studies", FALSE),
         checkboxInput(ns("forest_print_hetstat"), "Show heterogeneity row", FALSE)
       )),
     show_when_figure(ns, "netgraph",
@@ -494,8 +495,10 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         ec_label <- "Within-study bias (Domain 1)"
       } else {
         # CINeMA confidence (default).
+        # Pastel fills vanish as thin lines on white; the text colours read as a
+        # different palette. A 60:40 blend stays pastel and remains visible.
         conf_col_map <- if ((input$palette %||% "pastel") == "classic") pal$conf
-                        else                                            pal$conf_txt
+                        else blend_colours(pal$conf, pal$conf_txt, weight = 0.4)
         conf_final <- ifelse(nzchar(merged$confidence),
                              merged$confidence, merged$suggested_confidence)
         conf_final[!nzchar(conf_final)] <- "Not set"

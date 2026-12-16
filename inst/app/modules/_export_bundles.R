@@ -125,3 +125,12 @@ draw_league_table_png <- function(pack, file) {
   print(plot_league)
   invisible(file)
 }
+
+# Mix two named colour vectors; `weight` is the share of `to`.
+blend_colours <- function(from, to, weight = 0.4) {
+  rgb_from <- grDevices::col2rgb(from)
+  rgb_to <- grDevices::col2rgb(to[names(from)])
+  mixed <- round(rgb_from * (1 - weight) + rgb_to * weight)
+  stats::setNames(grDevices::rgb(mixed[1, ], mixed[2, ], mixed[3, ], maxColorValue = 255),
+                  names(from))
+}

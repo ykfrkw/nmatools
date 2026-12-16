@@ -96,3 +96,11 @@ test_that("Download ZIP writes the ticked bundles for the demo data", {
     expect_false("decision_log.docx" %in% zipped)
   })
 })
+
+test_that("pastel edge colours are a visible blend of fill and text colours", {
+  fill <- c(High = "#d7e8d3", "Very low" = "#e8d0d0")
+  text <- c("Very low" = "#8b0000", High = "#1E5E2A")
+  blended <- blend_colours(fill, text, weight = 0.4)
+  expect_identical(names(blended), names(fill))
+  expect_identical(unname(blended), c("#8DB18F", "#C37D7D"))
+})
