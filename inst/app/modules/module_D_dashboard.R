@@ -25,6 +25,11 @@ library(ggplot2)
 # --------------------------------------------------------------------------
 # UI FUNCTION
 # --------------------------------------------------------------------------
+moduleD_palette_ui <- function(id) {
+  radioButtons(NS(id, "palette"), "Color palette",
+               c("Pastel" = "pastel", "Classic" = "classic"), inline = TRUE)
+}
+
 moduleD_ui <- function(id) {
   ns <- NS(id)
 
@@ -33,23 +38,6 @@ moduleD_ui <- function(id) {
 
     uiOutput(ns("status_msg")),
 
-    # Palette selector
-    tags$div(
-      style = "display:flex; align-items:flex-start; gap:10px; margin:10px 0 4px;",
-      tags$span(
-        style = "font-weight:600; white-space:nowrap; padding-top:6px;",
-        "Color palette:"
-      ),
-      tags$div(
-        style = "margin-bottom:0;",
-        radioButtons(
-          ns("palette"), label = NULL,
-          choices  = c("Pastel" = "pastel",
-                       "Classic" = "classic"),
-          selected = "pastel", inline = TRUE
-        )
-      )
-    ),
     # Confidence downgrade algorithm selector
     tags$div(
       style = "display:flex; align-items:flex-start; gap:10px; margin:4px 0 10px;",
