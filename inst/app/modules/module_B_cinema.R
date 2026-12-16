@@ -40,8 +40,21 @@ DOMAIN_CHOICES <- c(
   "Major concerns", "Not assessed"
 )
 CONFIDENCE_CHOICES <- c(
-  "(select)" = "", "High", "Moderate", "Low", "Very low"
+  "Use suggested rating" = "", "High", "Moderate", "Low", "Very low"
 )
+
+normalize_confidence_override <- function(rating, reason = "") {
+  if (!is.character(rating) || length(rating) != 1L || is.na(rating) ||
+      !rating %in% unname(CONFIDENCE_CHOICES)) {
+    return(list(error = "Select a valid confidence rating."))
+  }
+  if (!nzchar(rating)) return(list(rating = "", reason = ""))
+  if (!is.character(reason) || length(reason) != 1L || is.na(reason) ||
+      !nzchar(trimws(reason))) {
+    return(list(error = "Enter a reason for the manual rating."))
+  }
+  list(rating = rating, reason = trimws(reason))
+}
 
 # --------------------------------------------------------------------------
 # UI FUNCTIONS
@@ -215,7 +228,8 @@ moduleB_d6_ui <- function(id) {
       "Major concerns.",
       em("D6 is fully algorithm-driven. Override only when expert judgement differs.")),
     shinycssloaders::withSpinner(uiOutput(ns("d6_cards")),
-      type = 4, color = "#4472C4")
+      type = 4, color = "#4472C4"),
+    uiOutput(ns("confidence_ui"))
   )
 }
 
@@ -345,6 +359,13 @@ moduleB_server <- function(id, processed_data,
     # NMA computation — fires on local button OR Module A run_trigger
     # ------------------------------------------------------------------
     run_counter <- reactiveVal(0)
+    confidence_store <- reactiveVal(list(run = 0, records = list()))
+    active_confidence_edit <- reactiveVal(NULL)
+
+    confidence_records <- function() {
+      saved <- confidence_store()
+      if (identical(saved$run, run_counter())) saved$records else list()
+    }
     observeEvent(
       if (!is.null(run_trigger)) run_trigger() else NULL,
       { run_counter(run_counter() + 1) },
@@ -554,17 +575,14 @@ moduleB_server <- function(id, processed_data,
         compute_auto_confidence(as.list(merged[i, ]), algorithm = algo)
       })
 
-      # Final confidence: manual only
-      merged$confidence <- sapply(seq_len(n), function(i) {
-        conf <- input[[paste0("conf_", i)]]
-        if (!is.null(conf) && nzchar(conf)) conf else ""
-      })
-
-      # Downgrade reason (overall, from confidence panel)
-      merged$downgrade_reason <- sapply(seq_len(n), function(i) {
-        r <- input[[paste0("reason_", i)]]
-        if (!is.null(r)) r else ""
-      })
+      # Both entry points save the same pair of fields for this analysis run.
+      records <- confidence_records()
+      merged$confidence <- vapply(comp_labels, function(comp) {
+        records[[comp]]$rating %||% ""
+      }, character(1), USE.NAMES = FALSE)
+      merged$downgrade_reason <- vapply(comp_labels, function(comp) {
+        records[[comp]]$reason %||% ""
+      }, character(1), USE.NAMES = FALSE)
 
       # Per-domain override reasons
       dn_reason_prefix <- c("reason_d1", "reason_d2", "reason_d3",
@@ -628,39 +646,76 @@ moduleB_server <- function(id, processed_data,
     # ------------------------------------------------------------------
     # OUTPUT: Confidence rating selectors
     # ------------------------------------------------------------------
-    output$confidence_ui <- renderUI({
-      cr <- cinema_results(); req(!is.null(cr))
-      comp_labels <- cr$merged$comparison
-      ev_types    <- cr$merged$evidence_type
+    edit_confidence <- function(comparison) {
+      cr <- cinema_results()
+      req(is.character(comparison), length(comparison) == 1L,
+          comparison %in% cr$merged$comparison)
+      record <- confidence_records()[[comparison]]
+      active_confidence_edit(list(comparison = comparison, run = run_counter()))
+      showModal(modalDialog(
+        title = "Edit overall confidence",
+        p(strong(comparison)),
+        selectInput(ns("edit_rating"), "Confidence", choices = CONFIDENCE_CHOICES,
+                    selected = record$rating %||% ""),
+        textAreaInput(ns("edit_reason"), "Reason for manual rating",
+                      value = record$reason %||% "", width = "100%"),
+        p(class = "help-block",
+          "The reason will appear in the report and exports. Choose the suggested rating to clear an override."),
+        footer = tagList(modalButton("Cancel"),
+                          actionButton(ns("save_confidence"), "Save rating",
+                                       class = "btn-primary"))
+      ), session = session)
+    }
 
-      make_conf_row <- function(i) {
-        fluidRow(style = "margin-bottom:4px;",
-          column(5, comp_labels[i],
-            span(style = "margin-left:6px; font-size:0.8em; color:#888;",
-                 paste0("(", ev_types[i], ")"))),
-          column(3,
-            selectInput(ns(paste0("conf_", i)), label = NULL,
-              choices = CONFIDENCE_CHOICES, selected = "", width = "100%")),
-          column(4,
-            textInput(ns(paste0("reason_", i)), label = NULL,
-              placeholder = "Reason for downgrading", width = "100%"))
-        )
+    observeEvent(input$save_confidence, {
+      edit <- active_confidence_edit()
+      req(!is.null(edit))
+      if (!identical(edit$run, run_counter()) ||
+          !edit$comparison %in% cinema_results()$merged$comparison) {
+        removeModal(session = session)
+        showNotification("This analysis changed. Open the comparison again.",
+                         type = "warning", session = session)
+        return()
       }
+      choice <- normalize_confidence_override(input$edit_rating, input$edit_reason)
+      if (!is.null(choice$error)) {
+        showNotification(choice$error, type = "error", session = session)
+        return()
+      }
+      records <- confidence_records()
+      records[[edit$comparison]] <- if (nzchar(choice$rating)) choice else NULL
+      confidence_store(list(run = run_counter(), records = records))
+      active_confidence_edit(NULL)
+      removeModal(session = session)
+    })
 
-      mixed_idx <- which(ev_types == "mixed")
-      indir_idx <- which(ev_types == "indirect")
+    observeEvent(input$confidence_edit_row, {
+      cr <- cinema_results()
+      i <- suppressWarnings(as.numeric(input$confidence_edit_row))
+      req(length(i) == 1L, is.finite(i), i == floor(i),
+          i >= 1, i <= nrow(cr$merged))
+      edit_confidence(cr$merged$comparison[i])
+    })
 
+    output$confidence_ui <- renderUI({
+      m <- cinema_results()$merged
+      req(nrow(m) > 0)
       tagList(
-        if (length(mixed_idx) > 0) tagList(
-          h5(style = "border-bottom:1px solid #ccc; padding-bottom:4px;",
-             "Mixed evidence"),
-          lapply(mixed_idx, make_conf_row)
-        ),
-        if (length(indir_idx) > 0) tagList(
-          h5(style = "margin-top:16px; border-bottom:1px solid #ccc; padding-bottom:4px;",
-             "Indirect evidence only"),
-          lapply(indir_idx, make_conf_row)
-        )
+        h4("Overall confidence"),
+        p("Review the suggested ratings or record a reasoned override."),
+        lapply(seq_len(nrow(m)), function(i) {
+          rating <- if (nzchar(m$confidence[i])) m$confidence[i] else m$suggested_confidence[i]
+          fluidRow(
+            column(5, strong(m$comparison[i])),
+            column(5, rating, if (nzchar(m$downgrade_reason[i])) p(m$downgrade_reason[i])),
+            column(2, tags$button(
+              type = "button", class = "btn btn-default btn-sm",
+              onclick = sprintf("Shiny.setInputValue('%s', %d, {priority: 'event'})",
+                                ns("confidence_edit_row"), i),
+              "Edit rating"
+            ))
+          )
+        })
       )
     })
 
@@ -1210,6 +1265,7 @@ moduleB_server <- function(id, processed_data,
 
     return(list(
       cinema_results = cinema_results,
+      edit_confidence = edit_confidence,
       set_robmen     = set_robmen,
       go_to_domain1  = go_to_domain1,
       go_to_domain2  = go_to_domain2,
