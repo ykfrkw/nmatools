@@ -1,7 +1,6 @@
 # © 2026 Yuki Furukawa. All rights reserved.
 # Author: Yuki Furukawa
 # Date: 2026-10-28
-# Contact: furukawa.y.psy@gmail.com
 #
 # File description:
 # Purpose: continuous-outcome scale handling: MD means centred on arm 1 and

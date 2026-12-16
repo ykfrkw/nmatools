@@ -2,7 +2,7 @@ Package: nmatools
 Title: Network Meta-Analysis Tools
 Version: 0.3.0
 Authors@R: c(
-    person("Yuki", "Furukawa", email = "furukawa.y.psy@gmail.com",
+    person("Yuki", "Furukawa", email = "142593927+ykfrkw@users.noreply.github.com",
            role = c("aut", "cre")),
     person("Orestis", "Efthimiou",
         role    = "ths",

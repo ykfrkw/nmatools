@@ -1,7 +1,6 @@
 # © 2026 Yuki Furukawa. All rights reserved.
 # Author: Yuki Furukawa
 # Date: 2026-03-09 (restructured 2026-10-28)
-# Contact: furukawa.y.psy@gmail.com
 #
 # File description:
 # Purpose: turn long-format arm-level data (one row per arm) into the arrays

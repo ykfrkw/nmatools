@@ -1,7 +1,6 @@
 # © 2026 Yuki Furukawa. All rights reserved.
 # Author: Yuki Furukawa
 # Date: 2026-10-28
-# Contact: furukawa.y.psy@gmail.com
 #
 # File description:
 # Purpose: build the effect-modifier design from normalised specs: one term

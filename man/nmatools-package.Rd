@@ -25,7 +25,7 @@ package) is documented in \link{bcnma}. It needs JAGS and the suggested
 packages rjags and MCMCvis.
 }
 \author{
-\strong{Maintainer}: Yuki Furukawa \email{furukawa.y.psy@gmail.com}
+\strong{Maintainer}: Yuki Furukawa \email{142593927+ykfrkw@users.noreply.github.com}
 
 Other contributors:
 \itemize{

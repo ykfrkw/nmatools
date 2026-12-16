@@ -1,7 +1,6 @@
 # © 2026 Yuki Furukawa. All rights reserved.
 # Author: Yuki Furukawa
 # Date: 2026-03-09 (rewritten 2026-10-28)
-# Contact: furukawa.y.psy@gmail.com
 #
 # File description:
 # Purpose: bcnma_bin(), the user-facing fit of a Bayesian random-effects
