@@ -7,9 +7,8 @@ get_stage_states <- function(current, completed) {
 }
 
 build_stage_buttons <- function(states, review_count = NULL) {
-  # Number only the stages on screen, so a hidden stage never leaves a gap.
-  names_shown <- c(data = "Data", review = "Review", export = "Figures & export")
-  labels <- stats::setNames(paste(seq_along(names_shown), names_shown), names(names_shown))
+  # No step numbers: they invite reading the bar as commands and gaps look broken.
+  labels <- c(data = "Data", review = "Review", export = "Figures & export")
   if (isTRUE(review_count > 0) && states[["review"]] != "locked") {
     labels[["review"]] <- paste0(labels[["review"]], " · ", review_count, " left")
   }
