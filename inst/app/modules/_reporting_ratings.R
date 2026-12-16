@@ -59,14 +59,22 @@ build_rating_rows <- function(comparisons, robmen, auto = NULL) {
     robmen[[column]][idx]
   contribution_eval <- pick("contribution_eval")
   sse_eval <- pick("sse_eval")
+  treatments <- strsplit(ifelse(is.na(idx), "", pick("comparison")), " vs ", fixed = TRUE)
+  named_eval <- name_contribution_eval(
+    contribution_eval, vapply(treatments, function(x) x[1], character(1)),
+    vapply(treatments, function(x) x[2], character(1)),
+    pick("pct_biased_fav_t1"), pick("pct_biased_fav_t2"))
+  contribution_text <- ifelse(
+    !is.na(named_eval) & named_eval != contribution_eval,
+    sub("^Substantial contribution from bias \u2013 ", "Substantial, ", named_eval),
+    shorten_label(contribution_eval, contribution_labels))
   data.frame(
     comparison = comparisons,
     evidence = ifelse(pick("evidence_type") %in% "indirect", "Indirect only", "Mixed or direct"),
     contribution = mapply(describe_contribution, ifelse(is.na(idx), "", pick("comparison")),
                           pick("pct_biased_fav_t1"), pick("pct_biased_fav_t2"),
                           USE.NAMES = FALSE),
-    contribution_eval = ifelse(is.na(contribution_eval), "",
-                               shorten_label(contribution_eval, contribution_labels)),
+    contribution_eval = ifelse(is.na(contribution_eval), "", contribution_text),
     is_contribution_suggested = is_same(contribution_eval, auto$contrib_auto[auto_idx]),
     sse_eval = ifelse(is.na(sse_eval), "", shorten_label(sse_eval, sse_labels)),
     is_sse_suggested = is_same(sse_eval, auto$sse_auto[auto_idx])

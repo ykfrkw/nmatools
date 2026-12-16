@@ -17,7 +17,8 @@ STUCK_ISSUE_URL <- "https://github.com/ykfrkw/nmatools/issues/new?template=stuck
 # collapsed or conditionally shown.
 EXPORT_BUNDLES <- list(
   list(id = "tables", label = "Tables",
-       hint = "Summary, league, ROB-MEN, incoherence tests, pairwise appendix (Word/Excel)",
+       hint = paste("Summary, league, ROB-MEN with its pairwise comparisons,",
+                    "incoherence tests, pairwise appendix (Word/Excel/CSV)"),
        always_visible = FALSE),
   list(id = "figures", label = "Figures",
        hint = "League table, forest plot and network graph (PNG, current settings)",
@@ -32,7 +33,8 @@ EXPORT_BUNDLES <- list(
 
 EXPORT_BUNDLE_ITEMS <- list(
   tables = c("summary_docx", "summary_xlsx", "league_docx", "league_xlsx",
-             "robmen_docx", "robmen_xlsx", "tests_docx", "pairwise_docx"),
+             "robmen_docx", "robmen_xlsx", "robmen_pairwise_csv", "tests_docx",
+             "pairwise_docx"),
   figures = c("league_png", "forest_png", "netgraph_png"),
   decision_log = c("decision_docx", "decision_xlsx"),
   reproducibility = c("r_script", "netmeta_rds", "cinema_csv")
@@ -56,6 +58,7 @@ get_export_file_names <- function(items, date_tag) {
     league_xlsx   = paste0("league_table_", date_tag, ".xlsx"),
     robmen_docx   = paste0("robmen_table_", date_tag, ".docx"),
     robmen_xlsx   = paste0("robmen_table_", date_tag, ".xlsx"),
+    robmen_pairwise_csv = paste0("robmen_pairwise_comparisons_", date_tag, ".csv"),
     league_png    = paste0("league_table_", date_tag, ".png"),
     forest_png    = paste0("forest_plot_", date_tag, ".png"),
     netgraph_png  = paste0("netgraph_", date_tag, ".png"),

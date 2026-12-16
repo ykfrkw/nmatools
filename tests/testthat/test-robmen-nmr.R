@@ -9,6 +9,7 @@ if (!nzchar(helper_path) || !file.exists(helper_path)) {
   helper_path <- testthat::test_path("..", "..", "inst", "app",
                                      "modules", "_robmen_nmr.R")
 }
+source(file.path(dirname(helper_path), "_robmen_nmr_multiarm.R"), local = TRUE)
 source(helper_path, local = TRUE)
 
 skip_without_metafor <- function() {
@@ -144,4 +145,53 @@ test_that("compute_network_nmr falls back from unrelated to common slopes", {
 
   expect_true(all(is.finite(res$nmr_te)))
   expect_equal(res$status, rep("fallback_common", 3))
+})
+
+# A three-arm study (s1: arm variances 0.04, 0.05, 0.06) and two-arm studies whose
+# variance equals the pooled variance of s1, so the small-study covariate is the
+# same for every study and the NMR reduces to the NMA.
+three_arm_nmr_data <- function(two_arm_variance = 0.05) {
+  data.frame(
+    studlab = c("s1", "s1", "s1", "s2", "s3", "s4", "s5"),
+    t1 = c("A", "A", "B", "A", "A", "B", "A"),
+    t2 = c("B", "C", "C", "B", "C", "C", "B"),
+    y  = c(0.30, 0.50, 0.20, 0.25, 0.55, 0.10, 0.35),
+    se = sqrt(c(0.09, 0.10, 0.11, rep(two_arm_variance, 4))),
+    stringsAsFactors = FALSE
+  )
+}
+
+test_that("a three-arm study enters as two correlated contrasts against its baseline", {
+  dat <- three_arm_nmr_data()
+  dat$vi <- dat$se^2
+  prepared <- prepare_nmr_contrasts(dat, reference = "A")
+  s1 <- prepared$dat$studlab == "s1"
+  expect_equal(sum(s1), 2)
+  expect_equal(prepared$dat$t1[s1], c("A", "A"))
+  expect_equal(prepared$dat$t2[s1], c("B", "C"))
+  # The covariance of the two contrasts is the variance of the shared arm A.
+  expect_equal(prepared$V[which(s1)[1], which(s1)[2]], 0.04)
+  expect_equal(prepared$dat$pooled_var[s1], c(0.05, 0.05))
+  expect_equal(prepared$V[!s1, !s1], diag(0.05, 4))
+  # A baseline other than the first arm flips the contrast direction.
+  flipped <- prepare_nmr_contrasts(dat, reference = "C")$dat
+  expect_equal(flipped$y[flipped$studlab == "s1"], c(-0.50, -0.20))
+})
+
+test_that("the NMR with a three-arm study matches netmeta when the covariate is constant", {
+  skip_without_metafor()
+  skip_if_not_installed("netmeta")
+  dat <- three_arm_nmr_data()
+  res <- compute_network_nmr(dat, c("A", "B", "C"), reference = "A", model_type = "fixed")
+  net <- netmeta::netmeta(TE = y, seTE = se, treat1 = t2, treat2 = t1, studlab = studlab,
+                          data = dat, common = TRUE, random = FALSE)
+  expected_te <- c(net$TE.common["B", "A"], net$TE.common["C", "A"], net$TE.common["C", "B"])
+  expected_se <- c(net$seTE.common["B", "A"], net$seTE.common["C", "A"],
+                   net$seTE.common["C", "B"])
+  expect_equal(res$nmr_te, expected_te, tolerance = 1e-6)
+  expect_equal((res$nmr_hi - res$nmr_lo) / (2 * stats::qnorm(0.975)), expected_se,
+               tolerance = 1e-6)
+  random <- compute_network_nmr(three_arm_nmr_data(0.03), c("A", "B", "C"),
+                                reference = "A", model_type = "random")
+  expect_true(all(is.finite(random$nmr_te)))
 })

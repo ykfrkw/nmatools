@@ -1,5 +1,30 @@
 # nmatools 0.3.0 (development)
 
+* Behaviour change: an NMA estimate counts as "indirect" when no study compares the two
+  treatments directly. Before, every estimate was treated as mixed (netsplit() lists every pair,
+  also pairs without studies), so the indirect-only branches of the ROB-MEN rating never applied.
+  The CINeMA screens use the same check.
+* Behaviour change: the contribution matrix behind ROB-MEN and the CINeMA domains is the one of
+  the model you analyse (common or random effects), as in the official ROB-MEN app. A common-effect
+  analysis used the random-effects matrix before.
+* Behaviour change: your own choice of the overall pairwise judgement (column 3 of the Pairwise
+  Comparisons Table) now feeds the biased contribution, the indirect-evidence bias and the
+  ROB-MEN rating, as in the official app. Later changes to columns 1 and 2 keep your choice and
+  mark the comparison provisional, so the ratings return to the review list; "auto" in the
+  column header copies the proposals again.
+* Behaviour change: blank within- and across-study judgements stay blank instead of counting as
+  "No bias detected", and a blank or undirected pairwise judgement no longer makes an
+  indirect-only estimate Low risk.
+* Behaviour change: Group B comparisons (studies exist but did not report the outcome) now get an
+  across-study judgement from the review-wide answers, as in the official app.
+* The Tables bundle adds the Pairwise Comparisons Table as a CSV with the columns and codes of
+  the official ROB-MEN download.
+* A substantial contribution favouring one treatment now names that treatment ("favouring
+  CBT-I") on the screen and in the ROB-MEN exports.
+* Behaviour change: the small-study-effects meta-regression treats a multi-arm study as
+  correlated contrasts against its baseline arm, with the study's pooled variance as covariate,
+  as the official app does. Before, every pair of arms counted as a separate study.
+
 * Reporting bias counts fill themselves: studies in your long-format data whose outcome is left blank are kept out of the analysis and counted as "Studies in review" (next to "Reported studies") for every comparison. A number you type still wins until you load different data, and the Data screen's summary line says how many such studies were found.
 * Figures & export is rebuilt: pick a figure (league table, forest plot or network graph) on the
   left, tune its settings under the preview, and take everything out with one Download ZIP button

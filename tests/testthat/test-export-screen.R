@@ -14,7 +14,8 @@ test_that("each bundle on its own selects only its files", {
   expected <- list(
     tables = c("cinema_summary_D.docx", "cinema_summary_D.xlsx", "league_table_D.docx",
                "league_table_D.xlsx", "robmen_table_D.docx", "robmen_table_D.xlsx",
-               "tests_of_inconsistency_D.docx", "pairwise_appendix_D.docx"),
+               "robmen_pairwise_comparisons_D.csv", "tests_of_inconsistency_D.docx",
+               "pairwise_appendix_D.docx"),
     figures = c("league_table_D.png", "forest_plot_D.png", "netgraph_D.png"),
     decision_log = c("decision_log.docx", "decision_log.xlsx"),
     reproducibility = c("reproducibility.R", "netmeta_object.rds", "cinema_netmetaviz_D.csv")
@@ -27,7 +28,7 @@ test_that("each bundle on its own selects only its files", {
 
 test_that("all bundles together cover every file and none selects nothing", {
   all_files <- get_export_file_names(resolve_bundle_items(all_bundle_ids), "D")
-  expect_length(all_files, 16)
+  expect_length(all_files, 17)
   expect_false(anyDuplicated(all_files) > 0)
   expect_length(resolve_bundle_items(character()), 0)
   expect_length(resolve_bundle_items(NULL), 0)
@@ -94,8 +95,20 @@ test_that("Download ZIP writes the ticked bundles for the demo data", {
     session$setInputs(`module_d-bundles` = c("tables", "figures"))
     zip_path <- output[["module_d-dl_bundle"]]
     zipped <- zip::zip_list(zip_path)$filename
-    expect_true(all(grepl("^(cinema_summary|league_table|robmen_table|tests_of_inconsistency|pairwise_appendix|forest_plot|netgraph)_",
+    expect_true(all(grepl(paste0("^(cinema_summary|league_table|robmen_table|",
+                                 "robmen_pairwise_comparisons|tests_of_inconsistency|",
+                                 "pairwise_appendix|forest_plot|netgraph)_"),
                           zipped)))
+    pairwise_csv <- grep("^robmen_pairwise_comparisons_.*[.]csv$", zipped, value = TRUE)
+    expect_length(pairwise_csv, 1)
+    unzip_dir <- withr::local_tempdir()
+    utils::unzip(zip_path, files = pairwise_csv, exdir = unzip_dir)
+    pairwise <- utils::read.csv(file.path(unzip_dir, pairwise_csv))
+    expect_named(pairwise, c("comparison", "numstudies", "samplesize", "total.numstudies",
+                             "total.samplesize", "compgroup", "treat1", "treat2",
+                             "known_unknowns", "unknown_unknowns", "proposed",
+                             "overall_bias"))
+    expect_true(all(unlist(pairwise[, 9:12]) %in% 0:3))
     expect_true(any(grepl("^league_table_.*[.]png$", zipped)))
     expect_true(any(grepl("^forest_plot_.*[.]png$", zipped)))
     expect_true(any(grepl("^netgraph_.*[.]png$", zipped)))

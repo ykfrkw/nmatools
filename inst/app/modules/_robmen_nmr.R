@@ -89,35 +89,33 @@ robmen_nmr_design <- function(dat, treatments, reference, xc,
   list(X = X, basic = basic)
 }
 
-robmen_nmr_fit <- function(dat, X, model_type) {
+# `V`: variance-covariance matrix of y (block-diagonal by study, see
+# prepare_nmr_contrasts). Random effects follow the usual contrast-based NMA:
+# one heterogeneity variance, correlation 0.5 between contrasts of a study.
+robmen_nmr_fit <- function(dat, X, model_type, V = diag(dat$vi, nrow(dat))) {
   if (nrow(X) < ncol(X) || qr(X)$rank < ncol(X)) return(NULL)
-
-  fit <- tryCatch({
-    if (model_type == "random") {
-      metafor::rma.mv(yi = y, V = vi, mods = ~ X - 1,
-                      random = ~ 1 | studlab, method = "REML", data = dat)
-    } else {
-      metafor::rma.mv(yi = y, V = vi, mods = ~ X - 1,
-                      method = "FE", data = dat)
-    }
-  }, error = function(e) NULL)
-
-  if (is.null(fit) && model_type == "random") {
-    fit <- tryCatch(
-      metafor::rma.mv(yi = y, V = vi, mods = ~ X - 1,
-                      method = "FE", data = dat),
-      error = function(e) NULL)
+  fit_common <- function() {
+    tryCatch(metafor::rma.mv(yi = y, V = V, mods = ~ X - 1, method = "FE", data = dat),
+             error = function(e) NULL)
   }
+
+  fit <- if (model_type == "random") {
+    tryCatch(metafor::rma.mv(yi = y, V = V, mods = ~ X - 1,
+                             random = ~ t2 | studlab, struct = "CS", rho = 0.5,
+                             method = "REML", data = dat),
+             error = function(e) NULL)
+  } else {
+    fit_common()
+  }
+
+  if (is.null(fit) && model_type == "random") fit <- fit_common()
   if (is.null(fit)) return(NULL)
 
   b <- tryCatch(stats::coef(fit), error = function(e) NULL)
   V <- tryCatch(stats::vcov(fit), error = function(e) NULL)
   if (is.null(b) || is.null(V) || any(!is.finite(b)) || any(!is.finite(V))) {
     if (model_type != "random") return(NULL)
-    fit <- tryCatch(
-      metafor::rma.mv(yi = y, V = vi, mods = ~ X - 1,
-                      method = "FE", data = dat),
-      error = function(e) NULL)
+    fit <- fit_common()
     if (is.null(fit)) return(NULL)
   }
 
@@ -125,7 +123,12 @@ robmen_nmr_fit <- function(dat, X, model_type) {
 }
 
 # coef_type defaults to "unrelated": the ROB-MEN guidance (Chiocchia 2023) recommends the
-# less strict unrelated slopes, with a common slope only when they cannot be fitted.
+# less strict unrelated slopes. When they cannot be fitted the official app offers
+# exchangeable slopes; a frequentist rma.mv has no such model here, so a common
+# slope is used instead (status "fallback_common").
+# Multi-arm studies enter as contrasts against their baseline arm with the
+# covariance of the shared arm (prepare_nmr_contrasts), and every contrast of a
+# study takes the study's pooled variance as covariate, as in the official app.
 compute_network_nmr <- function(pairwise_df, treatments, reference = NULL,
                                 model_type = "fixed",
                                 covar = "variance",
@@ -163,6 +166,12 @@ compute_network_nmr <- function(pairwise_df, treatments, reference = NULL,
     } else {
       paste0("study_", seq_len(nrow(pairwise_df)))
     },
+    n1      = if ("n1" %in% names(pairwise_df)) {
+      suppressWarnings(as.numeric(pairwise_df$n1))
+    } else NA_real_,
+    n2      = if ("n2" %in% names(pairwise_df)) {
+      suppressWarnings(as.numeric(pairwise_df$n2))
+    } else NA_real_,
     stringsAsFactors = FALSE
   )
   dat$studlab[is.na(dat$studlab) | !nzchar(dat$studlab)] <-
@@ -178,7 +187,13 @@ compute_network_nmr <- function(pairwise_df, treatments, reference = NULL,
   if (nrow(dat) < 2 || length(unique(dat$studlab)) < 2) return(out)
 
   dat$vi <- dat$se^2
-  dat$x <- if (covar == "variance") dat$vi else dat$se
+  reference_arm <- if (!is.null(reference) && length(reference) > 0) {
+    as.character(reference[1])
+  } else NULL
+  prepared <- prepare_nmr_contrasts(dat, reference_arm)
+  dat <- prepared$dat
+  V_all <- prepared$V
+  dat$x <- if (covar == "variance") dat$pooled_var else sqrt(dat$pooled_var)
 
   observed <- sort(unique(c(dat$t1, dat$t2)))
   comps <- robmen_nmr_components(dat$t1, dat$t2, observed)
@@ -186,7 +201,9 @@ compute_network_nmr <- function(pairwise_df, treatments, reference = NULL,
 
   for (comp_trts in comps) {
     if (length(comp_trts) < 2) next
-    sub <- dat[dat$t1 %in% comp_trts & dat$t2 %in% comp_trts, , drop = FALSE]
+    in_component <- which(dat$t1 %in% comp_trts & dat$t2 %in% comp_trts)
+    sub <- dat[in_component, , drop = FALSE]
+    V_sub <- V_all[in_component, in_component, drop = FALSE]
     if (nrow(sub) < 2 || length(unique(sub$studlab)) < 2) next
 
     ref <- if (!is.null(reference) && length(reference) > 0 &&
@@ -200,11 +217,11 @@ compute_network_nmr <- function(pairwise_df, treatments, reference = NULL,
 
     status <- "ok"
     design <- robmen_nmr_design(sub, comp_trts, ref, sub$xc, coef_type)
-    fit <- if (!is.null(design)) robmen_nmr_fit(sub, design$X, model_type) else NULL
+    fit <- if (!is.null(design)) robmen_nmr_fit(sub, design$X, model_type, V_sub) else NULL
 
     if (is.null(fit) && coef_type == "unrelated") {
       design <- robmen_nmr_design(sub, comp_trts, ref, sub$xc, "common")
-      fit <- if (!is.null(design)) robmen_nmr_fit(sub, design$X, model_type) else NULL
+      fit <- if (!is.null(design)) robmen_nmr_fit(sub, design$X, model_type, V_sub) else NULL
       status <- if (!is.null(fit)) "fallback_common" else "unfitted"
     }
     if (is.null(fit) || is.null(design)) next

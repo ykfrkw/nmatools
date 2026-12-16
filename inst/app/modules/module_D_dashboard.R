@@ -1250,6 +1250,22 @@ moduleD_server <- function(id, cinema_module, robmen_module,
           })
         }
 
+        # 11b. ROB-MEN Pairwise Comparisons Table — CSV (official column layout)
+        if ("robmen_pairwise_csv" %in% items) {
+          fn <- paste0("robmen_pairwise_comparisons_", date_tag, ".csv")
+          tryCatch({
+            pairwise_df <- tryCatch(robmen_module$pairwise_table(), error = function(e) NULL)
+            if (is.null(pairwise_df) || nrow(pairwise_df) == 0) {
+              message("robmen_pairwise_csv skipped: no pairwise comparisons yet")
+            } else {
+              utils::write.csv(pairwise_df, file.path(stage, fn), row.names = FALSE)
+              files_in_zip <- c(files_in_zip, fn)
+            }
+          }, error = function(e) {
+            message("robmen_pairwise_csv failed: ", conditionMessage(e))
+          })
+        }
+
         # 3. {netmetaviz} CSV
         if ("cinema_csv" %in% items) {
           tryCatch({

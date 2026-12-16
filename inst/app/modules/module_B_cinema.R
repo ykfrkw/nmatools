@@ -260,15 +260,16 @@ moduleB_server <- function(id, processed_data,
                    0.10 else input$sens_inf_thresh
         d1 <- compute_domain1_wsb_sens(comps, contrib, df,
                                        inf_threshold = inf_t,
-                                       small_values  = NULL)
+                                       small_values  = NULL,
+                                       model_type    = model_type)
       } else {
-        d1 <- compute_domain1_wsb(comps, contrib, df, d1_choice)
+        d1 <- compute_domain1_wsb(comps, contrib, df, d1_choice, model_type)
       }
 
       # Domain 3: Indirectness (contribution-weighted)
       d3 <- if ("indirectness" %in% names(df)) {
         compute_domain3_indirectness(comps, contrib, df,
-                                     input$d3_agg_rule %||% "average")
+                                     input$d3_agg_rule %||% "average", model_type)
       } else {
         data.frame(comparison = comp_labels,
                    domain3    = rep("Not assessed", nrow(comps)),
@@ -284,15 +285,7 @@ moduleB_server <- function(id, processed_data,
       d5 <- compute_domain5_heterogeneity(comps, net, model_type, delta_used)
       d6 <- compute_domain6_incoherence(comps, nsplit, net, delta_used)
 
-      # Evidence type: "mixed" if direct evidence exists in netsplit, else "indirect"
-      evidence_type <- sapply(seq_len(nrow(comps)), function(i) {
-        if (is.null(nsplit)) return("mixed")
-        t1i <- comps$t1[i]; t2i <- comps$t2[i]
-        lbls <- nsplit$comparison
-        has_direct <- any(lbls == paste(t1i, t2i, sep = ":") |
-                          lbls == paste(t2i, t1i, sep = ":"))
-        if (has_direct) "mixed" else "indirect"
-      })
+      evidence_type <- get_evidence_type(comps$t1, comps$t2, nsplit, net)
 
       # Number of direct studies per comparison
       n_studies <- sapply(seq_len(nrow(comps)), function(i) {
@@ -558,7 +551,7 @@ moduleB_server <- function(id, processed_data,
     evidence <- reactive({
       ad <- auto_domains()
       cr <- cinema_results()
-      cm <- get_contrib_matrix(ad$contrib)
+      cm <- get_contrib_matrix(ad$contrib, ad$model_type)
       studies <- build_study_iv_table(ad$df)
       lapply(seq_len(nrow(cr$merged)), function(i) {
         get_evidence(ad, cr, robmen_ratings(), delta_get(), sm_get(), i, studies, cm)
@@ -1146,9 +1139,9 @@ aggregate_wsb <- function(scores, weights, rule) {
 # For each NMA target comparison, decompose the comparison-level contribution
 # matrix down to study level by IV weight within each direct comparison, then
 # aggregate study rob (0=low, 1=some, 2=high) under the chosen rule.
-compute_domain1_wsb <- function(comps, contrib, df, rule = "average") {
+compute_domain1_wsb <- function(comps, contrib, df, rule = "average", model_type = NULL) {
   comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
-  cm <- get_contrib_matrix(contrib)
+  cm <- get_contrib_matrix(contrib, model_type)
   if (is.null(cm)) {
     return(data.frame(comparison = comp_labels,
                       domain1    = rep("Not assessed", nrow(comps)),
@@ -1182,9 +1175,10 @@ compute_domain1_wsb <- function(comps, contrib, df, rule = "average") {
 # ----------------------------------------------------------------------------
 compute_domain1_wsb_sens <- function(comps, contrib, df,
                                      inf_threshold = 0.10,
-                                     small_values  = NULL) {
+                                     small_values  = NULL,
+                                     model_type    = NULL) {
   comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
-  cm <- get_contrib_matrix(contrib)
+  cm <- get_contrib_matrix(contrib, model_type)
   if (is.null(cm)) {
     return(data.frame(comparison = comp_labels,
                       domain1    = rep("Not assessed", nrow(comps)),
@@ -1244,9 +1238,10 @@ compute_domain1_wsb_sens <- function(comps, contrib, df,
 # ----------------------------------------------------------------------------
 # Domain 3: Indirectness (per-study, contribution-weighted)
 # ----------------------------------------------------------------------------
-compute_domain3_indirectness <- function(comps, contrib, df, rule = "average") {
+compute_domain3_indirectness <- function(comps, contrib, df, rule = "average",
+                                         model_type = NULL) {
   comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
-  cm <- get_contrib_matrix(contrib)
+  cm <- get_contrib_matrix(contrib, model_type)
   if (is.null(cm)) {
     return(data.frame(comparison = comp_labels,
                       domain3    = rep("Not assessed", nrow(comps)),
