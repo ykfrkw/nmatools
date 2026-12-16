@@ -17,13 +17,14 @@
 #    bias-favour ordering (which treatment missing evidence would favour);
 #    optionally, and only when the direct evidence is statistically
 #    significant, from the observed effect.
-# 3. Component 2 (across-study bias):
-#      k >= 10  — Egger's test (p < 0.05) with the direction of the
-#                 intercept, made outcome-direction aware via small_values.
-#      k <  10  — the review-level qualitative conditions listed in the
-#                 ROB-MEN paper, scored as (conditions suggesting bias) minus
-#                 (conditions suggesting no bias); direction from the
-#                 bias-favour ordering (robmen_direction()).
+# 3. Component 2 (across-study bias): the review-level qualitative
+#    conditions listed in the ROB-MEN paper decide for every k, scored as
+#    (conditions suggesting bias) minus (conditions suggesting no bias);
+#    direction from the bias-favour ordering (robmen_direction()). For
+#    k >= 10 Egger's test is supporting information only: it is added to the
+#    note and can flag a "No bias detected" row for a closer look, but it
+#    never overrides the answers (Chiocchia 2021 gives the qualitative
+#    judgement priority; the test has low power).
 # 4. Small-study-effect direction (reinforcing / not reinforcing) relative to
 #    the biased-contribution direction, again small_values-aware.
 #
@@ -41,6 +42,8 @@
 
 ROBMEN_NO_BIAS      <- "No bias detected"
 ROBMEN_SUSP_PREFIX  <- "Suspected bias favouring "
+ROBMEN_SSE_NOT_JUDGED <- "Could not be judged"
+ROBMEN_EGGER_MIN_K  <- 10
 
 robmen_bias_label <- function(treatment) paste0(ROBMEN_SUSP_PREFIX, treatment)
 
@@ -244,20 +247,26 @@ robmen_within_auto <- function(k_reported, k_sr, te = NA_real_,
 }
 
 # ---------------------------------------------------------------------------
-# robmen_egger_auto: Component 2 for k >= 10 from Egger's test.
-#   p >= alpha (or NA) -> "No bias detected"
-#   p <  alpha         -> suspected bias favouring the treatment the
-#                         small-study asymmetry (intercept sign) favours.
-# The Egger intercept is on the same t1-vs-t2 scale as `te`: a negative
-# intercept means small studies report LOWER values for t1.
+# robmen_egger_auto: adds Egger's test to a qualitative Component 2 result
+# (from robmen_across_qual_auto) for k >= 10. The rating never changes:
+#   p reported in the note ("Egger p = 0.03");
+#   p < alpha while the answers give "No bias detected" -> flagged
+#   provisional with "Egger's test suggests small-study effects".
+# k < 10 returns `qual` unchanged (too few studies for the test).
 # ---------------------------------------------------------------------------
-robmen_egger_auto <- function(p, intercept, t1, t2,
-                              small_values = "desirable", alpha = 0.05) {
+robmen_egger_auto <- function(qual, p, k, alpha = 0.05) {
+  if (.robmen_num1(k, default = 0) < ROBMEN_EGGER_MIN_K) return(qual)
   p <- .robmen_num1(p)
-  if (is.na(p) || p >= alpha) return(ROBMEN_NO_BIAS)
-  fav <- robmen_favoured_treatment(intercept, t1, t2, small_values)
-  if (is.na(fav)) return(ROBMEN_NO_BIAS)
-  robmen_bias_label(fav)
+  if (is.na(p)) {
+    qual$note <- paste(qual$note, "Egger's test could not be run.")
+    return(qual)
+  }
+  qual$note <- paste0(qual$note, " Egger p = ", formatC(p, digits = 2, format = "g"), ".")
+  if (p < alpha && identical(qual$rating, ROBMEN_NO_BIAS)) {
+    qual$provisional <- TRUE
+    qual$note <- paste(qual$note, "Egger's test suggests small-study effects.")
+  }
+  qual
 }
 
 # ---------------------------------------------------------------------------
@@ -338,7 +347,10 @@ robmen_across_qual_auto <- function(te = NA_real_, t1 = "t1", t2 = "t2",
 #   bias_favoured — treatment favoured by the biased contribution (④):
 #                   NA when the contribution is balanced / absent
 #
-#   CIs overlap (or anything NA)       -> "No evidence of small-study effects"
+#   anything NA (NMR not available)    -> "Could not be judged"; like a blank
+#                                         evaluation in the official app, it is
+#                                         not read as "No evidence"
+#   CIs overlap                        -> "No evidence of small-study effects"
 #   otherwise the small-study component (nma_te - nmr_te) favours a
 #   treatment; if it is the same treatment as `bias_favoured` -> reinforcing,
 #   else not reinforcing. With no biased direction to compare against, fall
@@ -354,7 +366,7 @@ robmen_sse_auto <- function(nma_te, nma_lo, nma_hi,
 
   vals <- vapply(list(nma_te, nma_lo, nma_hi, nmr_te, nmr_lo, nmr_hi),
                  .robmen_num1, numeric(1))
-  if (anyNA(vals)) return(SSE_NONE)
+  if (anyNA(vals)) return(ROBMEN_SSE_NOT_JUDGED)
   nma_te <- vals[1]; nma_lo <- vals[2]; nma_hi <- vals[3]
   nmr_te <- vals[4]; nmr_lo <- vals[5]; nmr_hi <- vals[6]
 
@@ -427,7 +439,8 @@ robmen_sr_reference <- function(sr_pairs) {
 # robmen_auto_summary: one-line status counts for the pairwise table.
 # `rows` is a data.frame with columns comp_key, grp, within_rating,
 # within_provisional, across_rating, across_provisional, across_source
-# ("egger" / "qual" / "").
+# ("egger" = the answers plus Egger's test as supporting information,
+# "qual" = the answers only, "" = not applicable).
 # ---------------------------------------------------------------------------
 robmen_auto_summary <- function(rows) {
   if (is.null(rows) || nrow(rows) == 0) {

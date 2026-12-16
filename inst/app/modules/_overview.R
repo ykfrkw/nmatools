@@ -7,7 +7,8 @@
 # Outputs: Shiny tags. Rule inputs keep their original ids so Module A and the
 #          calculations in Module B read them unchanged.
 # Depends: _review.R (review_names, get_rating_style, build_cell_button),
-#          _evidence.R (build_shares), _queue.R (build_open_mark)
+#          _evidence.R (build_shares), _queue.R (build_open_mark),
+#          _reporting_ratings.R (build_ratings_block)
 
 ROBMEN_MODULE_ID <- "module_c"
 
@@ -149,6 +150,18 @@ build_overview_table <- function(ns, d, rows, evidence, open = NULL, counts = NU
   )
 }
 
+# Step 1 of reporting bias: study counts only; the ratings follow in step 2.
+build_counts_table <- function(rows, counts) {
+  body <- lapply(seq_len(nrow(rows)), function(i) {
+    tags$tr(tags$th(scope = "row", title = rows$comparison[i], rows$comparison[i]),
+            build_count_cells(counts, i))
+  })
+  div(class = "signal-scroll", tags$table(class = "signals overview-table",
+    tags$thead(tags$tr(tags$th("Comparison"), tags$th("Reported studies"),
+                       tags$th("Studies in review"))),
+    tags$tbody(body)))
+}
+
 # One line above the Confirm button: how the ratings read with the current answers.
 build_rating_summary <- function(values) {
   count <- function(x) sum(values == x)
@@ -193,13 +206,25 @@ build_why_popover <- function(id) {
 
 value_of <- function(rows, d) rows[[review_cols[d]]]
 
-build_overview_body <- function(ns, d, rows, evidence, open = NULL, counts = NULL, global = "") {
+# `ratings` (reporting bias only): list(rows, changes, n_provisional) for step 2.
+build_overview_body <- function(ns, d, rows, evidence, open = NULL, counts = NULL, global = "",
+                                ratings = NULL) {
+  if (d == 2) {
+    if (is.null(open)) open <- matrix(FALSE, nrow(rows), length(review_cols))
+    rating_rows <- if (is.null(ratings$rows)) build_rating_rows(rows$comparison, NULL)
+                   else ratings$rows
+    return(tagList(
+      if (!is.null(counts)) build_counts_table(rows, counts),
+      build_rating_summary(value_of(rows, 2)),
+      actionButton(ns("confirm_reporting"), "Confirm reporting bias", class = "btn-default"),
+      build_ratings_block(ns, rows, evidence, open, rating_rows, ratings$changes,
+                          if (is.null(ratings$n_provisional)) 0L else ratings$n_provisional)))
+  }
   table <- build_overview_table(ns, d, rows, evidence, open, counts)
   switch(d,
     tagList(build_overview_shares(rows, lapply(evidence, `[[`, "rob"),
                                   "Contribution by risk of bias"), table),
-    tagList(table, build_rating_summary(value_of(rows, 2)),
-            actionButton(ns("confirm_reporting"), "Confirm reporting bias", class = "btn-default")),
+    NULL,
     tagList(build_overview_shares(rows, lapply(evidence, `[[`, "indir"),
                                   "Contribution by indirectness"), table),
     table,

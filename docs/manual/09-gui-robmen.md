@@ -44,11 +44,14 @@ Two blocks of controls sit above the tables:
 > **What nmatools adds to ROB-MEN.** Three judgements are suggested automatically by
 > nmatools; the original ROB-MEN software leaves them to the reviewer. First, whether the
 > contribution from biased evidence is substantial, using a percentage-point threshold
-> (15 by default). Second, across-study bias: Egger's test when a comparison has 10 or more
-> studies, and your answers to the review-wide questions otherwise. Third, small-study
+> (15 by default). Second, across-study bias, from your answers to the review-wide questions
+> for every comparison; when a comparison has 10 or more studies, Egger's test is shown next
+> to the answers as supporting information and never overrides them. Third, small-study
 > effects, judged by comparing the confidence intervals of the network meta-analysis and the
-> network meta-regression. Every suggestion can be changed, and the Word and Excel exports
-> carry a note saying so.
+> network meta-regression (unrelated slopes, as the ROB-MEN guidance recommends); when the
+> meta-regression cannot be estimated, the evaluation reads *Could not be judged*. The
+> across-study and small-study-effects suggestions are provisional: you confirm them.
+> Every suggestion can be changed, and the Word and Excel exports carry a note saying so.
 
 ## 9.2 Group classification
 
@@ -120,11 +123,10 @@ flowchart LR
      information). Confirm or change the proposal with the **ROB-ME** helper.
    It is never proxied from RoB 2 scores.
 2. **Component 2 — across-study small-study effects.**
-   - *k ≥ 10 studies* → Egger's test: p ≥ 0.05 → **No bias detected**;
-     p < 0.05 → **Suspected bias favouring** the treatment the funnel asymmetry
-     favours (flagged ⚠ so you check the funnel plot).
-   - *k < 10 studies, and Group C* → the **review-level conditions** from the
-     ROB-MEN paper, answered once for the whole review (Section 9.4.1):
+   - *Groups A and C, whatever the number of studies* → the **review-level
+     conditions** from the ROB-MEN paper, answered once for the whole review
+     (Section 9.4.1), decide, as in the paper where the qualitative judgement
+     comes first:
      score = (conditions suggesting bias) − (conditions suggesting no bias);
      score ≤ 0 → **No bias detected**; score > 0 → **Suspected bias favouring**
      the treatment ranked higher in the bias-favour ordering (provisional, ⚠).
@@ -133,6 +135,10 @@ flowchart LR
      significant direct estimate only). A flagged novel agent counts as a
      bias condition but does not set the direction — rank it at the top of
      the ordering instead.
+   - *k ≥ 10 studies* → Egger's test is added to the row's note as supporting
+     information ("Egger p = 0.03"). It never changes the rating: when p < 0.05
+     but the answers give **No bias detected**, the rating stays and the row is
+     flagged ⚠ with "Egger's test suggests small-study effects".
    All "favouring X" directions honour the **Small outcome value is** setting
    from the Configuration tab (desirable vs undesirable), for OR/RR/SMD/MD alike.
 3. **Pairwise overall judgement** (per comparison). If **either** component is
@@ -168,8 +174,7 @@ decide without a per-comparison click.
   overwritten**: once you change a dropdown, the auto rule leaves that cell
   alone. Use **↺ auto** in the column header to discard manual edits in that
   column and return to the auto values. With auto-fill off, the dropdowns start
-  blank and only Egger's test is used as a silent fallback (the previous
-  behaviour).
+  blank and are read as *No bias detected* until you set them.
 - **Sync ROB-MEN ratings to CINeMA Domain 2 automatically** (default on) — see
   Section 9.6.
 - **Review-level conditions for across-study bias** — four checkboxes taken
@@ -222,7 +227,7 @@ list (`novel_agents`, the four conditions, `auto_fill`, `auto_sync_d2`,
 
 Above the Pairwise Comparisons Table a live status line summarises the state of
 the assessment: the group counts, how many ① judgements were auto-filled, how
-many ② judgements came from Egger's test versus the qualitative rule, the list
+many ② judgements came from the answers and how many of those also show Egger's test, the list
 of rows that carry a **provisional** judgement and need confirmation, and the
 list of rows you have edited manually. When no row is provisional the line turns
 green: the whole table is fully auto-rated.
@@ -244,9 +249,9 @@ One row per comparison, grouped A / B / C. Reading across, each row shows:
   rule with a one-line explanation beneath it, and a **ROB-ME** button that
   opens the ROB-ME Step 2 helper (Q1: were eligible studies missing? Q2:
   selective omission direction?), backed by a forest plot of the comparison;
-- the **across-study bias** cell — a dropdown pre-filled by Egger's test (with
-  a **Funnel** button when k ≥ 10, showing the contour-enhanced funnel plot,
-  Egger's test, and trim-and-fill) or by the qualitative rule (with a
+- the **across-study bias** cell — a dropdown pre-filled by the qualitative rule
+  (with a **Funnel** button when k ≥ 10, showing the contour-enhanced funnel
+  plot, Egger's test as supporting information, and trim-and-fill, or a
   **Hints** button when k < 10, listing the conditions);
 - the **pairwise overall** dropdown, showing the value computed by step 3; it
   follows ① / ② live.
@@ -275,8 +280,11 @@ The ROB-MEN Table has one row per NMA estimate. It reports:
   from the pairwise judgement;
 - the NMA estimate and the NMR (network meta-regression) effect at the smallest
   observed variance, for reading small-study patterns;
-- the **small-study-effects** dropdown (*No evidence* / *Evidence – reinforcing*
-  / *Evidence – not reinforcing*), pre-filled from the NMA-vs-NMR comparison,
+- the **small-study-effects** dropdown (*No evidence* / *Could not be judged* /
+  *Evidence – reinforcing* / *Evidence – not reinforcing*), pre-filled from the
+  NMA-vs-NMR comparison. *Could not be judged* (the meta-regression could not be
+  estimated) is a blank evaluation, as in the official ROB-MEN app: it never
+  gives Low risk on its own,
   with the reinforcing / not-reinforcing direction honouring the outcome
   direction setting;
 - the **ROB-MEN final rating** dropdown (**Low risk** / **Some concerns** /
@@ -333,6 +341,19 @@ These Domain 2 ratings then feed the Report exactly like the other five domains.
 
 ## 9.7 What still needs a human
 
+On the Review screen, reporting bias is confirmed in two steps, as in the
+official ROB-MEN app. First, answer the missing-evidence questions, check the
+study counts and press **Confirm reporting bias**. Second, look through
+**Ratings for each comparison** below: for each estimate it shows the type of
+evidence, how much of it comes from biased comparisons and in whose favour, the
+small-study-effects evaluation and the rating, with *Suggested* beside the
+evaluations nmatools proposed. A line above the table says how many ratings
+would change with a 10 or 20 percentage-point threshold. Change any rating by
+opening its cell, or press **Confirm ratings** to accept the rest; each
+accepted rating is written to the decision log and can be undone. If you change
+a missing-evidence answer afterwards, the ratings may change, so the second
+step is asked again.
+
 Only three inputs cannot be derived from the data, and the tab is designed so
 that each is entered once, in one place:
 
@@ -347,7 +368,8 @@ that each is entered once, in one place:
    `cinema(robmen = list(...))`).
 3. **Confirmation of ⚠ provisional rows** — either a suspected-bias direction
    proposed from the ordering (Component 1 when studies are missing; the
-   qualitative rule) or from Egger's test, or a row where a rule fired but no
+   qualitative rule), a row where Egger's test suggests small-study effects
+   that the answers do not, or a row where a rule fired but no
    direction could be given because the treatments are not both ranked. Open
    ROB-ME / Funnel / Hints on the flagged row and keep or change the dropdown.
 

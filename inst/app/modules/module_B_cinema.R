@@ -45,6 +45,7 @@ moduleB_server <- function(id, processed_data,
                            domains_ready = function() TRUE,
                            robmen_state = function() NULL,
                            robmen_study_counts = function() NULL,
+                           robmen_ratings_review = function() NULL,
                            go_to_export = NULL) {
 
   moduleServer(id, function(input, output, session) {
@@ -577,6 +578,20 @@ moduleB_server <- function(id, processed_data,
       labels <- comparison_labels()
       labels[!has_confirmed(confirmed(), 7, labels)]
     })
+    reporting_open <- reactive({
+      labels <- comparison_labels()
+      labels[!has_confirmed(confirmed(), 2, labels)]
+    })
+    # New missing-evidence answers can change every rating: ask for step 2 again.
+    last_answers <- NULL
+    observe({
+      key <- tryCatch(robmen_state()$answers_key, error = function(e) NULL)
+      if (is.null(key)) return()
+      if (!is.null(last_answers) && !identical(key, last_answers)) {
+        isolate(confirmed(drop_confirmed(confirmed(), 2)))
+      }
+      last_answers <<- key
+    })
     is_rule_pending <- function(rule, value) {
       !rule %in% rules_applied() && (is.null(value) || identical(value, "average"))
     }
@@ -584,14 +599,14 @@ moduleB_server <- function(id, processed_data,
       state <- tryCatch(robmen_state(), error = function(e) NULL)
       build_review_queue(counts_confirmed(),
                          isTRUE(state$questions_answered) || questions_confirmed(),
-                         provisional(), delta_applied(), unconfirmed(), comparison_labels(),
+                         reporting_open(), delta_applied(), unconfirmed(), comparison_labels(),
                          is_rule_pending("d1", input$d1_judgement),
                          is_rule_pending("d3", input$d3_agg_rule))
     })
     output$queue <- renderUI(build_queue_ui(ns, review_queue()))
     output$signals <- renderUI({
       comparisons <- comparison_labels()
-      open <- get_open_marks(comparisons, provisional(), unconfirmed())
+      open <- get_open_marks(comparisons, reporting_open(), unconfirmed())
       build_signals(ns, cinema_results()$merged, evidence(), filter(), sorted(), open,
                     length(unconfirmed()))
     })
@@ -680,6 +695,23 @@ moduleB_server <- function(id, processed_data,
       removeModal()
     })
 
+    observeEvent(input$confirm_ratings, {
+      rows <- cinema_results()$merged
+      labels <- reporting_open()
+      req(length(labels) > 0)
+      i <- match(labels, rows$comparison)
+      item <- paste0("D2: ", review_names[2])
+      time <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+      accepted <- accept_suggestions(confirmed(), decision_log(), labels,
+                                     rows$reporting_bias[i], time, domain = 2, item = item)
+      save_id <<- save_id + 1L
+      last_save(list(token = save_id, store = overrides(), confirmed = confirmed(),
+                     d = 2, i = i, item = item))
+      confirmed(accepted$confirmed)
+      decision_log(accepted$log)
+      notify_save()
+    })
+
     observeEvent(input$set_all, {
       d <- as.integer(req(input$set_all))
       req(d %in% 1:6)
@@ -708,14 +740,21 @@ moduleB_server <- function(id, processed_data,
       ad <- auto_domains()
       counts[match(paste(ad$comps$t1, ad$comps$t2, sep = ":"), counts$comp_key), ]
     }
+    get_ratings <- function(comparisons) {
+      review <- tryCatch(robmen_ratings_review(), error = function(e) NULL)
+      list(rows = build_rating_rows(comparisons, robmen_ratings(), review$auto),
+           changes = review$changes,
+           n_provisional = length(intersect(provisional(), reporting_open())))
+    }
     for (d in 1:6) local({
       domain <- d
       output[[paste0("ov", domain)]] <- renderUI({
         rows <- cinema_results()$merged
-        open <- get_open_marks(rows$comparison, provisional(), unconfirmed())
+        open <- get_open_marks(rows$comparison, reporting_open(), unconfirmed())
         counts <- if (domain == 2) study_counts()
+        ratings <- if (domain == 2) get_ratings(rows$comparison)
         build_overview_body(ns, domain, rows, evidence(), open, counts,
-                            auto_domains()$d6$global[1])
+                            auto_domains()$d6$global[1], ratings)
       })
     })
 

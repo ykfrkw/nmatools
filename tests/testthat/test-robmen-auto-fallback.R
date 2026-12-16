@@ -37,7 +37,8 @@ test_that("auto row gives a rating for a mixed estimate without any table input"
   expect_named(row, c("comparison", "contrib_auto", "sse_auto",
                       "indirect_auto", "robmen_auto"))
   expect_false(row$robmen_auto %in% c("", "Not assessed"))
-  expect_equal(row$sse_auto, "No evidence of small-study effects")
+  expect_equal(row$sse_auto, "Could not be judged")
+  expect_equal(row$robmen_auto, "Some concerns")
   expect_equal(row$indirect_auto, "")
 })
 
