@@ -247,3 +247,8 @@ test_that("the reporting bias summary counts each rating", {
   html <- as.character(build_rating_summary(c("No concerns", "No concerns", "Major concerns")))
   expect_match(html, "With these answers: 2 No concerns · 0 Some · 1 Major.", fixed = TRUE)
 })
+
+test_that("asset URLs carry the file time so browsers fetch updated styles", {
+  expect_match(versioned_asset("shell.css", file.path(app_dir, "www")), "^shell\\.css\\?v=\\d{14}$")
+  expect_identical(versioned_asset("missing.css", tempdir()), "missing.css")
+})

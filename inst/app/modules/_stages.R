@@ -26,3 +26,11 @@ build_stage_buttons <- function(states, review_count = NULL) {
     )
   })
 }
+
+# Browsers keep shell.css/shell.js across updates; the file time in the URL makes
+# them fetch the new copy after an upgrade.
+versioned_asset <- function(file_name, www_dir = "www") {
+  stamp <- file.mtime(file.path(www_dir, file_name))
+  if (is.na(stamp)) return(file_name)
+  paste0(file_name, "?v=", format(stamp, "%Y%m%d%H%M%S"))
+}

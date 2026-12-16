@@ -86,8 +86,8 @@ source("modules/_stages.R", encoding = "UTF-8")
 ui <- fluidPage(
   theme = nma_theme,
   tags$head(
-    tags$link(rel = "stylesheet", href = "shell.css"),
-    tags$script(src = "shell.js")
+    tags$link(rel = "stylesheet", href = versioned_asset("shell.css")),
+    tags$script(src = versioned_asset("shell.js"))
   ),
   tags$header(class = "app-header",
     strong("nmatools"),
