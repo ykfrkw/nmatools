@@ -27,13 +27,9 @@ build_review_queue <- function(counts_confirmed, questions_answered, provisional
   }
   first_row <- function(labels) match(labels[1], comparisons)
 
-  if (!isTRUE(counts_confirmed)) {
-    add("R1", "Confirm how many studies in the review did not report this outcome.",
-        "overview/2/counts")
-  }
-  if (!isTRUE(questions_answered)) {
-    add("R2", "Answer the review-wide questions about missing evidence.",
-        "overview/2/conditions")
+  if (!isTRUE(counts_confirmed) || !isTRUE(questions_answered)) {
+    add("R1", "Answer 4 questions about missing evidence and check study counts.",
+        "overview/2/reporting")
   }
   if (length(provisional)) {
     add("R3", sprintf("Check the automatic ROB-MEN judgement for %s.",
@@ -47,8 +43,7 @@ build_review_queue <- function(counts_confirmed, questions_answered, provisional
     add("R7", "Confirm the indirectness rule.", "overview/3")
   }
   if (!isTRUE(delta_applied)) {
-    add("R4", paste("Confirm the clinically important effect size",
-                    "(used for imprecision, heterogeneity and incoherence)."),
+    add("R4", "Confirm the clinically important effect size for imprecision, heterogeneity, incoherence.",
         "overview/4/delta")
   }
   if (length(unconfirmed)) {
@@ -67,6 +62,14 @@ parse_target <- function(target) {
   }
   list(view = "overview", domain = as.integer(parts[2]),
        field = if (length(parts) > 2) parts[3] else NULL)
+}
+
+# Which element to scroll to and which control inside it receives focus (ids before namespacing).
+get_focus_target <- function(field) {
+  switch(field,
+    reporting = list(id = "reporting", focus = NULL),
+    delta = list(id = "delta", focus = NULL),
+    NULL)
 }
 
 # A cell opened from a domain overview returns there; anything else returns to the table.

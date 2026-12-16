@@ -1,5 +1,15 @@
 # nmatools 0.3.0 (development)
 
+* The Reporting bias screen, the ROB-MEN Word and Excel exports and the manual now say which ROB-MEN
+  judgements nmatools suggests automatically (contribution threshold, Egger's test or review-wide
+  answers, and small-study effects) and that the original ROB-MEN software leaves them to the reviewer.
+* Reporting bias now asks four Yes / No / Not sure questions, a single treatment ordering and one
+  Confirm reporting bias button; the two matching items in the review list became one.
+* Behaviour change: the overall ROB-MEN rating for estimates that rest only on indirect evidence now
+  follows ProposeOverallRob() of the official ROB-MEN app. With no or balanced bias contribution,
+  the rating is Low risk when there are no small-study effects or the pairwise comparison shows no
+  suspected bias, and Some concerns otherwise. Suspected pairwise bias alone no longer raises
+  Low risk to Some concerns.
 * Review now shows a colour-coded CINeMA table with evidence for each judgement
   and records reasons for individual and bulk changes.
   Details open before evidence loads, with interval charts and live Run progress.

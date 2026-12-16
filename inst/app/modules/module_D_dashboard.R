@@ -1457,7 +1457,8 @@ moduleD_server <- function(id, cinema_module, robmen_module,
               write_landscape_table_docx(
                 pack$df, file.path(stage, fn),
                 title    = "ROB-MEN Evaluation",
-                subtitle = "Risk of bias due to missing evidence (Chiocchia 2021).")
+                subtitle = "Risk of bias due to missing evidence (Chiocchia 2021).",
+                footer   = ROBMEN_AUTOMATION_NOTE)
               files_in_zip <- c(files_in_zip, fn)
             }
           }, error = function(e) {
@@ -1474,7 +1475,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
               message("robmen_xlsx skipped: no ROB-MEN results yet")
             } else {
               write_table_xlsx(pack$df, file.path(stage, fn),
-                               sheet = "ROB-MEN")
+                               sheet = "ROB-MEN", note = ROBMEN_AUTOMATION_NOTE)
               files_in_zip <- c(files_in_zip, fn)
             }
           }, error = function(e) {

@@ -189,44 +189,28 @@ test_that("compute_overall_robmen preserves mixed/direct Table 5 behaviour", {
   expect_equal(compute_overall_robmen(FAV_ONE, SSE_IN), "High risk")
 })
 
-test_that("indirect-evidence bias upgrades only-indirect estimates by direction", {
-  expect_equal(
-    compute_overall_robmen(
-      NO_CONTRIB, NO_SSE,
-      evidence_type = "indirect",
-      indirect_bias = "Suspected bias favouring t1",
-      pct_fav_t1 = 0, pct_fav_t2 = 0
-    ),
-    "Some concerns"
-  )
-
-  expect_equal(
-    compute_overall_robmen(
-      FAV_ONE, NO_SSE,
-      evidence_type = "indirect",
-      indirect_bias = "Suspected bias favouring t1",
-      pct_fav_t1 = 35, pct_fav_t2 = 5
-    ),
-    "High risk"
-  )
-
-  expect_equal(
-    compute_overall_robmen(
-      FAV_ONE, NO_SSE,
-      evidence_type = "indirect",
-      indirect_bias = "Suspected bias favouring t1",
-      pct_fav_t1 = 5, pct_fav_t2 = 35
-    ),
-    "Some concerns"
-  )
-
-  expect_equal(
-    compute_overall_robmen(
-      BALANCED, NO_SSE,
-      evidence_type = "indirect",
-      indirect_bias = "Suspected bias favouring t2",
-      pct_fav_t1 = 20, pct_fav_t2 = 20
-    ),
-    "Some concerns"
-  )
+test_that("only-indirect estimates follow ProposeOverallRob() of the official ROB-MEN app", {
+  overall <- function(contrib, sse, bias, p1 = 0, p2 = 0, type = "indirect") {
+    compute_overall_robmen(contrib, sse, evidence_type = type, indirect_bias = bias,
+                           pct_fav_t1 = p1, pct_fav_t2 = p2)
+  }
+  none <- "No suspected bias"
+  t1 <- "Suspected bias favouring t1"
+  t2 <- "Suspected bias favouring t2"
+  for (contrib in c(NO_CONTRIB, BALANCED)) {
+    expect_equal(overall(contrib, NO_SSE, none), "Low risk")
+    expect_equal(overall(contrib, NO_SSE, t1), "Low risk")
+    expect_equal(overall(contrib, SSE_NOT, none), "Low risk")
+    expect_equal(overall(contrib, SSE_NOT, t1), "Some concerns")
+    expect_equal(overall(contrib, SSE_IN, t2), "Some concerns")
+    expect_equal(overall(contrib, SSE_IN, none, type = "mixed"), "Some concerns")
+    expect_equal(overall(contrib, SSE_NOT, none, type = "mixed"), "Some concerns")
+  }
+  expect_equal(overall(FAV_ONE, NO_SSE, t1, 35, 5), "High risk")
+  expect_equal(overall(FAV_ONE, NO_SSE, t1, 5, 35), "Some concerns")
+  expect_equal(overall(FAV_ONE, NO_SSE, none, 35, 5), "Some concerns")
+  expect_equal(overall(FAV_ONE, SSE_IN, none, 35, 5), "High risk")
+  expect_equal(overall(FAV_ONE, SSE_NOT, t2, 35, 5), "Some concerns")
+  expect_equal(overall(FAV_ONE, NO_SSE, t1, 35, 5, type = "mixed"), "Some concerns")
+  expect_equal(overall(FAV_ONE, NO_SSE, t1, 20, 20), "Some concerns")
 })

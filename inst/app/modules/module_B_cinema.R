@@ -601,9 +601,10 @@ moduleB_server <- function(id, processed_data,
       origin("table")
       if (x$view == "detail") return(open_detail(c(x$row, x$domain)))
       show_view(paste0("d", x$domain))
-      field <- c(counts = "counts", conditions = "conditions", delta = "delta")[x$field]
-      if (length(field) && !is.na(field)) {
-        session$sendCustomMessage("focusField", list(id = ns(field)))
+      target <- if (!is.null(x$field)) get_focus_target(x$field)
+      if (!is.null(target)) {
+        session$sendCustomMessage("focusField", list(
+          id = ns(target$id), focus = if (!is.null(target$focus)) ns(target$focus)))
       }
     }
     observeEvent(input$queue_open, {
@@ -619,8 +620,10 @@ moduleB_server <- function(id, processed_data,
         open_target(queue$target[1])
       }
     })
-    observeEvent(input$confirm_counts, counts_confirmed(TRUE))
-    observeEvent(input$confirm_questions, questions_confirmed(TRUE))
+    observeEvent(input$confirm_reporting, {
+      counts_confirmed(TRUE)
+      questions_confirmed(TRUE)
+    })
     # One δ drives domains 4-6; the copies on the other overviews follow it.
     for (d in 5:6) local({
       mirror <- paste0("delta_d", d)

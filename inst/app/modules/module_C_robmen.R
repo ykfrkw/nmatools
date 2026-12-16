@@ -225,19 +225,18 @@ robme_derive_rating <- function(q1, q2 = "", t1 = "t1", t2 = "t2") {
 }
 
 # Final ROB-MEN rating per NMA estimate (Chiocchia 2021, Table 5 / 2023, Table 2).
-#
-# Table 5 logic (mixed / only-direct estimates):
-#   No substantial contribution from bias  + no SSE           -> Low risk
-#   No substantial contribution from bias  + SSE present      -> Some concerns
-#   Substantial (balanced)                 + no SSE           -> Low risk
-#   Substantial (balanced)                 + SSE present      -> Some concerns
-#   Substantial (favouring NMA result)     + no SSE           -> Some concerns
-#   Substantial (favouring NMA result)     + SSE not in dir   -> Some concerns
-#   Substantial (favouring NMA result)     + SSE in direction -> High risk
-#
-# For "only indirect" estimates, indirect-evidence bias is copied from the
-# Pairwise Comparisons Table and can move the final rating upward when it
-# points in the same direction as substantial biased contribution.
+# Follows ProposeOverallRob() in the official ROB-MEN app (esm-ispm-unibe-ch/rob-men,
+# scripts/util.R). Rows of the table:
+#   No substantial or balanced contribution:
+#     Low risk      if no small-study effects, or (only indirect AND the pairwise
+#                   comparison shows no suspected bias)
+#     Some concerns otherwise
+#   Substantial contribution favouring one treatment:
+#     High risk     if small-study effects favour the same treatment, or (only
+#                   indirect AND the pairwise bias favours that same treatment)
+#     Some concerns otherwise
+# `indirect_bias` is derive_indirect_bias(): "No suspected bias" is the official
+# ol == 1; "Suspected bias favouring t1/t2" give the direction.
 compute_overall_robmen <- function(contrib_eval, sse_eval,
                                    evidence_type  = "mixed",
                                    indirect_bias  = "",
@@ -249,43 +248,29 @@ compute_overall_robmen <- function(contrib_eval, sse_eval,
   SSE_IN   <- "Evidence of small-study effects \u2013 reinforcing biased contribution"
   SSE_IN2  <- "Small-study effects \u2013 in direction of NMA result"  # backward compat
 
-  no_contrib <- !(contrib_eval %in% c(BALANCED, FAV_ONE, FAV_NMA))
-  balanced   <- contrib_eval == BALANCED
-  fav_one    <- contrib_eval %in% c(FAV_ONE, FAV_NMA)
-  no_sse     <- is.na(sse_eval) || !nzchar(sse_eval) ||
+  is_fav_one <- contrib_eval %in% c(FAV_ONE, FAV_NMA)
+  has_no_sse <- is.na(sse_eval) || !nzchar(sse_eval) ||
                 sse_eval == "No evidence of small-study effects"
-  sse_in_dir <- !is.na(sse_eval) && sse_eval %in% c(SSE_IN, SSE_IN2)
-
-  base <- if      (no_contrib && no_sse)      "Low risk"
-          else if (no_contrib && !no_sse)     "Some concerns"
-          else if (balanced   && no_sse)      "Low risk"
-          else if (balanced   && !no_sse)     "Some concerns"
-          else if (fav_one    && !sse_in_dir) "Some concerns"
-          else if (fav_one    && sse_in_dir)  "High risk"
-          else                                "Some concerns"
-
-  if (!identical(evidence_type, "indirect")) return(base)
-
+  has_sse_same_side <- !is.na(sse_eval) && sse_eval %in% c(SSE_IN, SSE_IN2)
+  is_indirect <- identical(evidence_type, "indirect")
   indirect_bias <- as.character(indirect_bias %||% "")
-  indir_dir <- if (indirect_bias == "Suspected bias favouring t1") "t1"
-               else if (indirect_bias == "Suspected bias favouring t2") "t2"
-               else NA_character_
-  contrib_dir <- if (fav_one &&
-                     !any(is.na(c(pct_fav_t1, pct_fav_t2))) &&
-                     pct_fav_t1 != pct_fav_t2) {
+
+  if (!is_fav_one) {
+    has_no_pairwise_bias <- is_indirect && indirect_bias == "No suspected bias"
+    return(if (has_no_sse || has_no_pairwise_bias) "Low risk" else "Some concerns")
+  }
+
+  indirect_side <- if (indirect_bias == "Suspected bias favouring t1") "t1"
+                   else if (indirect_bias == "Suspected bias favouring t2") "t2"
+                   else NA_character_
+  contrib_side <- if (!any(is.na(c(pct_fav_t1, pct_fav_t2))) && pct_fav_t1 != pct_fav_t2) {
     if (pct_fav_t1 > pct_fav_t2) "t1" else "t2"
   } else {
     NA_character_
   }
-
-  if (!is.na(indir_dir) && !is.na(contrib_dir) && indir_dir == contrib_dir)
-    return("High risk")
-  if (indirect_bias %in% c("Some concerns",
-                           "Suspected bias favouring t1",
-                           "Suspected bias favouring t2") &&
-      base == "Low risk")
-    return("Some concerns")
-  base
+  has_indirect_same_side <- is_indirect && !is.na(indirect_side) &&
+                            !is.na(contrib_side) && indirect_side == contrib_side
+  if (has_sse_same_side || has_indirect_same_side) "High risk" else "Some concerns"
 }
 
 # ----------------------------------------------------------------------------
@@ -656,25 +641,15 @@ make_robmen_row <- function(ns, comp, te, lo, hi, pct_t1, pct_t2,
 moduleC_conditions_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    h3("Review-wide questions"),
-    p(class = "overview-note",
-      "These describe the review, not a comparison. They decide the automatic",
-      " judgement of across-study bias where Egger's test cannot run."),
-    checkboxInput(ns("cond_no_grey_lit"),
-      "Grey literature and unpublished studies were not searched", FALSE, width = "100%"),
-    checkboxInput(ns("cond_prior_pub_bias"),
-      "Publication bias has been reported in this field", FALSE, width = "100%"),
-    checkboxInput(ns("cond_registration"),
-      "Trials in this field are usually registered in advance", FALSE, width = "100%"),
-    checkboxInput(ns("cond_unpub_consistent"),
-      "Unpublished studies are available and agree with published results", FALSE,
-      width = "100%"),
-    uiOutput(ns("novel_agents_ui")),
-    h3("Which treatment would missing evidence favour?"),
+    build_question(ns, "q_grey", question_labels[["grey"]]),
+    build_question(ns, "q_pub_bias", question_labels[["pub_bias"]]),
+    build_question(ns, "q_registration", question_labels[["registration"]]),
+    build_question(ns, "q_unpublished", question_labels[["unpublished"]],
+                   c("None found" = "none")),
+    build_why_popover(ns("why_questions")),
     uiOutput(ns("bias_order_ui")),
-    p(class = "overview-note",
-      "Order treatments from most to least likely to be favoured by bias, for example",
-      " the newest drug first and an established comparator last.")
+    uiOutput(ns("bias_add_ui")),
+    uiOutput(ns("novel_agents_ui"))
   )
 }
 
@@ -756,10 +731,13 @@ moduleC_server <- function(id, processed_data, cinema_module,
       set_chk("auto_fill",             "auto_fill")
       set_chk("auto_sync_d2",          "auto_sync_d2")
       set_chk("effect_fallback",       "effect_fallback")
-      set_chk("cond_no_grey_lit",      "no_grey_lit")
-      set_chk("cond_prior_pub_bias",   "prior_pub_bias")
-      set_chk("cond_registration",     "registration")
-      set_chk("cond_unpub_consistent", "unpub_consistent")
+      updateRadioButtons(session, "q_grey", selected = write_answer(defaults$no_grey_lit, "no"))
+      updateRadioButtons(session, "q_pub_bias", selected = write_answer(defaults$prior_pub_bias))
+      updateRadioButtons(session, "q_registration",
+                         selected = write_answer(defaults$registration))
+      updateRadioButtons(session, "q_unpublished",
+                         selected = write_answer(defaults$unpub_consistent,
+                                                   default_answer = "none"))
       thr <- suppressWarnings(as.numeric(defaults$contrib_threshold_pp))
       if (length(thr) == 1 && !is.na(thr) && thr >= 0)
         updateNumericInput(session, "contrib_threshold_pp", value = thr)
@@ -794,12 +772,9 @@ moduleC_server <- function(id, processed_data, cinema_module,
     # combined with the NMR-based small-study-effects direction, pushes
     # estimates towards "High risk" without any reviewer input.
     effect_fallback_on <- reactive(isTRUE(input$effect_fallback %||% FALSE))
-    qual_conditions <- reactive(list(
-      no_grey_lit      = isTRUE(input$cond_no_grey_lit),
-      prior_pub_bias   = isTRUE(input$cond_prior_pub_bias),
-      registration     = isTRUE(input$cond_registration),
-      unpub_consistent = isTRUE(input$cond_unpub_consistent)
-    ))
+    qual_conditions <- reactive(read_answers(
+      input$q_grey %||% "unsure", input$q_pub_bias %||% "unsure",
+      input$q_registration %||% "unsure", input$q_unpublished %||% "none"))
     novel_agents <- reactive({
       v <- input$novel_agents
       if (is.null(v)) v <- defaults$novel_agents
@@ -807,11 +782,16 @@ moduleC_server <- function(id, processed_data, cinema_module,
     })
     # Bias-favour ordering: the selectize keeps the order in which items
     # were added (drag_drop plugin reorders), so its value IS the ranking.
+    # The first select holds the treatment favoured most; "Add the next one" appends more.
+    n_next_order <- reactiveVal(max(0L, length(robmen_normalize_bias_order(defaults$bias_order)) - 1L))
+    order_ids <- function(n) c("bias_first", if (n > 0) paste0("bias_next_", seq_len(n)))
     bias_order <- reactive({
-      v <- input$bias_order
-      if (is.null(v)) v <- defaults$bias_order
-      robmen_normalize_bias_order(v)
+      ids <- order_ids(n_next_order())
+      picked <- unlist(lapply(ids, function(id) input[[id]]))
+      if (is.null(input$bias_first)) picked <- defaults$bias_order
+      robmen_normalize_bias_order(picked)
     })
+    observeEvent(input$bias_add, n_next_order(n_next_order() + 1L))
 
     # ------------------------------------------------------------------
     # Data accessors
@@ -884,33 +864,41 @@ moduleC_server <- function(id, processed_data, cinema_module,
     })
     nma_net <- reactive({ nma_core()$net })
 
-    output$novel_agents_ui <- renderUI({
+    treatments <- reactive({
       core <- tryCatch(nma_core(), error = function(e) NULL)
-      trts <- if (is.null(core)) character(0) else sort(core$net$trts)
+      if (is.null(core)) character(0) else sort(core$net$trts)
+    })
+    output$novel_agents_ui <- renderUI({
+      trts <- treatments()
       sel  <- isolate(input$novel_agents) %||% defaults$novel_agents
       selectizeInput(ns("novel_agents"),
-        label = tags$span(style = "font-weight:normal; font-size:0.9em;",
-          "Novel agents (few early trials — counts as a bias condition)"),
+        label = "New treatments with only a few early trials",
         choices = trts, selected = intersect(as.character(sel %||% character(0)), trts),
         multiple = TRUE, width = "100%",
-        options = list(placeholder = if (length(trts)) "(none)" else "(run the analysis first)"))
+        options = list(plugins = list("remove_button"),
+                       placeholder = if (length(trts)) "None" else "Run the analysis first"))
     })
 
     output$bias_order_ui <- renderUI({
-      core <- tryCatch(nma_core(), error = function(e) NULL)
-      trts <- if (is.null(core)) character(0) else sort(core$net$trts)
-      sel  <- isolate(input$bias_order) %||%
-              robmen_normalize_bias_order(defaults$bias_order)
-      sel  <- sel[sel %in% trts]
-      selectizeInput(ns("bias_order"),
-        label = tags$span(style = "font-weight:normal; font-size:0.9em;",
-          "Bias-favour ordering (1st = most favoured by missing evidence)"),
-        choices = trts, selected = sel,
-        multiple = TRUE, width = "100%",
-        options = list(
-          plugins = list("drag_drop", "remove_button"),
-          placeholder = if (length(trts)) "(not set — provisional rows get no direction)"
-                        else "(run the analysis first)"))
+      trts <- treatments()
+      default <- robmen_normalize_bias_order(defaults$bias_order)
+      ids <- order_ids(n_next_order())
+      make_select <- function(k) {
+        sel <- isolate(input[[ids[k]]]) %||% default[k]
+        sel <- if (is.na(sel) || !sel %in% trts) "" else sel
+        selectInput(ns(ids[k]),
+          if (k == 1) "Which treatment would missing evidence favour most?"
+          else "And next",
+          choices = c("None" = "", trts), selected = sel, width = "100%")
+      }
+      tagList(lapply(seq_along(ids), make_select))
+    })
+    output$bias_add_ui <- renderUI({
+      n <- n_next_order()
+      last_choice <- input[[order_ids(n)[n + 1L]]] %||% ""
+      if (nzchar(last_choice) && n + 1L < length(treatments())) {
+        actionLink(ns("bias_add"), "Add the next one")
+      }
     })
 
     # ------------------------------------------------------------------

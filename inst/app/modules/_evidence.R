@@ -47,6 +47,8 @@ get_evidence <- function(ad, cr, rr, delta, sm, i, studies, cm) {
              explain_judgement(7, levels = levels)),
     rob = rob, indir = indir, rb = rb, prediction = prediction,
     point = te$TE, ci = c(te$lower, te$upper), pi_bounds = pi_bounds, threshold = threshold,
+    incoherence = if (is.na(ad$d6$d6_p[i])) "Not available" else
+      sprintf("%s: p = %.3g", ad$d6$d6_path[i], ad$d6$d6_p[i]),
     estimate = format_te_ci(te$TE, te$lower, te$upper, sm),
     bounds = if (ratio) sort(c(1 / delta, delta)) else c(-delta, delta)
   )
@@ -86,8 +88,9 @@ map_interval <- function(point, ci, threshold, prediction = NULL) {
        prediction = if (length(prediction)) map_line(prediction))
 }
 
-build_interval <- function(e, predict) {
+build_interval_chart <- function(e, predict) {
   plot <- map_interval(e$point, e$ci, e$threshold, if (predict) e$pi_bounds)
+  if (is.null(plot)) return(NULL)
   draw_line <- function(label, line, point = NULL) {
     edges <- c(0, plot$cuts, 100)
     div(class = "interval-row", span(label),
@@ -103,13 +106,16 @@ build_interval <- function(e, predict) {
       )
     )
   }
+  div(class = "interval-chart", 'aria-hidden' = "true",
+    draw_line("CI", plot$ci, plot$point),
+    if (!is.null(plot$prediction)) draw_line("PI", plot$prediction))
+}
+
+build_interval <- function(e, predict) {
   tagList(
     h3("Estimate and 95% CI"), p(e$estimate),
     if (predict) tagList(h3("95% prediction interval"), p(e$prediction)),
-    if (!is.null(plot)) div(class = "interval-chart", 'aria-hidden' = "true",
-      draw_line("CI", plot$ci, plot$point),
-      if (!is.null(plot$prediction)) draw_line("PI", plot$prediction)
-    ),
+    build_interval_chart(e, predict),
     h3("Clinical thresholds"), p(paste(signif(e$bounds, 3), collapse = ", "))
   )
 }

@@ -41,7 +41,7 @@ test_that("Review confirms only reasoned changes and records one decision per ch
     rows <- function() cinema_b$cinema_results()$merged
     original <- rows()$within_study_bias[1]
     value <- setdiff(get_choices(1), original)[1]
-    expect_match(output[["module_b-signals"]]$html, "Confidence \\(suggested\\)")
+    expect_no_match(output[["module_b-signals"]]$html, "Confidence \\(suggested\\)")
     expect_false(grepl("review-filters", output[["module_b-signals"]]$html))
     large <- rows()[rep(1, 11), ]
     large$comparison <- paste("Pair", 1:11)

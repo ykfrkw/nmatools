@@ -11,6 +11,10 @@
 
 ROBMEN_MODULE_ID <- "module_c"
 
+ROBMEN_AUTOMATION_LINE <- paste(
+  "Suggestions are made automatically by nmatools; the original ROB-MEN software leaves",
+  "these to the reviewer. You can change any of them.")
+
 d1_rule_choices <- c(
   "Average (contribution-weighted mean)"      = "average",
   "Majority (largest contribution share)"     = "majority",
@@ -50,8 +54,7 @@ build_rule_ui <- function(ns, d, conditions_ui) {
         numericInput(ns("sens_inf_thresh"), "Inflation threshold (relative change in effect)",
                      value = 0.10, min = 0, max = 0.5, step = 0.05)),
       build_apply_button(ns, 1)),
-    div(class = "overview-rule", id = ns("conditions"), conditions_ui,
-      actionButton(ns("confirm_questions"), "Confirm answers", class = "btn-default")),
+    div(class = "overview-rule", conditions_ui),
     div(class = "overview-rule",
       selectInput(ns("d3_agg_rule"), "Judgement rule", d3_rule_choices, "average"),
       build_apply_button(ns, 3)),
@@ -67,8 +70,11 @@ build_overview_ui <- function(id, d, conditions_ui = NULL) {
     tags$nav(class = "review-path", 'aria-label' = "Breadcrumb",
       tags$button(type = "button", class = "review-link", 'data-back' = ns("back"), "Review"),
       "/", review_names[d]),
-    build_rule_ui(ns, d, conditions_ui),
-    uiOutput(ns(paste0("ov", d)))
+    if (d == 2) div(id = ns("reporting"), class = "overview-block",
+      h3("Missing evidence"), p(class = "overview-note", ROBMEN_AUTOMATION_LINE),
+      build_rule_ui(ns, d, conditions_ui),
+      uiOutput(ns("ov2")))
+    else tagList(build_rule_ui(ns, d, conditions_ui), uiOutput(ns(paste0("ov", d))))
   )
 }
 
@@ -82,10 +88,12 @@ build_overview_shares <- function(rows, shares, title) {
 }
 
 build_overview_tools <- function(ns, d, n_changed) {
+  has_tools <- n_changed > 0 || d == 2
+  if (!has_tools) return(NULL)
   div(class = "overview-tools",
     if (n_changed > 0) span(sprintf("%d changed", n_changed)),
     if (n_changed > 0) build_link_button("Reset all to rule", send_event(ns("reset_rule"), d)),
-    build_link_button("Set all ratings to…", send_event(ns("set_all"), d)))
+    if (d == 2) build_link_button("Set all ratings to…", send_event(ns("set_all"), d)))
 }
 
 build_count_cells <- function(counts, i) {
@@ -94,36 +102,104 @@ build_count_cells <- function(counts, i) {
                             width = "80px")))
 }
 
+get_rating_text_colour <- function(value) {
+  sub("^.*;color:", "color:", get_rating_style(value))
+}
+
+# The pill shows the current judgement; the rule value appears only after a change.
+build_judgement_cell <- function(ns, i, d, value, automatic, is_open) {
+  is_changed <- value != automatic
+  tags$td(
+    build_cell_button(ns, i, d, value, class = "signal rating", style = get_rating_style(value),
+      if (is_changed) span(class = "changed", "✎")
+      else if (is_open) build_open_mark()),
+    if (is_changed) span(class = "rule-note", style = get_rating_text_colour(automatic),
+                         paste("Rule:", automatic)))
+}
+
+build_estimate_cells <- function(d, e) {
+  if (d == 6) return(list(tags$td(e$incoherence)))
+  list(tags$td(e$estimate), tags$td(class = "interval-cell", build_interval_chart(e, d == 5)))
+}
+
+get_estimate_heads <- function(d) {
+  switch(as.character(d), "4" = , "5" = list(tags$th("Estimate (95% CI)"), tags$th("")),
+         "6" = list(tags$th("Incoherence test")), NULL)
+}
+
 build_overview_table <- function(ns, d, rows, evidence, open = NULL, counts = NULL) {
   automatic <- vapply(evidence, function(e) e$auto[d], character(1))
   value <- rows[[review_cols[d]]]
+  is_open <- if (is.null(open)) rep(FALSE, nrow(rows)) else open[, d] %in% TRUE
   head_cells <- tagList(tags$th("Comparison"),
     if (!is.null(counts)) tagList(tags$th("Reported studies"), tags$th("Studies in review")),
-    tags$th("Suggested"), tags$th("Current judgement"))
+    get_estimate_heads(d), tags$th("Judgement"))
   body <- lapply(seq_len(nrow(rows)), function(i) {
     tags$tr(tags$th(scope = "row", title = rows$comparison[i], rows$comparison[i]),
       if (!is.null(counts)) build_count_cells(counts, i),
-      tags$td(span(class = "rating", style = get_rating_style(automatic[i]), automatic[i])),
-      tags$td(build_cell_button(ns, i, d, value[i], class = "signal rating",
-        style = get_rating_style(value[i]),
-        if (value[i] != automatic[i]) span(class = "changed", "✎")
-        else if (isTRUE(open[i, d])) build_open_mark())))
+      if (d >= 4) build_estimate_cells(d, evidence[[i]]),
+      build_judgement_cell(ns, i, d, value[i], automatic[i], is_open[i]))
   })
+  flags <- get_mark_flags(value, automatic, is_open)
   tagList(
     build_overview_tools(ns, d, sum(value != automatic)),
     div(class = "signal-scroll", tags$table(class = "signals overview-table",
       tags$thead(tags$tr(head_cells)), tags$tbody(body))),
-    p("✎ changed by you · ● needs your judgement")
+    build_legend(flags$has_changed, flags$has_open)
   )
 }
+
+# One line above the Confirm button: how the ratings read with the current answers.
+build_rating_summary <- function(values) {
+  count <- function(x) sum(values == x)
+  p(class = "overview-summary", sprintf("With these answers: %d No concerns · %d Some · %d Major.",
+    count("No concerns"), count("Some concerns"), count("Major concerns")))
+}
+
+# The four review-wide questions: Yes / No / Not sure (the last one: Yes / No / None found).
+# The default answer behaves like the old unchecked box.
+question_labels <- c(
+  grey = "Did the search include trial registries and grey literature?",
+  pub_bias = "Is there earlier evidence of publication bias for this question?",
+  registration = "Were most included trials registered before they started?",
+  unpublished = "Did unpublished data you found agree with the published results?")
+
+read_answers <- function(grey = "unsure", pub_bias = "unsure", registration = "unsure",
+                         unpublished = "none") {
+  list(no_grey_lit = identical(grey, "no"), prior_pub_bias = identical(pub_bias, "yes"),
+       registration = identical(registration, "yes"),
+       unpub_consistent = identical(unpublished, "yes"))
+}
+
+# Scripted defaults are logical flags; FALSE or missing falls back to the default answer.
+write_answer <- function(flag, true_answer = "yes", default_answer = "unsure") {
+  if (isTRUE(as.logical(flag))) true_answer else default_answer
+}
+
+build_question <- function(ns, id, label, third = c("Not sure" = "unsure")) {
+  div(class = "segmented", radioButtons(ns(id), label, inline = TRUE, selected = third[[1]],
+    choices = c("Yes" = "yes", "No" = "no", third)))
+}
+
+build_why_popover <- function(id) {
+  tagList(
+    tags$button(type = "button", class = "review-link", popovertarget = id,
+                "Why these questions?"),
+    div(id = id, popover = "auto", class = "why-popover",
+      "Studies with unfavourable results are often left unpublished. Your answers tell us how",
+      "likely that is here, which sets the starting judgement for each comparison.")
+  )
+}
+
+value_of <- function(rows, d) rows[[review_cols[d]]]
 
 build_overview_body <- function(ns, d, rows, evidence, open = NULL, counts = NULL, global = "") {
   table <- build_overview_table(ns, d, rows, evidence, open, counts)
   switch(d,
     tagList(build_overview_shares(rows, lapply(evidence, `[[`, "rob"),
                                   "Contribution by risk of bias"), table),
-    div(id = ns("counts"),
-        table, actionButton(ns("confirm_counts"), "Confirm study counts", class = "btn-primary")),
+    tagList(table, build_rating_summary(value_of(rows, 2)),
+            actionButton(ns("confirm_reporting"), "Confirm reporting bias", class = "btn-default")),
     tagList(build_overview_shares(rows, lapply(evidence, `[[`, "indir"),
                                   "Contribution by indirectness"), table),
     table,

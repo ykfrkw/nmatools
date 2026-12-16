@@ -41,6 +41,15 @@ Two blocks of controls sit above the tables:
 
 ---
 
+> **What nmatools adds to ROB-MEN.** Three judgements are suggested automatically by
+> nmatools; the original ROB-MEN software leaves them to the reviewer. First, whether the
+> contribution from biased evidence is substantial, using a percentage-point threshold
+> (15 by default). Second, across-study bias: Egger's test when a comparison has 10 or more
+> studies, and your answers to the review-wide questions otherwise. Third, small-study
+> effects, judged by comparing the confidence intervals of the network meta-analysis and the
+> network meta-regression. Every suggestion can be changed, and the Word and Excel exports
+> carry a note saying so.
+
 ## 9.2 Group classification
 
 Each comparison is classified into one of three groups, which determines what is

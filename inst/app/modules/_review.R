@@ -62,7 +62,6 @@ explain_judgement <- function(domain, high = NA_real_, biased = NA_real_, crossi
 build_review_ui <- function(id) {
   ns <- NS(id)
   div(class = "review", id = ns("review"), 'data-undo' = ns("undo"),
-    tags$button(type = "button", class = "review-link shortcut-help", "Keyboard shortcuts"),
     tags$dialog(class = "shortcut-list", 'aria-label' = "Keyboard shortcuts",
       h3("Keyboard shortcuts"),
       p("Table · Arrow keys to move, Enter to open"),
@@ -83,7 +82,8 @@ build_review_ui <- function(id) {
           moduleC_conditions_ui(ROBMEN_MODULE_ID)
         }))
       })
-    ))
+    )),
+    tags$button(type = "button", class = "review-link shortcut-help", "Keyboard shortcuts")
   )
 }
 
@@ -121,6 +121,18 @@ sort_comparisons <- function(indices, confidence, sorted) {
 
 review_filters <- c("All", "Changed by you", "Very low or Low")
 
+# Flags for the marks that are actually drawn: a changed cell shows the pencil, not the dot.
+get_mark_flags <- function(value, automatic, open = NULL) {
+  changed <- value != automatic
+  open <- if (is.null(open)) rep(FALSE, length(value)) else open
+  list(has_changed = any(changed), has_open = any(!changed & open))
+}
+
+build_legend <- function(has_changed, has_open) {
+  parts <- c(if (has_changed) "✎ changed by you", if (has_open) "● needs your judgement")
+  if (length(parts)) p(paste(parts, collapse = " · "))
+}
+
 build_open_mark <- function() {
   span(class = "open-mark", role = "img", 'aria-label' = "Needs your judgement", "●")
 }
@@ -150,6 +162,13 @@ build_signals <- function(ns, rows, evidence, filter = "All", sorted = FALSE, op
       )
     }))
   })
+  shown <- do.call(rbind, lapply(indices, function(i) {
+    value <- unlist(rows[i, review_cols])
+    if (!nzchar(value[7])) value[7] <- rows$suggested_confidence[i]
+    data.frame(value, automatic = evidence[[i]]$auto, open = if (is.null(open)) FALSE else open[i, ] %in% TRUE)
+  }))
+  flags <- if (is.null(shown)) get_mark_flags(character(), character()) else
+    get_mark_flags(shown$value, shown$automatic, shown$open)
   tagList(
     h3("Confidence in each comparison"),
     if (nrow(rows) > 10) div(class = "review-filters",
@@ -164,14 +183,14 @@ build_signals <- function(ns, rows, evidence, filter = "All", sorted = FALSE, op
         tags$thead(tags$tr(tags$th("Comparison"), headers,
           tags$th('aria-sort' = if (sorted) "descending" else "none",
             tags$button(type = "button", 'data-sort' = ns("sort"),
-                        "Confidence (suggested)", if (sorted) "↓" else "↕"),
+                        "Confidence", if (sorted) "↓" else "↕"),
             if (n_unconfirmed > 0) tags$button(type = "button", class = "review-link header-action",
               onclick = sprintf("Shiny.setInputValue('%s',true,{priority:'event'})",
                                 ns("accept_all")), "Accept all suggested")))),
         tags$tbody(body)),
       if (!length(indices)) p("No comparisons match this filter.")
     ),
-    p("✎ changed by you · ● needs your judgement"),
+    build_legend(flags$has_changed, flags$has_open),
     p("CINeMA (Nikolakopoulou et al. 2020) · ROB-MEN (Chiocchia et al. 2021)")
   )
 }

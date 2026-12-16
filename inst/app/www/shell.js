@@ -98,14 +98,22 @@ $(document).on("click", ".judgement button", function() {
   });
 });
 
+// The overview renders after its tab opens, so retry until the target is visible.
 Shiny.addCustomMessageHandler("focusField", function(message) {
-  setTimeout(() => {
+  let tries = 0;
+  const attempt = () => {
     const field = document.getElementById(message.id);
-    if (!field) return;
+    if (!field || field.offsetParent === null) {
+      if (++tries < 30) setTimeout(attempt, 100);
+      return;
+    }
     field.scrollIntoView({block: "center"});
-    field.querySelector?.("input, select, button")?.focus();
-    if (field.matches("input, select")) field.focus();
-  }, 150);
+    const control = (message.focus && document.getElementById(message.focus)) ||
+      (field.matches("input, select, textarea, button") ? field :
+       field.querySelector("input, select, textarea, button"));
+    control?.focus({preventScroll: true});
+  };
+  attempt();
 });
 
 $(document).on("click", ".overview-table tbody tr", function(event) {
