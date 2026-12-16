@@ -2,6 +2,13 @@
 
 * ROB-MEN judgements now feed CINeMA Domain 2 and the report right after Run, without opening the ROB-MEN tab first (automatic ratings are used until the table inputs exist).
 
+## Accessibility
+
+* Text colours of the pastel CINeMA palette (High / No concerns, Low / Some
+  concerns, Not set / Not assessed) now meet WCAG AA contrast (4.5:1). This
+  changes judgement text in the app, exported Word/Excel tables and figures.
+  The app theme (Noto Sans, navy primary, 6px corners) follows docs/5s/DESIGN.md.
+
 ## Bayesian component NMA (from bcnma)
 
 * The standalone package bcnma (0.2.0, github.com/ykfrkw/bcnma) is merged

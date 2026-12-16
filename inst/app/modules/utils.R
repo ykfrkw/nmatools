@@ -95,11 +95,11 @@ ROBMEN_COLOURS <- c(
       "Not set"  = "#e8e8e8"
     ),
     conf_txt = c(
-      "High"     = "#238b21",
+      "High"     = "#1E5E2A",
       "Moderate" = "#01008b",
-      "Low"      = "#daa521",
+      "Low"      = "#6B4E00",
       "Very low" = "#8b0000",
-      "Not set"  = "#888888"
+      "Not set"  = "#55617A"
     ),
     # CINeMA domain ratings: No concerns→High, Some concerns→Low, Major concerns→Very low
     cinema = c(
@@ -109,10 +109,10 @@ ROBMEN_COLOURS <- c(
       "Not assessed"   = "#e8e8e8"
     ),
     cinema_txt = c(
-      "No concerns"    = "#238b21",
-      "Some concerns"  = "#daa521",
+      "No concerns"    = "#1E5E2A",
+      "Some concerns"  = "#6B4E00",
       "Major concerns" = "#8b0000",
-      "Not assessed"   = "#888888"
+      "Not assessed"   = "#55617A"
     )
   )
 )

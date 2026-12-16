@@ -43,9 +43,9 @@ parse_cinema <- function(cinema) {
 default_cinema_palette <- function() {
   list(
     "very low" = list(bg = "#e8d0d0", color = "#8b0000"),
-    "low"      = list(bg = "#f8edd7", color = "#daa521"),
+    "low"      = list(bg = "#f8edd7", color = "#6B4E00"),
     "moderate" = list(bg = "#cccce9", color = "#01008b"),
-    "high"     = list(bg = "#d7e8d3", color = "#238b21")
+    "high"     = list(bg = "#d7e8d3", color = "#1E5E2A")
   )
 }
 
