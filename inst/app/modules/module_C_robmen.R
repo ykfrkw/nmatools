@@ -640,7 +640,9 @@ make_robmen_row <- function(ns, comp, te, lo, hi, pct_t1, pct_t2,
     ),
     tags$td(style = "padding:4px 6px;",
       selectInput(ns(paste0("ov_robmen_", sid)), label = NULL,
-                  choices = ROBMEN_CHOICES, selected = robmen_auto, width = "120px")
+                  choices = ROBMEN_CHOICES, selected = robmen_auto, width = "120px"),
+      render_reason(ns(paste0("ov_robmen_", sid)), ns(paste0("ov_robmen_reason_", sid)),
+                    robmen_auto)
     )
   )
 }
@@ -904,6 +906,12 @@ moduleC_server <- function(id, processed_data, cinema_module,
     })
 
     # ------------------------------------------------------------------
+    observeEvent(contrib_threshold_pp(), {
+      record_decision(cinema_module$decision_log, "All comparisons",
+                      "Rule: ROB-MEN contribution threshold (pp)",
+                      "15", as.character(contrib_threshold_pp()))
+    })
+
     # Automation settings
     # ------------------------------------------------------------------
     # Outcome direction ("desirable": lower = better) from the Configuration
@@ -968,6 +976,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
     last_net_key       <- reactiveVal(NULL)
     nma_core_rv        <- reactiveVal(NULL)
 
+    # cinema_res() already waits for a fitted network. Keep its first valid event.
     observeEvent(cinema_res(), {
       cr <- tryCatch(cinema_res(), error = function(e) NULL)
       if (is.null(cr) || is.null(cr$net)) return()
@@ -999,7 +1008,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
           auto_egger_trigger(auto_egger_trigger() + 1)
         }
       }
-    }, ignoreNULL = TRUE, ignoreInit = TRUE)
+    }, ignoreNULL = TRUE)
 
     nma_core <- reactive({
       core <- nma_core_rv()
@@ -2759,7 +2768,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
           pct_fav_t1    = p1,
           pct_fav_t2    = p2
         )
-        ov_cur <- input[[paste0("ov_robmen_", sid)]]
+        ov_cur <- isolate(input[[paste0("ov_robmen_", sid)]])
         if (is.null(ov_cur) || !identical(ov_cur, ov_new)) {
           updateSelectInput(session, paste0("ov_robmen_", sid),
                             selected = ov_new)
@@ -2774,6 +2783,19 @@ moduleC_server <- function(id, processed_data, cinema_module,
     # (set_robmen) and Module D (summary / export). The remaining columns
     # make the "ROB-MEN evaluation" Word / Excel export a complete Table 5
     # instead of a two-column list.
+    observe({
+      auto <- robmen_auto_df()
+      req(!is.null(auto))
+      for (i in seq_len(nrow(auto))) {
+        sid <- safe_id(auto$comparison[i])
+        record_decision(
+          cinema_module$decision_log, auto$comparison[i], "ROB-MEN rating",
+          auto$robmen_auto[i], input[[paste0("ov_robmen_", sid)]],
+          input[[paste0("ov_robmen_reason_", sid)]] %||% ""
+        )
+      }
+    })
+
     robmen_results <- reactive({
       ne <- tryCatch(nma_estimates(), error = function(e) NULL)
       req(!is.null(ne))
@@ -2793,7 +2815,10 @@ moduleC_server <- function(id, processed_data, cinema_module,
         get_in <- function(prefix, auto_column) {
           robmen_input_or_auto(input[[paste0(prefix, sid)]], get_auto(auto_column))
         }
-        ov <- get_in("ov_robmen_", "robmen_auto")
+        ov <- resolve_rating(
+          get_auto("robmen_auto"), input[[paste0("ov_robmen_", sid)]],
+          input[[paste0("ov_robmen_reason_", sid)]]
+        )
         pb_row  <- if (!is.null(pb)) pb[pb$comparison == ne$comparison[i], , drop = FALSE] else NULL
         nmr_row <- if (!is.null(nmr)) nmr[nmr$comparison == ne$comparison[i], , drop = FALSE] else NULL
         p1 <- if (!is.null(pb_row) && nrow(pb_row) > 0) pb_row$pct_fav_t1[1] else NA_real_

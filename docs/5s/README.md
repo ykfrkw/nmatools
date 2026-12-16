@@ -14,6 +14,7 @@ Jesse James Garrett の「ユーザー体験の 5 段」に沿って設計し直
 | 4 | [Skeleton](04-skeleton.md) | 画面ごとの配置（ワイヤーフレーム） | 承認済み 0.3.0（100 点） |
 | 5 | [Surface](05-surface.md) | 見た目（色・文字・間隔・部品） | 承認済み 0.3.0（100 点） |
 | – | [DESIGN.md](DESIGN.md) | デザインシステム（Surface の決定の正本） | 承認済み 0.3.0 |
+| 6 | [第 1 期の実装計画](06-phase1-plan.md) | 第 1 期（確信度評価）を 6 つの PR に分ける計画と進み具合 | 実施中 |
 
 - 採点表：`ui-ux-designer` スキルの `references/5s-quality-checklist.md`（オーナーの手元にある共通の採点表）
 - 画像：`images/`（`current-*` は 2026-12-16 時点の画面、`wire-*` はワイヤーフレーム、`mock-*` は見本の画面）

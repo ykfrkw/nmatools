@@ -64,6 +64,7 @@ nma_theme <- bslib::bs_theme(
   "navbar-light-color"       = "#55617A"
 )
 
+source("modules/_decisions.R", encoding = "UTF-8")
 source("modules/utils.R",            encoding = "UTF-8")  # shared constants and helpers (load first)
 source("modules/_d1_sens_judge.R",   encoding = "UTF-8")  # pure RoB sensitivity flowchart (used by Module B)
 source("modules/_robmen_bg_plots.R", encoding = "UTF-8")  # pure forest/funnel builder (spec-13 phase 1; used by Module C)

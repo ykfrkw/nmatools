@@ -431,7 +431,7 @@ moduleB_server <- function(id, processed_data,
     # ------------------------------------------------------------------
     # Auto-computed domains (reactive)
     # ------------------------------------------------------------------
-    auto_domains <- reactive({
+    network_domains <- reactive({
       res  <- nma_result()
       req(!is.null(res), !is.null(res$net))
 
@@ -454,23 +454,6 @@ moduleB_server <- function(id, processed_data,
       } else {
         d1 <- compute_domain1_wsb(comps, contrib, df, d1_choice)
       }
-
-      # Domain 2: Reporting bias (from ROB-MEN or "Not assessed")
-      # lookup_robmen_rating() tries both "A vs B" and "B vs A" orderings.
-      rr <- robmen_ratings()
-      d2 <- data.frame(
-        comparison = comp_labels,
-        domain2    = sapply(comp_labels, function(cmp) {
-          rating <- lookup_robmen_rating(cmp, rr)
-          dplyr::recode(rating,
-            "Low risk"      = "No concerns",
-            "Some concerns" = "Some concerns",
-            "High risk"     = "Major concerns",
-            .default        = "Not assessed"
-          )
-        }),
-        stringsAsFactors = FALSE
-      )
 
       # Domain 3: Indirectness (contribution-weighted)
       d3 <- if ("indirectness" %in% names(df)) {
@@ -508,7 +491,7 @@ moduleB_server <- function(id, processed_data,
       })
 
       list(
-        d1 = d1, d2 = d2, d3 = d3, d4 = d4, d5 = d5, d6 = d6,
+        d1 = d1, d3 = d3, d4 = d4, d5 = d5, d6 = d6,
         comps = comps, net = net, contrib = contrib, nsplit = nsplit,
         df = df, model_type = model_type,
         evidence_type = evidence_type, n_studies = n_studies
@@ -516,8 +499,41 @@ moduleB_server <- function(id, processed_data,
     })
 
     # ------------------------------------------------------------------
+    # D2 sync must not rebuild the other input cards and erase their reasons.
+    auto_domains <- reactive({
+      ad <- network_domains()
+      comp_labels <- paste(ad$comps$t1, ad$comps$t2, sep = " vs ")
+      # Domain 2: Reporting bias (from ROB-MEN or "Not assessed")
+      # lookup_robmen_rating() tries both "A vs B" and "B vs A" orderings.
+      rr <- robmen_ratings()
+      ad$d2 <- data.frame(
+        comparison = comp_labels,
+        domain2    = sapply(comp_labels, function(cmp) {
+          rating <- lookup_robmen_rating(cmp, rr)
+          dplyr::recode(rating,
+            "Low risk"      = "No concerns",
+            "Some concerns" = "Some concerns",
+            "High risk"     = "Major concerns",
+            .default        = "Not assessed"
+          )
+        }),
+        stringsAsFactors = FALSE
+      )
+
+      ad
+    })
+
     # Effective cinema results: auto + manual overrides
     # ------------------------------------------------------------------
+    decision_log <- reactiveVal(new_decision_log())
+    algorithm <- reactiveVal("standard")
+    observeEvent(input$d1_judgement, {
+      methods <- c(average = "Average", majority = "Majority", highest = "Highest",
+                   sens = "Sensitivity-based")
+      record_decision(decision_log, "All comparisons", "Rule: D1 judgement",
+                      "Average", methods[[input$d1_judgement]])
+    })
+
     cinema_results <- reactive({
       ad    <- auto_domains()
       req(!is.null(ad))
@@ -542,14 +558,13 @@ moduleB_server <- function(id, processed_data,
       for (di in seq_along(dn)) {
         merged[[dn[di]]] <- sapply(seq_len(n), function(i) {
           ov <- input[[paste0(ov_prefix[di], "_", i)]]
-          if (!is.null(ov) && nzchar(ov)) ov else
-            auto_dfs[[di]][[auto_col[di]]][i]
+          reason <- input[[paste0("reason_d", di, "_", i)]]
+          resolve_rating(auto_dfs[[di]][[auto_col[di]]][i], ov, reason)
         })
       }
 
       # Suggested confidence (D1-D6, anti-double-counting)
-      # Algorithm is selected in Module D; use standard here as a baseline.
-      algo <- "standard"
+      algo <- algorithm()
       merged$suggested_confidence <- sapply(seq_len(n), function(i) {
         compute_auto_confidence(as.list(merged[i, ]), algorithm = algo)
       })
@@ -557,7 +572,8 @@ moduleB_server <- function(id, processed_data,
       # Final confidence: manual only
       merged$confidence <- sapply(seq_len(n), function(i) {
         conf <- input[[paste0("conf_", i)]]
-        if (!is.null(conf) && nzchar(conf)) conf else ""
+        reason <- input[[paste0("reason_", i)]]
+        resolve_rating(merged$suggested_confidence[i], conf, reason, confidence = TRUE)
       })
 
       # Downgrade reason (overall, from confidence panel)
@@ -626,42 +642,24 @@ moduleB_server <- function(id, processed_data,
     })
 
     # ------------------------------------------------------------------
-    # OUTPUT: Confidence rating selectors
-    # ------------------------------------------------------------------
-    output$confidence_ui <- renderUI({
-      cr <- cinema_results(); req(!is.null(cr))
-      comp_labels <- cr$merged$comparison
-      ev_types    <- cr$merged$evidence_type
-
-      make_conf_row <- function(i) {
-        fluidRow(style = "margin-bottom:4px;",
-          column(5, comp_labels[i],
-            span(style = "margin-left:6px; font-size:0.8em; color:#888;",
-                 paste0("(", ev_types[i], ")"))),
-          column(3,
-            selectInput(ns(paste0("conf_", i)), label = NULL,
-              choices = CONFIDENCE_CHOICES, selected = "", width = "100%")),
-          column(4,
-            textInput(ns(paste0("reason_", i)), label = NULL,
-              placeholder = "Reason for downgrading", width = "100%"))
-        )
+    observe({
+      ad <- auto_domains()
+      merged <- cinema_results()$merged
+      items <- c("D1: Within-study bias", "D2: Reporting bias", "D3: Indirectness",
+                 "D4: Imprecision", "D5: Heterogeneity", "D6: Incoherence")
+      for (i in seq_len(nrow(merged))) {
+        for (di in seq_along(items)) {
+          key <- paste0("d", di, "_", i)
+          choice <- input[[paste0("ov_", key)]]
+          if (is.null(choice)) next
+          automatic <- ad[[paste0("d", di)]][[paste0("domain", di)]][i]
+          record_decision(decision_log, merged$comparison[i], items[di], automatic,
+                          choice, input[[paste0("reason_", key)]] %||% "")
+        }
+        record_decision(decision_log, merged$comparison[i], "Confidence",
+                        merged$suggested_confidence[i], input[[paste0("conf_", i)]],
+                        merged$downgrade_reason[i])
       }
-
-      mixed_idx <- which(ev_types == "mixed")
-      indir_idx <- which(ev_types == "indirect")
-
-      tagList(
-        if (length(mixed_idx) > 0) tagList(
-          h5(style = "border-bottom:1px solid #ccc; padding-bottom:4px;",
-             "Mixed evidence"),
-          lapply(mixed_idx, make_conf_row)
-        ),
-        if (length(indir_idx) > 0) tagList(
-          h5(style = "margin-top:16px; border-bottom:1px solid #ccc; padding-bottom:4px;",
-             "Indirect evidence only"),
-          lapply(indir_idx, make_conf_row)
-        )
-      )
     })
 
     # ------------------------------------------------------------------
@@ -707,7 +705,7 @@ moduleB_server <- function(id, processed_data,
       res <- nma_result(); req(!is.null(res), !is.null(res$df))
       cm  <- get_contrib_matrix(res$contrib)
       req(!is.null(cm))
-      ad  <- auto_domains(); req(!is.null(ad))
+      ad  <- network_domains(); req(!is.null(ad))
 
       df    <- res$df
       comps <- ad$comps
@@ -786,7 +784,7 @@ moduleB_server <- function(id, processed_data,
       res <- nma_result(); req(!is.null(res), !is.null(res$df))
       cm  <- get_contrib_matrix(res$contrib)
       req(!is.null(cm))
-      ad  <- auto_domains(); req(!is.null(ad))
+      ad  <- network_domains(); req(!is.null(ad))
       df  <- res$df
       req("indirectness" %in% names(df))
 
@@ -859,11 +857,10 @@ moduleB_server <- function(id, processed_data,
     # D1 outputs
     # ------------------------------------------------------------------
     output$d1_override_ui <- renderUI({
-      ad <- auto_domains(); req(!is.null(ad))
-      cr <- cinema_results(); req(!is.null(cr))
+      ad <- network_domains(); req(!is.null(ad))
       comp_labels <- paste(ad$comps$t1, ad$comps$t2, sep = " vs ")
 
-      df <- cr$df
+      df <- ad$df
       # processed_data uses y/se (not TE/seTE) for the pairwise effect/SE.
       te_col <- if ("TE"   %in% names(df)) "TE"   else if ("y"  %in% names(df)) "y"  else NA_character_
       se_col <- if ("seTE" %in% names(df)) "seTE" else if ("se" %in% names(df)) "se" else NA_character_
@@ -883,7 +880,7 @@ moduleB_server <- function(id, processed_data,
       }
       sm_settings <- tryCatch(nma_settings()$effect_measure,
                               error = function(e) NULL)
-      sm_val <- pick_sm(cr$net$sm)
+      sm_val <- pick_sm(ad$net$sm)
       if (is.na(sm_val)) sm_val <- pick_sm(sm_settings)
       if (is.na(sm_val)) sm_val <- pick_sm(sm_get())
       if (is.na(sm_val)) sm_val <- ""
@@ -1027,7 +1024,7 @@ moduleB_server <- function(id, processed_data,
     # D3 outputs
     # ------------------------------------------------------------------
     output$d3_override_ui <- renderUI({
-      ad <- auto_domains(); req(!is.null(ad))
+      ad <- network_domains(); req(!is.null(ad))
       comp_labels <- paste(ad$comps$t1, ad$comps$t2, sep = " vs ")
       render_override_ui(ns, "ov_d3", comp_labels, ad$d3$domain3,
                          evidence_types = ad$evidence_type,
@@ -1038,8 +1035,8 @@ moduleB_server <- function(id, processed_data,
     # D4 per-comparison cards (Imprecision)
     # ------------------------------------------------------------------
     output$d4_cards <- renderUI({
-      cr <- cinema_results(); req(!is.null(cr))
-      ad <- auto_domains();   req(!is.null(ad))
+      ad <- network_domains();   req(!is.null(ad))
+      cr <- isolate(cinema_results())
       n  <- nrow(ad$comps)
       te_df <- cr$te_df
       em        <- sm_get()
@@ -1051,7 +1048,7 @@ moduleB_server <- function(id, processed_data,
       ci_unit   <- if (is_ratio) paste0(" (", em, " scale)") else ""
 
       render_domain_cards(
-        n, ad$comps, cr$merged$evidence_type, ad$d4$domain4, ns, "ov_d4",
+        n, ad$comps, ad$evidence_type, ad$d4$domain4, ns, "ov_d4",
         card_extra = function(i) {
           te <- te_df$TE[i]; lo <- te_df$lower[i]; hi <- te_df$upper[i]
           if (any(is.na(c(te, lo, hi)))) return(NULL)
@@ -1071,8 +1068,7 @@ moduleB_server <- function(id, processed_data,
     # D5 per-comparison cards (Heterogeneity)
     # ------------------------------------------------------------------
     output$d5_cards <- renderUI({
-      cr  <- cinema_results(); req(!is.null(cr))
-      ad  <- auto_domains();   req(!is.null(ad))
+      ad  <- network_domains();   req(!is.null(ad))
       n   <- nrow(ad$comps)
       net    <- ad$net
       has_pri <- !is.null(net$lower.predict) && is.matrix(net$lower.predict)
@@ -1084,7 +1080,7 @@ moduleB_server <- function(id, processed_data,
       ci_unit_5  <- if (is_ratio_5) paste0(" (", em_d5, ")") else ""
 
       render_domain_cards(
-        n, ad$comps, cr$merged$evidence_type, ad$d5$domain5, ns, "ov_d5",
+        n, ad$comps, ad$evidence_type, ad$d5$domain5, ns, "ov_d5",
         card_extra = function(i) {
           t1i <- ad$comps$t1[i]; t2i <- ad$comps$t2[i]
           lo_ci <- tryCatch(net$lower.random[t1i, t2i], error = function(e) NA_real_)
@@ -1108,8 +1104,8 @@ moduleB_server <- function(id, processed_data,
     # D6 per-comparison cards (Incoherence — fully auto-evaluated)
     # ------------------------------------------------------------------
     output$d6_cards <- renderUI({
-      cr     <- cinema_results(); req(!is.null(cr))
-      ad     <- auto_domains();   req(!is.null(ad))
+      ad     <- network_domains();   req(!is.null(ad))
+      cr <- isolate(cinema_results())
       n      <- nrow(ad$comps)
       nsplit <- ad$nsplit
       em_d6      <- sm_get()
@@ -1118,7 +1114,7 @@ moduleB_server <- function(id, processed_data,
       ci_unit_6  <- if (is_ratio_6) paste0(" (", em_d6, ")") else ""
 
       render_domain_cards(
-        n, ad$comps, cr$merged$evidence_type, ad$d6$domain6, ns, "ov_d6",
+        n, ad$comps, ad$evidence_type, ad$d6$domain6, ns, "ov_d6",
         reason_prefix  = "reason_d6",
         selected_vals  = ad$d6$domain6,
         card_extra = function(i) {
@@ -1157,7 +1153,7 @@ moduleB_server <- function(id, processed_data,
           idx  <- which(lbls == paste(t1i, t2i, sep = ":") |
                         lbls == paste(t2i, t1i, sep = ":"))
 
-          if (cr$merged$evidence_type[i] == "indirect") {
+          if (ad$evidence_type[i] == "indirect") {
             return(tagList(rating_badge_ui, path_text,
                            p(em("No direct evidence — global test used for D6."))))
           }
@@ -1210,6 +1206,10 @@ moduleB_server <- function(id, processed_data,
 
     return(list(
       cinema_results = cinema_results,
+      decision_log = decision_log,
+      algorithm = algorithm,
+      confidence_choice = function(i) input[[paste0("conf_", i)]],
+      input_id = ns,
       set_robmen     = set_robmen,
       go_to_domain1  = go_to_domain1,
       go_to_domain2  = go_to_domain2,
@@ -1760,10 +1760,9 @@ render_domain_cards <- function(n, comps, evidence_type, auto_vals,
         ),
         if (!is.null(reason_prefix)) {
           column(3,
-            textInput(
-              ns_func(paste0(reason_prefix, "_", i)), label = NULL,
-              placeholder = "Override reason",
-              width = "100%"
+            render_reason(
+              ns_func(paste0(ov_prefix, "_", i)),
+              ns_func(paste0(reason_prefix, "_", i)), rating
             )
           )
         }
@@ -1834,9 +1833,9 @@ render_override_ui <- function(ns_func, prefix, comp_labels, auto_vals,
           ),
           if (!is.null(reason_prefix)) {
             column(3,
-              textInput(
-                ns_func(paste0(reason_prefix, "_", i)), label = NULL,
-                placeholder = "Override reason", width = "100%"
+              render_reason(
+                ns_func(paste0(prefix, "_", i)),
+                ns_func(paste0(reason_prefix, "_", i)), rating
               )
             )
           }
