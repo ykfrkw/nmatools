@@ -35,10 +35,10 @@ ROBMEN_AUTOMATION_NOTE <- paste(
   "Note: three parts of this evaluation are suggested automatically by nmatools and are not",
   "part of the original ROB-MEN software, which leaves them to the reviewer: (1) substantial",
   "contribution from bias, judged against a percentage-point threshold (15 by default);",
-  "(2) across-study bias, judged with Egger's test when there are 10 or more studies and",
-  "from the review-wide answers otherwise; (3) small-study effects, judged by comparing the",
-  "confidence intervals of the network meta-analysis and the network meta-regression.",
-  "Each suggestion can be changed.")
+  "(2) across-study bias, judged from the review-wide answers, with Egger's test shown as",
+  "supporting information when there are 10 or more studies; (3) small-study effects, judged",
+  "by comparing the confidence intervals of the network meta-analysis and the network",
+  "meta-regression. Each suggestion can be changed.")
 
 # ----------------------------------------------------------------------------
 # write_landscape_table_docx

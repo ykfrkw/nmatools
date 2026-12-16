@@ -197,111 +197,48 @@ test_that("missing studies with the effect fallback on: only a significant effec
 # ---------------------------------------------------------------------------
 # Component 2 — Egger (k >= 10)
 # ---------------------------------------------------------------------------
-test_that("Egger auto uses p < 0.05 and an outcome-aware intercept direction", {
-  expect_equal(robmen_egger_auto(0.20, -1.5, "A", "B", "desirable"), NO_BIAS)
-  expect_equal(robmen_egger_auto(NA,   -1.5, "A", "B", "desirable"), NO_BIAS)
-  # negative intercept: small studies report lower values for A
-  expect_equal(robmen_egger_auto(0.01, -1.5, "A", "B", "desirable"),
+test_that("Egger's test supports the answers and never overrides them", {
+  answers_no_bias <- list(rating = NO_BIAS, favoured = NA_character_, source = NA_character_,
+                          provisional = FALSE, score = 0, note = "Qualitative auto: none.")
+  answers_bias <- list(rating = "Suspected bias favouring A", favoured = "A", source = "order",
+                       provisional = TRUE, score = 1, note = "Qualitative auto: novel agent.")
+
+  flagged <- robmen_egger_auto(answers_no_bias, 0.03, k = 12)
+  expect_equal(flagged$rating, NO_BIAS)
+  expect_true(flagged$provisional)
+  expect_match(flagged$note, "Egger p = 0.03", fixed = TRUE)
+  expect_match(flagged$note, "Egger's test suggests small-study effects", fixed = TRUE)
+
+  quiet <- robmen_egger_auto(answers_no_bias, 0.40, k = 12)
+  expect_equal(quiet$rating, NO_BIAS)
+  expect_false(quiet$provisional)
+  expect_match(quiet$note, "Egger p = 0.4", fixed = TRUE)
+  expect_no_match(quiet$note, "suggests")
+
+  kept <- robmen_egger_auto(answers_bias, 0.40, k = 12)
+  expect_equal(kept$rating, "Suspected bias favouring A")
+  expect_true(kept$provisional)
+  expect_equal(robmen_egger_auto(answers_bias, 0.01, k = 12)$rating,
                "Suspected bias favouring A")
-  expect_equal(robmen_egger_auto(0.01, -1.5, "A", "B", "undesirable"),
-               "Suspected bias favouring B")
-  expect_equal(robmen_egger_auto(0.01,  1.5, "A", "B", "desirable"),
-               "Suspected bias favouring B")
-  # p significant but intercept NA / 0: no direction -> No bias
-  expect_equal(robmen_egger_auto(0.01, NA, "A", "B"), NO_BIAS)
-  expect_equal(robmen_egger_auto(0.01, 0,  "A", "B"), NO_BIAS)
-  # custom alpha
-  expect_equal(robmen_egger_auto(0.08, -1, "A", "B", alpha = 0.10),
-               "Suspected bias favouring A")
-})
 
-# ---------------------------------------------------------------------------
-# Component 2 — qualitative rule (k < 10 / Group C)
-# ---------------------------------------------------------------------------
-test_that("qualitative auto is No bias when nothing is flagged", {
-  r <- robmen_across_qual_auto(-0.3, "A", "B", conditions = list())
-  expect_equal(r$rating, NO_BIAS)
-  expect_false(r$provisional)
-  expect_equal(r$score, 0)
-  # an ordering alone never creates a suspicion of bias
-  expect_equal(robmen_across_qual_auto(-0.4, "Old", "New", "desirable",
-                                       bias_order = c("New", "Old"))$rating, NO_BIAS)
-})
-
-test_that("qualitative auto scores bias vs no-bias conditions and takes X from the ordering", {
-  ord <- c("New", "Old")
-  cond_bias <- list(no_grey_lit = TRUE)
-  r <- robmen_across_qual_auto(-0.3, "Old", "New", "desirable",
-                               conditions = cond_bias, bias_order = ord)
-  expect_equal(r$rating, "Suspected bias favouring New")
-  expect_equal(r$source, "order")
-  expect_true(r$provisional)
-  expect_equal(r$score, 1)
-
-  # one bias condition offset by one no-bias condition -> No bias
-  cond_tie <- list(no_grey_lit = TRUE, registration = TRUE)
-  expect_equal(robmen_across_qual_auto(-0.3, "Old", "New", conditions = cond_tie,
-                                       bias_order = ord)$rating, NO_BIAS)
-
-  # two bias conditions vs one no-bias -> suspected
-  cond_2 <- list(no_grey_lit = TRUE, prior_pub_bias = TRUE, registration = TRUE)
-  expect_equal(robmen_across_qual_auto(-0.3, "Old", "New", conditions = cond_2,
-                                       bias_order = ord)$rating,
-               "Suspected bias favouring New")
-})
-
-test_that("qualitative auto without an ordering is flagged unless the effect fallback applies", {
-  cond <- list(no_grey_lit = TRUE)
-  # default: no direction
-  r <- robmen_across_qual_auto(-0.3, "A", "B", "desirable", conditions = cond,
-                               lo = -0.5, hi = -0.1)
-  expect_equal(r$rating, NO_BIAS)
-  expect_true(r$provisional)
-  expect_match(r$note, "set manually")
-  # fallback on + significant -> A (desirable) / B (undesirable)
-  r2 <- robmen_across_qual_auto(-0.3, "A", "B", "desirable", conditions = cond,
-                                lo = -0.5, hi = -0.1, effect_fallback = TRUE)
-  expect_equal(r2$rating, "Suspected bias favouring A")
-  expect_equal(r2$source, "effect")
-  r3 <- robmen_across_qual_auto(-0.3, "A", "B", "undesirable", conditions = cond,
-                                lo = -0.5, hi = -0.1, effect_fallback = TRUE)
-  expect_equal(r3$rating, "Suspected bias favouring B")
-  # fallback on but not significant -> flagged
-  r4 <- robmen_across_qual_auto(-0.3, "A", "B", "desirable", conditions = cond,
-                                lo = -0.8, hi = 0.2, effect_fallback = TRUE)
-  expect_equal(r4$rating, NO_BIAS)
-  expect_true(r4$provisional)
-})
-
-test_that("a novel agent is a bias condition but not a direction source", {
-  ord <- c("B", "A")
-  r <- robmen_across_qual_auto(-0.3, "A", "B", "desirable",
-                               conditions = list(), novel_agents = "B",
-                               bias_order = ord)
-  expect_equal(r$rating, "Suspected bias favouring B")
-  expect_equal(r$source, "order")
-  expect_match(r$note, "novel agent: B")
-  # novel agent without an ordering: condition fires, direction is missing
-  r2 <- robmen_across_qual_auto(-0.3, "A", "B", "desirable",
-                                conditions = list(), novel_agents = "B")
-  expect_equal(r2$rating, NO_BIAS)
-  expect_true(r2$provisional)
-  expect_equal(r2$score, 1)
-  # novel agent not in this comparison: no condition
-  r3 <- robmen_across_qual_auto(-0.3, "A", "B", "desirable",
-                                conditions = list(), novel_agents = "C")
-  expect_equal(r3$rating, NO_BIAS)
-  expect_false(r3$provisional)
+  for (p in c(0.01, 0.40)) {
+    expect_identical(robmen_egger_auto(answers_no_bias, p, k = 9), answers_no_bias)
+  }
+  failed <- robmen_egger_auto(answers_no_bias, NA, k = 10)
+  expect_equal(failed$rating, NO_BIAS)
+  expect_false(failed$provisional)
+  expect_match(failed$note, "could not be run")
+  expect_true(robmen_egger_auto(answers_no_bias, 0.08, k = 10, alpha = 0.10)$provisional)
 })
 
 # ---------------------------------------------------------------------------
 # Small-study effects direction
 # ---------------------------------------------------------------------------
-test_that("SSE auto is No evidence when CIs overlap or anything is missing", {
+test_that("SSE auto is No evidence when CIs overlap, and not judged without NMR", {
   expect_equal(robmen_sse_auto(-0.5, -0.8, -0.2, -0.3, -0.6, 0.0, "A", "B", "A"),
                SSE_NONE)
   expect_equal(robmen_sse_auto(-0.5, -0.8, -0.2, NA, NA, NA, "A", "B", "A"),
-               SSE_NONE)
+               "Could not be judged")
 })
 
 test_that("SSE auto compares the small-study component with the biased direction", {

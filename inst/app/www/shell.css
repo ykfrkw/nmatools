@@ -254,11 +254,16 @@ body > .container-fluid { padding: 0 24px; }
 .overview-table tbody tr { cursor: pointer; }
 .overview-table .shiny-input-container { margin: 0; }
 .overview-table input[type=number] { width: 80px; }
-.review [id$="-confirm_reporting"] { margin-top: 8px; height: 36px; padding: 0 16px;
+.review [id$="-confirm_reporting"], .review [id$="-confirm_ratings"] {
+  margin-top: 8px; height: 36px; padding: 0 16px;
   font-weight: 600; color: var(--ink); background: white; border: 1px solid var(--line);
   border-radius: var(--radius); }
 .overview-summary { margin: 16px 0 0; font-size: 13px; color: var(--sub); }
 .overview-block > h3 { margin-top: 0; }
+.ratings-block { margin-top: 32px; }
+.ratings-block td div + div { font-size: 13px; color: var(--sub); }
+.suggested-tag { display: inline-block; margin-left: 6px; padding: 0 6px; font-size: 11px;
+  color: var(--sub); border: 1px solid var(--line); border-radius: var(--radius); }
 .segmented { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .segmented .form-group { display: flex; width: 100%; align-items: center; margin: 4px 0;
   justify-content: space-between; gap: 16px; }
