@@ -1,5 +1,8 @@
 # nmatools 0.3.0 (development)
 
+* The `cinema()` app now highlights keyboard focus, enlarges small click targets
+  and respects reduced motion. Calculations lasting over 300 ms show a progress
+  bar and a “Calculating…” message while outputs being updated dim.
 * Behaviour change: an NMA estimate counts as "indirect" when no study compares the two
   treatments directly. Before, every estimate was treated as mixed (netsplit() lists every pair,
   also pairs without studies), so the indirect-only branches of the ROB-MEN rating never applied.

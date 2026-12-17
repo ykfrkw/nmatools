@@ -1,3 +1,59 @@
+// The shell manages progress indicators, panels and keyboard navigation in review.
+$(function() {
+  const pill = document.createElement("div");
+  pill.className = "nma-busy-pill";
+  pill.setAttribute("role", "status");
+  document.body.appendChild(pill);
+
+  // The analysis runs as a chain of flushes, so Shiny reports idle for a few
+  // milliseconds between steps. Showing waits SHOW_DELAY of continuous work;
+  // hiding waits HIDE_GRACE, and a new busy inside the grace keeps the display.
+  const SHOW_DELAY = 300;
+  const HIDE_GRACE = 250;
+  let showTimer = null;
+  let hideTimer = null;
+  let isShown = false;
+  let runButton;
+  $(document).on("click", ".run-row .btn-primary", function() {
+    runButton = this;
+  });
+
+  function show() {
+    showTimer = null;
+    if (hideTimer) return; // Shiny went idle meanwhile; nothing to show
+    isShown = true;
+    document.documentElement.classList.add("nma-busy");
+    pill.textContent = "Calculating…";
+    runButton?.setAttribute("aria-busy", "true");
+  }
+
+  function hide() {
+    window.clearTimeout(showTimer);
+    showTimer = null;
+    hideTimer = null;
+    isShown = false;
+    document.documentElement.classList.remove("nma-busy");
+    pill.textContent = "";
+    runButton?.removeAttribute("aria-busy");
+    runButton = null;
+  }
+
+  function busy() {
+    window.clearTimeout(hideTimer);
+    hideTimer = null;
+    if (isShown || showTimer) return;
+    showTimer = window.setTimeout(show, SHOW_DELAY);
+  }
+
+  $(document).on("shiny:busy", busy);
+  $(document).on("shiny:idle", function() {
+    window.clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(hide, HIDE_GRACE);
+  });
+  $(document).on("shiny:disconnected", hide);
+  if (document.documentElement.classList.contains("shiny-busy")) busy();
+});
+
 function togglePanel(button) {
   const panel = document.getElementById(button.getAttribute("aria-controls"));
   panel.hidden = !panel.hidden;

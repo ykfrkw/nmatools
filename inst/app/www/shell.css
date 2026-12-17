@@ -1,4 +1,7 @@
+/* The app shell owns layout, controls, keyboard focus and progress feedback. */
 :root {
+  color-scheme: light;
+  --target-min: 24px;
   --panel: #F3F7FB;
   --pale: #D9EAF6;
   --ink: #15233A;
@@ -43,7 +46,21 @@ body > .container-fluid { padding: 0 24px; }
 }
 .stage-button.done { color: var(--ink); }
 .stage-button:enabled:hover, .data-layout .btn:hover { border-color: var(--primary); }
-:focus-visible { outline: 2px solid var(--primary); }
+/* Override Bootstrap and Selectize focus shadows, including nested controls. */
+:focus-visible,
+.selectize-input.focus,
+.segmented input:focus-visible + span,
+.export-layout nav label:has(input:focus-visible) {
+  outline: 2px solid var(--primary) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
+}
+
+button, .btn-sm, .btn-xs, .btn-icon, .icon-button,
+.dataTables_wrapper .paginate_button, .dt-container .dt-paging-button {
+  min-height: var(--target-min);
+  min-width: var(--target-min);
+}
 
 .data-layout {
   display: grid;
@@ -113,7 +130,11 @@ body > .container-fluid { padding: 0 24px; }
 }
 @keyframes spin-step { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  #running .active::before, .loading-evidence::before { animation: none; }
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .review h2 { font-size: 18px; font-weight: 600; margin: 8px 0; }
@@ -134,7 +155,7 @@ body > .container-fluid { padding: 0 24px; }
 .changed, .open-mark { position: absolute; top: 0; right: 4px; color: var(--primary); }
 .open-mark { font-size: 14px; line-height: 1.3; }
 .signals button { cursor: pointer; border-radius: var(--radius); }
-.signals button:hover, .signals button:focus {
+.signals button:hover {
   outline: 2px solid var(--primary); outline-offset: -2px;
 }
 .signal-tip {
@@ -219,8 +240,61 @@ body > .container-fluid { padding: 0 24px; }
   border-radius: 50%; background: var(--primary);
 }
 
-/* Saved cells update in place; the default recalculation fade reads as a reload. */
+/* Wait for the shell timer before dimming, including in-place review updates. */
+html:not(.nma-busy) .recalculating { opacity: 1; }
+html.nma-busy .recalculating { opacity: 0.35; }
+/* Saved review cells update in place; a fade there reads as a reload. */
 .review .shiny-html-output.recalculating { opacity: 1; }
+
+/* Busy bar: a pale track across the top with a navy segment sliding along it.
+   The track alone already says "working" when motion is reduced. */
+.nma-busy body::before,
+.nma-busy body::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  height: 3px;
+  z-index: 1950;
+  pointer-events: none;
+}
+.nma-busy body::before { left: 0; right: 0; background: var(--pale); }
+.nma-busy body::after { left: 0; width: 100%; background: var(--primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .nma-busy body::after { width: 30%; animation: busy-slide 1.1s ease-in-out infinite; }
+}
+@keyframes busy-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(333%); }
+}
+
+.nma-busy-pill:not(:empty) {
+  position: fixed;
+  top: 64px; /* just below the 56px header, clear of the stage buttons */
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1955;
+  pointer-events: none;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: white;
+  background: var(--primary);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
+.nma-busy-pill:not(:empty)::before, .run-row .btn[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 8px;
+  vertical-align: -0.15em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin-step .8s linear infinite;
+}
 
 .review-queue {
   display: flex; gap: 24px; align-items: flex-start; justify-content: space-between;
@@ -284,7 +358,6 @@ body > .container-fluid { padding: 0 24px; }
 .segmented .radio-inline + .radio-inline span { border-left: 0; }
 .segmented input:checked + span { background: var(--primary); border-color: var(--primary);
   color: white; }
-.segmented input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 1px; }
 .why-popover { max-width: 320px; padding: 12px 16px; border: 1px solid var(--line);
   border-radius: var(--radius); font-size: 13px; color: var(--ink); }
 .share-rows { margin-bottom: 24px; max-width: 720px; }
@@ -313,7 +386,6 @@ body > .container-fluid { padding: 0 24px; }
 .export-layout nav label:has(input:checked) {
   background: var(--pale); border-color: var(--primary); color: var(--primary); font-weight: 600;
 }
-.export-layout nav label:has(input:focus-visible) { outline: 2px solid var(--primary); }
 .export-layout nav input { position: absolute; opacity: 0; }
 .export-centre { min-width: 0; }
 .export-centre .shiny-plot-output, .export-centre img { max-width: 100%; }
