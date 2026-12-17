@@ -54,12 +54,44 @@ $(function() {
   if (document.documentElement.classList.contains("shiny-busy")) busy();
 });
 
-function togglePanel(button) {
-  const panel = document.getElementById(button.getAttribute("aria-controls"));
-  panel.hidden = !panel.hidden;
-  button.setAttribute("aria-expanded", String(!panel.hidden));
+let drawerOpener = null;
+
+function setDrawer(open, opener) {
+  const drawer = document.getElementById("drawer");
+  if (drawer.hidden !== open) return;
+  drawer.hidden = !open;
+  document.getElementById("advanced").setAttribute("aria-expanded", String(open));
   window.dispatchEvent(new Event("resize"));
+  if (open) {
+    drawerOpener = opener || document.getElementById("advanced");
+    drawer.querySelector("input, select, button")?.focus({preventScroll: true});
+  } else {
+    // Focus goes back to whatever opened the drawer.
+    (drawerOpener || document.getElementById("advanced")).focus();
+    drawerOpener = null;
+  }
 }
+
+function openDrawer(opener) { setDrawer(true, opener); }
+function closeDrawer() { setDrawer(false); }
+function togglePanel(button) {
+  setDrawer(document.getElementById("drawer").hidden, button);
+}
+
+// A click anywhere outside the drawer, or Esc, closes it.
+document.addEventListener("click", function(event) {
+  const drawer = document.getElementById("drawer");
+  if (!drawer || drawer.hidden || !document.contains(event.target)) return;
+  if (event.target.closest("#drawer, [data-opens-drawer], .selectize-dropdown, .modal")) return;
+  setDrawer(false);
+});
+document.addEventListener("keydown", function(event) {
+  const drawer = document.getElementById("drawer");
+  if (event.key !== "Escape" || !drawer || drawer.hidden) return;
+  if (event.target.closest?.(".selectize-control.dropdown-active")) return;
+  event.preventDefault();
+  setDrawer(false);
+});
 
 Shiny.addCustomMessageHandler("analysisStep", function(step) {
   const overlay = document.getElementById("running");
@@ -294,3 +326,17 @@ $(document).on("keydown", function(event) {
   if (form) next?.click();
   else focusSignal(next);
 });
+
+// The rotation slider follows the pointer: the figure is redrawn about every 60 ms while
+// dragging. With "reduce motion" the redraw waits for the pause, so nothing flickers.
+// Patched at load: Shiny reads the policy when it binds the slider.
+(function() {
+  const binding = Shiny.inputBindings.bindingNames["shiny.sliderInput"]?.binding;
+  if (!binding) return;
+  const original = binding.getRatePolicy.bind(binding);
+  binding.getRatePolicy = function(el) {
+    if (!el.id.endsWith("netgraph_rotate")) return original(el);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return {policy: reduce ? "debounce" : "throttle", delay: reduce ? 250 : 60};
+  };
+})();

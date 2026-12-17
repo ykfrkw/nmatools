@@ -96,12 +96,13 @@ ui <- fluidPage(
     tags$nav(uiOutput("steps"), `aria-label` = "Analysis stages"),
     tags$button(type = "button", class = "btn btn-default", "⚙ Advanced",
                 id = "advanced", `aria-controls` = "drawer", `aria-expanded` = "false",
-                onclick = "togglePanel(this)")
+                onclick = "togglePanel(this)", `data-opens-drawer` = NA)
   ),
   tags$aside(id = "drawer", hidden = NA,
     tags$button(type = "button", class = "btn btn-default", "Close",
-                onclick = "document.getElementById('advanced').click()"),
+                onclick = "closeDrawer()"),
     h2("Advanced settings"),
+    moduleA_settings_ui("module_a"),
     moduleA_advanced_ui("module_a"),
     moduleC_settings_ui("module_c"),
     moduleD_algorithm_ui("module_d")

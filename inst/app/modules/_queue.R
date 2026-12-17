@@ -112,17 +112,66 @@ accept_suggestions <- function(confirmed, log, comparisons, suggested, time, dom
   list(confirmed = add_confirmed(confirmed, domain, comparisons), log = rbind(log, entries))
 }
 
-build_queue_ui <- function(ns, queue) {
+# Steps keep this order whatever the order in which they first appeared.
+queue_titles <- c(R1 = "Missing-evidence answers", R3 = "Reporting bias ratings",
+                  R6 = "Risk of bias rule", R7 = "Indirectness rule",
+                  R4 = "Clinically important effect size (δ)", R5 = "Final confidence")
+
+# Every step seen since the run: pending ones come from the queue, the rest are done.
+build_queue_steps <- function(queue, seen_kinds) {
+  kinds <- intersect(names(queue_titles), union(seen_kinds, queue$kind))
+  data.frame(kind = kinds, title = unname(queue_titles[kinds]),
+             is_done = !kinds %in% queue$kind, stringsAsFactors = FALSE)
+}
+
+build_queue_ui <- function(ns, queue, seen_kinds = character()) {
+  steps <- build_queue_steps(queue, seen_kinds)
+  n_done <- sum(steps$is_done)
   is_done <- nrow(queue) == 0
+  pending_index <- 0L
   open_item <- function(i) {
-    tags$li(tags$button(type = "button", class = "review-link", queue$label[i],
-      onclick = sprintf("Shiny.setInputValue('%s',%d,{priority:'event'})", ns("queue_open"), i)))
+    if (steps$is_done[i]) {
+      return(tags$li(class = "queue-done",
+        span(class = "queue-mark", `aria-hidden` = "true", "✓"),
+        span(steps$title[i]), span(class = "visually-hidden", " (done)")))
+    }
+    pending_index <<- pending_index + 1L
+    index <- pending_index
+    is_current <- index == 1L
+    tags$li(class = if (is_current) "queue-current",
+      `aria-current` = if (is_current) "step",
+      span(class = "queue-mark", `aria-hidden` = "true", if (is_current) "▶" else "○"),
+      tags$button(type = "button", class = "review-link", queue$label[index],
+        onclick = sprintf("Shiny.setInputValue('%s',%d,{priority:'event'})",
+                          ns("queue_open"), index)))
   }
+  next_label <- if (is_done) "Go to figures →" else paste0("Next: ", steps$title[!steps$is_done][1], " →")
   div(class = "review-queue",
-    div(h3("Needs your judgement"),
-      if (is_done) p("All judgements made.")
-      else tags$ol(lapply(seq_len(nrow(queue)), open_item))),
-    actionButton(ns("next_item"), if (is_done) "Go to figures →" else "Next item →",
-                 class = "btn-primary")
+    div(class = "queue-head", h3("Needs your judgement"),
+      if (nrow(steps)) span(class = "queue-progress", role = "status",
+        sprintf("%d of %d done", n_done, nrow(steps)))),
+    if (nrow(steps)) tags$progress(value = n_done, max = nrow(steps),
+                                   `aria-label` = "Review progress"),
+    tags$ol(class = "queue-steps", lapply(seq_len(nrow(steps)), open_item)),
+    if (is_done) p(class = "queue-complete", "All judgements made. Next, choose the figures to export."),
+    actionButton(ns("next_item"), next_label, class = "btn-primary")
   )
+}
+
+# Shown above an item opened from the list, so the person knows where they are in the sequence.
+build_walk_step <- function(queue, seen_kinds) {
+  steps <- build_queue_steps(queue, seen_kinds)
+  if (!nrow(queue) || !nrow(steps)) return(NULL)
+  position <- sum(steps$is_done) + 1L
+  div(class = "walk-step", role = "status",
+    strong(sprintf("Step %d of %d", position, nrow(steps))),
+    span(steps$title[!steps$is_done][1]),
+    span(class = "walk-hint", "The next step opens when you finish this one."))
+}
+
+# What to do when the queue changes: keep walking to the next open step, or finish.
+get_walk_action <- function(is_walking, queue) {
+  if (!isTRUE(is_walking)) return(NULL)
+  if (nrow(queue) == 0) return(list(action = "finish"))
+  list(action = "open", target = queue$target[1])
 }

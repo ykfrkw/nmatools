@@ -54,8 +54,8 @@ moduleB_server <- function(id, processed_data,
     # ------------------------------------------------------------------
     # Settings accessors — single source of truth is Module A's
     # nma_settings reactive. Effect measure / reference treatment /
-    # model type are configured on the Configuration tab; δ lives on
-    # the Imprecision overview; D1 and D3 rules live on their own overviews.
+    # model type are configured on the Configuration tab; δ lives in
+    # the Advanced settings drawer (Module A); D1 and D3 rules live on their own overviews.
     # ------------------------------------------------------------------
     cur_settings <- function() {
       tryCatch(nma_settings(), error = function(e) NULL)
@@ -81,12 +81,9 @@ moduleB_server <- function(id, processed_data,
       r
     }
     delta_get <- function() {
-      d <- input$delta
-      if (is.null(d) || is.na(d)) {
-        s <- cur_settings()
-        d <- if (!is.null(s)) s$delta else NULL
-      }
-      d %||% 0.2
+      s <- cur_settings()
+      d <- if (!is.null(s)) s$delta else NULL
+      if (is.null(d) || is.na(d)) 0.2 else d
     }
 
     # Sync D-tab judgement inputs from Module A's nma_settings when run
@@ -95,8 +92,6 @@ moduleB_server <- function(id, processed_data,
       observeEvent(run_trigger(), {
         s <- cur_settings()
         if (is.null(s)) return()
-        if (!is.null(s$delta) && !is.na(s$delta))
-          updateNumericInput(session, "delta",          value    = s$delta)
         if (!is.null(s$agg_rule)) {
           updateSelectInput(session, "d3_agg_rule",     selected = s$agg_rule)
           updateSelectInput(session, "d1_judgement",    selected = s$agg_rule)
@@ -109,15 +104,6 @@ moduleB_server <- function(id, processed_data,
           updateSelectInput(session, "d1_judgement",    selected = "sens")
         if (!is.null(s$sens_inf_thresh) && !is.na(s$sens_inf_thresh))
           updateNumericInput(session, "sens_inf_thresh", value   = s$sens_inf_thresh)
-      }, ignoreNULL = TRUE, ignoreInit = TRUE)
-
-      # Keep D4's delta in sync whenever the user changes effect measure on
-      # the Configuration tab (without having to re-run the analysis), so
-      # the per-measure default flows through immediately.
-      observeEvent(cur_settings()$delta, {
-        s <- cur_settings()
-        if (is.null(s) || is.null(s$delta) || is.na(s$delta)) return()
-        updateNumericInput(session, "delta", value = s$delta)
       }, ignoreNULL = TRUE, ignoreInit = TRUE)
     }
 
@@ -367,6 +353,8 @@ moduleB_server <- function(id, processed_data,
       questions_confirmed(FALSE)
       delta_applied(FALSE)
       rules_applied(character())
+      queue_seen(character())
+      walking(FALSE)
       back_to_table()
     }, ignoreInit = TRUE, priority = 90)
 
@@ -517,6 +505,7 @@ moduleB_server <- function(id, processed_data,
     })
 
     observeEvent(input$back, {
+      walking(FALSE)
       if (identical(input$view, "detail")) leave_detail(confirm_destination(origin()))
       else back_to_table()
     })
@@ -535,6 +524,7 @@ moduleB_server <- function(id, processed_data,
     observeEvent(input$open, {
       x <- unlist(input$open, use.names = FALSE)
       req(is.numeric(x), length(x) == 2, x[2] %in% 1:7)
+      walking(FALSE)
       if (x[1] == 0 && x[2] <= 6) show_view(paste0("d", x[2]))
       else open_detail(as.integer(x))
     })
@@ -596,7 +586,29 @@ moduleB_server <- function(id, processed_data,
                          is_rule_pending("d1", input$d1_judgement),
                          is_rule_pending("d3", input$d3_agg_rule))
     })
-    output$queue <- renderUI(build_queue_ui(ns, review_queue()))
+    # Steps seen since the run, so answered ones stay in the list with a tick.
+    queue_seen <- reactiveVal(character())
+    walking <- reactiveVal(FALSE)
+    observeEvent(delta_get(), delta_applied(FALSE), ignoreInit = TRUE)
+    observeEvent(review_queue(), {
+      queue_seen(union(queue_seen(), review_queue()$kind))
+    }, ignoreInit = FALSE)
+    output$queue <- renderUI(build_queue_ui(ns, review_queue(), queue_seen()))
+    output$walk_step <- renderUI({
+      req(walking(), !identical(input$view, "table"))
+      build_walk_step(review_queue(), queue_seen())
+    })
+    # While the person works through the list, an answered step moves on to the next one.
+    observeEvent(review_queue(), {
+      step <- get_walk_action(walking(), review_queue())
+      req(step)
+      if (step$action == "finish") {
+        walking(FALSE)
+        back_to_table()
+      } else {
+        open_target(step$target)
+      }
+    }, ignoreInit = TRUE, priority = -5)
     output$signals <- renderUI({
       comparisons <- comparison_labels()
       open <- get_open_marks(comparisons, reporting_open(), unconfirmed())
@@ -618,6 +630,7 @@ moduleB_server <- function(id, processed_data,
     observeEvent(input$queue_open, {
       queue <- review_queue()
       req(input$queue_open %in% seq_len(nrow(queue)))
+      walking(TRUE)
       open_target(queue$target[input$queue_open])
     })
     observeEvent(input$next_item, {
@@ -625,35 +638,13 @@ moduleB_server <- function(id, processed_data,
       if (nrow(queue) == 0) {
         if (!is.null(go_to_export)) go_to_export()
       } else {
+        walking(TRUE)
         open_target(queue$target[1])
       }
     })
     observeEvent(input$confirm_reporting, {
       counts_confirmed(TRUE)
       questions_confirmed(TRUE)
-    })
-    # One δ drives domains 4-6; the copies on the other overviews follow it.
-    for (d in 5:6) local({
-      mirror <- paste0("delta_d", d)
-      is_first <- TRUE
-      observeEvent(input[[mirror]], {
-        value <- input[[mirror]]
-        # The first value is the page default, not an edit.
-        if (is_first) {
-          is_first <<- FALSE
-          return()
-        }
-        if (!is.null(value) && !is.na(value) && !identical(value, input$delta)) {
-          updateNumericInput(session, "delta", value = value)
-        }
-      })
-    })
-    observeEvent(input$delta, {
-      for (mirror in c("delta_d5", "delta_d6")) {
-        if (!identical(input[[mirror]], input$delta)) {
-          updateNumericInput(session, mirror, value = input$delta)
-        }
-      }
     })
     for (d in 1:6) local({
       domain <- d
@@ -739,6 +730,10 @@ moduleB_server <- function(id, processed_data,
            changes = review$changes,
            n_provisional = length(intersect(provisional(), reporting_open())))
     }
+    for (d in 4:6) local({
+      domain <- d
+      output[[paste0("delta_note_d", domain)]] <- renderUI(build_delta_note(delta_get(), sm_get()))
+    })
     for (d in 1:6) local({
       domain <- d
       output[[paste0("ov", domain)]] <- renderUI({

@@ -297,13 +297,12 @@ html.nma-busy .recalculating { opacity: 0.35; }
 }
 
 .review-queue {
-  display: flex; gap: 24px; align-items: flex-start; justify-content: space-between;
+  display: flex; flex-direction: column; gap: 8px; align-items: stretch;
   background: var(--panel); border-radius: var(--radius); padding: 16px; margin-bottom: 24px;
 }
 .review-queue ol { margin: 0; padding-left: 20px; }
-.review-queue li { margin: 4px 0; }
 .review-queue .btn-primary {
-  flex: none; height: 36px; padding: 0 16px; font-weight: 600; color: white;
+  flex: none; align-self: flex-start; height: 36px; padding: 0 16px; font-weight: 600; color: white;
   background: var(--primary); border-color: var(--primary); border-radius: var(--radius);
 }
 .signals thead .header-action {
@@ -410,3 +409,37 @@ html.nma-busy .recalculating { opacity: 0.35; }
 }
 .export-citations { margin-top: 32px; color: var(--sub); font-size: 13px; }
 .export-citations a { color: #2D6FA3; }
+
+/* Settings drawer: one column, thresholds live here only. */
+#drawer .settings-grid { grid-template-columns: 1fr; margin-bottom: 24px; }
+.settings-summary { margin-top: 24px; justify-content: space-between; }
+
+/* Review queue: progress, ticks and the current step. */
+.queue-head h3 { margin: 0; }
+.queue-head { display: flex; justify-content: space-between; align-items: baseline; }
+.queue-progress { color: var(--sub); font-size: 13px; }
+.review-queue progress { width: 100%; height: 6px; accent-color: var(--primary); margin: 4px 0 8px; }
+.review-queue .queue-steps { list-style: none; padding: 0; margin: 0 0 16px; }
+.review-queue .queue-steps li { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: var(--radius); }
+.queue-mark { width: 16px; text-align: center; color: var(--sub); }
+.queue-done { color: var(--sub); }
+.queue-done .queue-mark { color: var(--success, #2F6B3A); font-weight: 700; }
+.queue-current { background: var(--pale); font-weight: 600; }
+.queue-complete { color: var(--ink); }
+
+/* Figures & export: a large warning until review is finished. */
+.review-warning {
+  border: 2px solid #8A6A00; background: #FFF6DC; border-radius: var(--radius);
+  padding: 16px 24px; margin-bottom: 24px;
+}
+.review-warning h2 { font-size: 20px; font-weight: 700; margin: 0 0 4px; color: #5C4600; }
+.review-warning p { margin-bottom: 12px; }
+
+/* The rotating figure must not fade between redraws. */
+[id$="netgraph_plot"].recalculating { opacity: 1 !important; }
+
+.walk-step {
+  display: flex; gap: 12px; align-items: baseline; background: var(--pale);
+  border-radius: var(--radius); padding: 8px 16px; margin-bottom: 16px;
+}
+.walk-hint { margin-left: auto; color: var(--sub); font-size: 13px; }
