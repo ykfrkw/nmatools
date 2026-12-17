@@ -246,21 +246,25 @@ html.nma-busy .recalculating { opacity: 0.35; }
 /* Saved review cells update in place; a fade there reads as a reload. */
 .review .shiny-html-output.recalculating { opacity: 1; }
 
-.nma-busy body::before {
+/* Busy bar: a pale track across the top with a navy segment sliding along it.
+   The track alone already says "working" when motion is reduced. */
+.nma-busy body::before,
+.nma-busy body::after {
   content: "";
   position: fixed;
-  inset: 0 0 auto;
+  top: 0;
   height: 3px;
-  background: var(--primary);
   z-index: 1950;
   pointer-events: none;
 }
+.nma-busy body::before { left: 0; right: 0; background: var(--pale); }
+.nma-busy body::after { left: 0; width: 100%; background: var(--primary); }
 @media (prefers-reduced-motion: no-preference) {
-  .nma-busy body::before { animation: busy-slide 1.1s ease-in-out infinite; }
+  .nma-busy body::after { width: 30%; animation: busy-slide 1.1s ease-in-out infinite; }
 }
 @keyframes busy-slide {
-  from { transform: translateX(-100%) scaleX(.35); transform-origin: right; }
-  to { transform: translateX(100%) scaleX(.35); transform-origin: left; }
+  from { transform: translateX(-100%); }
+  to { transform: translateX(333%); }
 }
 
 .nma-busy-pill:not(:empty) {

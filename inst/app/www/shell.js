@@ -5,30 +5,52 @@ $(function() {
   pill.setAttribute("role", "status");
   document.body.appendChild(pill);
 
-  let timer;
+  // The analysis runs as a chain of flushes, so Shiny reports idle for a few
+  // milliseconds between steps. Showing waits SHOW_DELAY of continuous work;
+  // hiding waits HIDE_GRACE, and a new busy inside the grace keeps the display.
+  const SHOW_DELAY = 300;
+  const HIDE_GRACE = 250;
+  let showTimer = null;
+  let hideTimer = null;
+  let isShown = false;
   let runButton;
   $(document).on("click", ".run-row .btn-primary", function() {
     runButton = this;
   });
 
-  function busy() {
-    if (timer) return;
-    timer = window.setTimeout(function() {
-      document.documentElement.classList.add("nma-busy");
-      pill.textContent = "Calculating…";
-      runButton?.setAttribute("aria-busy", "true");
-    }, 300);
+  function show() {
+    showTimer = null;
+    if (hideTimer) return; // Shiny went idle meanwhile; nothing to show
+    isShown = true;
+    document.documentElement.classList.add("nma-busy");
+    pill.textContent = "Calculating…";
+    runButton?.setAttribute("aria-busy", "true");
   }
 
-  $(document).on("shiny:busy", busy);
-  $(document).on("shiny:idle shiny:disconnected", function() {
-    window.clearTimeout(timer);
-    timer = null;
+  function hide() {
+    window.clearTimeout(showTimer);
+    showTimer = null;
+    hideTimer = null;
+    isShown = false;
     document.documentElement.classList.remove("nma-busy");
     pill.textContent = "";
     runButton?.removeAttribute("aria-busy");
     runButton = null;
+  }
+
+  function busy() {
+    window.clearTimeout(hideTimer);
+    hideTimer = null;
+    if (isShown || showTimer) return;
+    showTimer = window.setTimeout(show, SHOW_DELAY);
+  }
+
+  $(document).on("shiny:busy", busy);
+  $(document).on("shiny:idle", function() {
+    window.clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(hide, HIDE_GRACE);
   });
+  $(document).on("shiny:disconnected", hide);
   if (document.documentElement.classList.contains("shiny-busy")) busy();
 });
 
