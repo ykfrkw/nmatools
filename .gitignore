@@ -43,6 +43,8 @@ docs/*
 !docs/manual/
 # 5S design documents for the cinema() app (docs/5s/)
 !docs/5s/
+# Pointer to the shared design system (source of truth lives in pmatools)
+!docs/DESIGN.md
 
 # ── testthat snapshot artifacts ───────────────────────────────────────────────
 tests/testthat/_snaps/
