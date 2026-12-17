@@ -5,6 +5,7 @@
 `cinema()` で起動する Shiny アプリ（NMA の実行、CINeMA と ROB-MEN による確信度評価、論文用の図）を、
 Jesse James Garrett の「ユーザー体験の 5 段」に沿って設計し直すための文書です。
 上から順に決め、各段は品質チェック（quality-loop）で 80 点以上になってから次の段へ進みます。
+見た目は pmatools と共通の設計書に従います（[docs/DESIGN.md](../DESIGN.md) から正本の pmatools `docs/DESIGN.md` へ）。
 
 | 段 | 文書 | 決めること | 状態 |
 |---|---|---|---|
