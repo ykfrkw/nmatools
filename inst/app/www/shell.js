@@ -1,3 +1,37 @@
+// The shell manages progress indicators, panels and keyboard navigation in review.
+$(function() {
+  const pill = document.createElement("div");
+  pill.className = "nma-busy-pill";
+  pill.setAttribute("role", "status");
+  document.body.appendChild(pill);
+
+  let timer;
+  let runButton;
+  $(document).on("click", ".run-row .btn-primary", function() {
+    runButton = this;
+  });
+
+  function busy() {
+    if (timer) return;
+    timer = window.setTimeout(function() {
+      document.documentElement.classList.add("nma-busy");
+      pill.textContent = "Calculating…";
+      runButton?.setAttribute("aria-busy", "true");
+    }, 300);
+  }
+
+  $(document).on("shiny:busy", busy);
+  $(document).on("shiny:idle shiny:disconnected", function() {
+    window.clearTimeout(timer);
+    timer = null;
+    document.documentElement.classList.remove("nma-busy");
+    pill.textContent = "";
+    runButton?.removeAttribute("aria-busy");
+    runButton = null;
+  });
+  if (document.documentElement.classList.contains("shiny-busy")) busy();
+});
+
 function togglePanel(button) {
   const panel = document.getElementById(button.getAttribute("aria-controls"));
   panel.hidden = !panel.hidden;
