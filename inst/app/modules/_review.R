@@ -74,6 +74,7 @@ build_review_ui <- function(id) {
     div(class = "review-notice", role = "status", hidden = NA, "Saved ·",
         tags$button(type = "button", class = "review-link", "Undo")),
     uiOutput(ns("nma_error_banner")),
+    uiOutput(ns("walk_step")),
     do.call(tabsetPanel, c(list(type = "hidden", id = ns("view"),
       tabPanel("table", uiOutput(ns("queue")), uiOutput(ns("signals"))),
       tabPanel("detail", uiOutput(ns("detail")))),

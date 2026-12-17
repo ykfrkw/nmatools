@@ -105,10 +105,21 @@ moduleD_settings_ui <- function(id) {
   )
 }
 
+# The same text citation("nmatools") prints, read from inst/CITATION.
+build_nmatools_citation <- function() {
+  text <- tryCatch(format(utils::citation("nmatools"), style = "text"),
+                   error = function(e) NULL)
+  url <- "https://github.com/ykfrkw/nmatools"
+  if (is.null(text)) text <- "Furukawa Y. nmatools: Network Meta-Analysis Tools. R package."
+  body <- trimws(sub("[,.]? *<?https?://[^ ]*$", "", gsub("\n", " ", gsub("_", "", paste(text, collapse = " ")))))
+  tagList(gsub(" +", " ", paste0(body, ". ")), tags$a(url, href = url, target = "_blank"))
+}
+
 moduleD_ui <- function(id) {
   ns <- NS(id)
 
   tagList(
+    uiOutput(ns("review_warning")),
     div(class = "export-layout",
       tags$nav(`aria-label` = "Figure type",
         h3("Figures"),
@@ -134,6 +145,7 @@ moduleD_ui <- function(id) {
     tags$footer(class = "export-citations",
       h3("Please cite"),
       tags$ol(
+        tags$li(build_nmatools_citation()),
         tags$li(
           "Nikolakopoulou A, Higgins JPT, Papakonstantinou T, et al. CINeMA: An approach for",
           " assessing confidence in the results of a network meta-analysis.",
@@ -154,6 +166,16 @@ moduleD_ui <- function(id) {
 }
 
 # --------------------------------------------------------------------------
+# Pure builder so the warning can be tested without a session.
+build_review_warning <- function(ns, n_open) {
+  if (!isTRUE(n_open > 0)) return(NULL)
+  div(class = "review-warning", role = "alert",
+    h2("Review is not finished"),
+    p(sprintf("%s still need your judgement. Figures made now would show unchecked ratings.",
+              pluralise(n_open, "item"))),
+    actionButton(ns("goto_review"), "Check the review first", class = "btn-primary"))
+}
+
 # SERVER FUNCTION
 # --------------------------------------------------------------------------
 moduleD_server <- function(id, cinema_module, robmen_module,
@@ -161,6 +183,14 @@ moduleD_server <- function(id, cinema_module, robmen_module,
 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
+
+    output$review_warning <- renderUI({
+      n_open <- tryCatch(nrow(cinema_module$review_queue()), error = function(e) 0L)
+      build_review_warning(ns, n_open)
+    })
+    observeEvent(input$goto_review, {
+      if (!is.null(go_to_cinema)) go_to_cinema()
+    })
 
     # ------------------------------------------------------------------
     # Helper: compute total N per treatment from pairwise data

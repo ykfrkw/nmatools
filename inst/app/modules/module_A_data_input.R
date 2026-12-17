@@ -256,8 +256,7 @@ moduleA_ui <- function(id) {
             uiOutput(ns("step4_rob_map_ui"))
           )
         ),
-        h3("Analysis settings"),
-        uiOutput(ns("nma_settings_ui")),
+        uiOutput(ns("settings_summary")),
         uiOutput(ns("run_analysis_ui"))
       )
     ),
@@ -265,6 +264,35 @@ moduleA_ui <- function(id) {
       tags$aside(h3("Preview"), uiOutput(ns("data_preview")))
     )
   )
+}
+
+# Analysis settings live in the drawer so thresholds have a single home.
+moduleA_settings_ui <- function(id) {
+  ns <- NS(id)
+  tagList(
+    h3("Analysis settings"),
+    uiOutput(ns("nma_settings_ui"))
+  )
+}
+
+# The bundled demo is a remission outcome, so smaller values are undesirable.
+DEMO_REFERENCE_TREATMENT <- "Pharmacotherapy"
+
+get_default_settings <- function(data_source, treatments) {
+  control_names <- c("WL", "PLB", "placebo", "Placebo", "control", "Control")
+  is_demo <- identical(data_source, "demo") && DEMO_REFERENCE_TREATMENT %in% treatments
+  matched <- intersect(control_names, treatments)
+  reference <- if (is_demo) DEMO_REFERENCE_TREATMENT else
+    if (length(matched)) matched[1] else treatments[1]
+  list(reference = reference,
+       smaller_values = if (is_demo) "undesirable" else "desirable")
+}
+
+describe_settings <- function(settings) {
+  paste0("Reference: ", settings$ref_treatment,
+         " · ", if (identical(settings$model_type, "common")) "Common effect" else "Random effects",
+         " · Smaller values are ", settings$small_value_desirable,
+         " · δ = ", settings$delta)
 }
 
 moduleA_advanced_ui <- function(id) {
@@ -940,24 +968,31 @@ moduleA_server <- function(id, initial_data = NULL) {
       res <- read_result()
       if (is.null(res$data)) return("Load valid data to see the settings.")
 
-      df       <- res$data
-      all_trts <- sort(unique(c(df$t1, df$t2)))
-      ctrl_candidates <- c("WL", "PLB", "placebo", "Placebo", "control", "Control")
-      default_match   <- intersect(ctrl_candidates, all_trts)
-      default_ref     <- if (length(default_match) > 0) default_match[1] else all_trts[1]
-
+      df        <- res$data
+      all_trts  <- sort(unique(c(df$t1, df$t2)))
+      defaults  <- get_default_settings(data_source(), all_trts)
       cur_em    <- em_selected() %||% "SMD"
       delta_def <- delta_default_for_measure(cur_em, df)
 
-      div(class = "data-box settings-grid",
-        selectInput(ns("ref_treatment"), "Reference treatment", all_trts, default_ref),
+      div(class = "settings-grid",
+        selectInput(ns("ref_treatment"), "Reference treatment", all_trts, defaults$reference),
         selectInput(ns("model_type"), "Model",
                     c("Random effects" = "random", "Common effect" = "common")),
         selectInput(ns("small_value_desirable"), "Smaller values are",
-                    c("Desirable" = "desirable", "Undesirable" = "undesirable")),
-        numericInput(ns("delta"), paste0("Imprecision threshold δ (default ", delta_def, ")"),
+                    c("Desirable" = "desirable", "Undesirable" = "undesirable"),
+                    defaults$smaller_values),
+        numericInput(ns("delta"), paste0("Clinically important effect size δ (default ", delta_def, ")"),
                      value = delta_def, step = 0.05, min = 0.01)
       )
+    })
+    outputOptions(output, "nma_settings_ui", suspendWhenHidden = FALSE)
+
+    output$settings_summary <- renderUI({
+      req(read_result()$data)
+      div(class = "data-row settings-summary",
+        span(describe_settings(nma_settings())),
+        tags$button(type = "button", class = "review-link", `data-opens-drawer` = NA,
+                    onclick = "openDrawer(this)", "Change in Advanced settings"))
     })
 
     # Update delta default when effect measure changes (per-measure rules,

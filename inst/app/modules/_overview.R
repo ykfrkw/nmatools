@@ -36,15 +36,21 @@ build_apply_button <- function(ns, d) {
   actionButton(ns(paste0("apply_d", d)), "Apply to all comparisons")
 }
 
+# δ is one value for domains 4-6 and is edited in the Advanced settings drawer only.
 build_delta_ui <- function(ns, d) {
-  id <- if (d == 4) "delta" else paste0("delta_d", d)
   div(class = "overview-rule",
-    numericInput(ns(id), "Clinically important effect size (δ)",
-                 value = 0.2, step = 0.05, min = 0.001),
-    p(class = "overview-note",
-      "One value for imprecision, heterogeneity and incoherence. For OR and RR enter a ratio",
-      "such as 1.2; for SMD and MD enter the effect size."),
+    uiOutput(ns(paste0("delta_note_d", d))),
     build_apply_button(ns, d))
+}
+
+build_delta_note <- function(delta, measure) {
+  hint <- if (measure %in% c("OR", "RR")) "a ratio such as 1.2" else "an effect size"
+  tagList(
+    p(class = "delta-value", "Clinically important effect size (δ) = ", strong(delta)),
+    p(class = "overview-note",
+      "One value for imprecision, heterogeneity and incoherence (", hint, "). ",
+      build_link_button("Change in Advanced settings", "openDrawer(this)",
+                        `data-opens-drawer` = NA)))
 }
 
 build_rule_ui <- function(ns, d, conditions_ui) {

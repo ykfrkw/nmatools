@@ -49,7 +49,7 @@ test_that("unconfirmed risk of bias and indirectness rules each add one item", {
 test_that("imprecision, heterogeneity and incoherence each show the shared effect size", {
   for (d in 4:6) {
     html <- as.character(build_overview_ui("m", d))
-    expect_match(html, if (d == 4) "m-delta\"" else paste0("m-delta_d", d))
+    expect_match(html, paste0("m-delta_note_d", d))
     expect_match(html, "Apply to all comparisons")
     expect_no_match(html, "btn-primary")
   }
@@ -168,7 +168,7 @@ test_that("the first Run builds the queue, and Accept all suggested can be undon
     expect_equal(queue$n[queue$kind == "R5"], 3)
     expect_match(paste(output$steps$html, collapse = ""), sprintf("Review · %d left", nrow(queue)))
     expect_match(output[["module_b-queue"]]$html, "Needs your judgement")
-    expect_match(output[["module_b-queue"]]$html, "Next item")
+    expect_match(output[["module_b-queue"]]$html, "Next: Missing-evidence answers")
     expect_match(output[["module_b-signals"]]$html, "Accept all suggested")
     expect_match(output[["module_b-signals"]]$html, "Needs your judgement")
 

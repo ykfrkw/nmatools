@@ -1,5 +1,14 @@
 # nmatools 0.3.0 (development)
 
+* The `cinema()` app, feedback round of 2026-12-18: the review list "Needs your judgement" now
+  shows "n of N done", ticks answered steps and opens the next step automatically; Figures &
+  export warns above everything while the review is open; the settings drawer closes on an outside
+  click or Esc and returns focus; the clinically important effect size δ, the reference treatment,
+  the model and the direction of the outcome moved from the Data screen and the review screens into
+  one place (Advanced settings); the bundled demo starts with Pharmacotherapy as reference and
+  "smaller values are undesirable"; the network graph follows the rotation slider while it is
+  dragged (about 15 redraws per second; one redraw after a pause with reduced motion); the
+  "Please cite" list now starts with nmatools itself (`citation("nmatools")`).
 * The `cinema()` app now highlights keyboard focus, enlarges small click targets
   and respects reduced motion. Calculations lasting over 300 ms show a progress
   bar and a “Calculating…” message while outputs being updated dim.
