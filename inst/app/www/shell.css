@@ -242,7 +242,7 @@ button, .btn-sm, .btn-xs, .btn-icon, .icon-button,
 html:not(.nma-busy) .recalculating { opacity: 1; }
 html.nma-busy .recalculating { opacity: 0.35; }
 /* Saved review cells update in place; a fade there reads as a reload. */
-.review .shiny-html-output.recalculating { opacity: 1; }
+.review .recalculating { opacity: 1; }
 
 /* Busy bar: a pale track across the top with a navy segment sliding along it.
    The track alone already says "working" when motion is reduced. */

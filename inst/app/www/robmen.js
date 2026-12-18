@@ -7,7 +7,7 @@
    Depends: robmen_view.js, staged_common.js (window.NmaStaged), robmen.css, _robmen_staged_ui.R markup, Shiny. */
 (function () {
   "use strict";
-  var CONFIRM_RETRY_MS = 3000;
+  var CONFIRM_RETRY_MS = 15000;
   var NO = "No bias detected", SUS = "Suspected bias favouring ";
   var common = window.NmaStaged;
   var isReduced = common.isReduced;
@@ -73,8 +73,9 @@
     var row = current && find(current);
     var draft = row && draftOf(row);
     view().drawPanel(panel, row, draft);
-    if (!row) return;
+    if (!row) { common.setCalculating(panel, false); return; }
     bindPanel(row, draft);
+    common.setCalculating(panel, pending === row.id);
     var target = focusSelector && panel.querySelector(focusSelector);
     if (target) target.focus({ preventScroll: true });
   };
@@ -129,8 +130,9 @@
       if (reason) reason.focus();
       return;
     }
+    if (pending) return;
     var button = side().querySelector("#rb-f-confirm");
-    if (button) button.disabled = true;
+    common.setCalculating(side(), true);
     var event = stepOf(row) === 1
       ? { step: 1, key: row.key, q1: d.q1, q2: d.q2, across: d.across, overall: d.overall, reason: d.reason }
       : { step: 2, key: row.key, contrib: d.contrib, sse: d.sse, final: d.final, reason: d.reason };
@@ -138,7 +140,11 @@
     pending = row.id;
     send("staged_confirm", event);
     // The server may refuse without a redraw; never leave the button dead.
-    setTimeout(function () { if (button && pending === row.id) button.disabled = false; }, CONFIRM_RETRY_MS);
+    setTimeout(function () {
+      if (pending !== row.id) return;
+      pending = null;
+      common.setCalculating(side(), false);
+    }, CONFIRM_RETRY_MS);
   };
 
   var setOpen = function (step, isOpen, animate) {

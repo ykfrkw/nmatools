@@ -202,10 +202,12 @@ window.robmenView = function (root, data, current, funnels, openHelp, select, st
   var guidePanel = function () {
     var p = data.progress;
     if (p.is_done) return "<h3>All rows confirmed</h3><p>Every comparison and estimate is confirmed. Go on to the next domain below.</p>";
-    return '<h3>How this page works</h3><ol class="guide"><li>Answer four questions about the whole review.</li>' +
-      "<li><strong>Part A</strong>: each comparison opens here. Answer the questions, then Confirm.</li>" +
-      "<li><strong>Part B</strong> opens when part A is done, because it uses every part A judgement.</li></ol>" +
-      '<p class="hint">Enter accepts what is selected and moves on.</p>';
+    return "<h3>Reporting bias</h3>" +
+      '<div class="sub">Select a row to answer it here. ' + common.helpHtml("guide", "how this page works",
+        '<ol class="guide"><li>Answer four questions about the whole review.</li>' +
+        "<li><strong>Part A</strong>: each comparison opens here. Answer the questions, then Confirm.</li>" +
+        "<li><strong>Part B</strong> opens when part A is done, because it uses every part A judgement.</li></ol>" +
+        '<p class="hint">Enter accepts what is selected and moves on.</p>', openHelp.guide) + "</div>";
   };
 
 
@@ -235,7 +237,7 @@ window.robmenView = function (root, data, current, funnels, openHelp, select, st
     var rule = rows.filter(function (r) { return !r.is_closer; });
     var html = "";
     if (closer.length) html += '<tr class="group"><td colspan="6">Needs a closer look · ' + closer.length + "</td></tr>" + closer.map(render).join("");
-    if (rule.length) html += '<tr class="group"><td colspan="6">Decided by the rule · ' + rule.length + "</td></tr>" + rule.map(render).join("");
+    if (rule.length) html += '<tr class="group"><td colspan="6">Judged by the rule you chose · ' + rule.length + "</td></tr>" + rule.map(render).join("");
     return html;
   };
   var pairRow = function (row) {
@@ -256,7 +258,7 @@ window.robmenView = function (root, data, current, funnels, openHelp, select, st
   var renderTables = function () {
     var p = data.progress;
     var s1 = root.querySelector('.rb-stage[data-step="1"]'), s2 = root.querySelector('.rb-stage[data-step="2"]');
-    s1.querySelector(".rb-content").innerHTML = '<p class="sub">Select a row; the questions appear on the right. The table only shows the results.</p>' +
+    s1.querySelector(".rb-content").innerHTML = '<div class="sub">Select a row; the questions appear on the right. The table only shows the results.</p>' +
       '<table class="rb-grid"><thead><tr><th>Comparison</th><th class="num">Studies k (N)<br>reported / in review</th>' +
       "<th>Within studies</th><th>Across studies</th><th>Overall</th><th>Status</th></tr></thead><tbody>" +
       groupRows(1, pairRow) + "</tbody></table>";
