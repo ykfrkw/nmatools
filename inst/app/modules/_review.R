@@ -68,7 +68,7 @@ build_review_ui <- function(id) {
       p("Domain screens · Enter accepts the selected answer, then confirms"),
       p("After Confirm the next unconfirmed comparison opens on the right"),
       p("? for shortcuts"),
-      tags$form(method = "dialog", tags$button(class = "review-link", "Close"))
+      tags$button(type = "button", class = "review-link", onclick = "this.closest('dialog').close()", "Close")
     ),
     uiOutput(ns("nma_error_banner")),
     build_review_file_tools(ns),

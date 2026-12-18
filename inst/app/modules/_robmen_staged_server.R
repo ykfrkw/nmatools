@@ -183,7 +183,7 @@ robmen_staged_server <- function(input, output, session, ctx) {
       # Step 2 builds on every step 1 judgement, so it waits for all of them.
       is_step1_done <- summarise_review(state, pairs_table()$comp_key, character())$is_step1_done
       if (!is_step1_done) {
-        return(showNotification("Confirm every comparison in step 1 first.", type = "error"))
+        return(showNotification("Confirm every comparison in part A first.", type = "error"))
       }
       rows <- estimates_table()
       e <- rows[match(event$key, rows$comparison), ]

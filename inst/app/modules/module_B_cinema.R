@@ -333,7 +333,6 @@ moduleB_server <- function(id, processed_data,
       filter("All")
       sorted(FALSE)
       decision_log(new_decision_log())
-      staged$offer_save()
       staged$reset()
       queue_seen(character())
       walking(FALSE)
@@ -701,9 +700,9 @@ moduleB_server <- function(id, processed_data,
 
           tagList(
             p(style = "margin:2px 0;",
-              "TE_all (k = ", nrow(sub), "): ", strong(te_all_str)),
+              "All studies (k = ", nrow(sub), "): ", strong(te_all_str)),
             p(style = "margin:2px 0;",
-              "TE excl. high-RoB (k = ",
+              "Without high risk-of-bias studies (k = ",
               max(nrow(sub) - n_high, 0L), "): ",
               if (is.na(v$te_low)) tags$span(style = "color:#888;", "—")
               else strong(te_low_str)),
@@ -742,7 +741,7 @@ moduleB_server <- function(id, processed_data,
           p_part <- if (!is.na(path_p))
             paste0(" (p = ", format(round(path_p, 3), nsmall = 3), ")") else ""
           p(style = "margin:2px 0; color:#555;",
-            em("Decision route: "), path_str, p_part)
+            em("Test used: "), path_str, p_part)
         } else NULL
 
         if (is.null(nsplit)) {
@@ -756,7 +755,7 @@ moduleB_server <- function(id, processed_data,
 
         if (ad$evidence_type[i] == "indirect") {
           return(tagList(path_text,
-                         p(em("No direct evidence — global test used for D6."))))
+                         p(em("No direct evidence — global test used for Incoherence."))))
         }
         if (length(idx) == 0) {
           return(tagList(path_text,
@@ -798,6 +797,13 @@ moduleB_server <- function(id, processed_data,
       algorithm = algorithm,
       review_queue = review_queue,
       domain_summaries = staged$summaries,
+      confirm_run = function(proceed) {
+        progress <- isolate(tryCatch(robmen_progress(), error = function(e) NULL))
+        has_reporting <- !is.null(progress) &&
+          (isTRUE(progress$is_answers_confirmed) ||
+             sum(progress$pairs_done, progress$estimates_done, na.rm = TRUE) > 0)
+        staged$confirm_run(proceed, has_reporting)
+      },
       confidence_choice = function(i) cinema_results()$merged$confidence[i],
       input_id = ns,
       set_robmen     = set_robmen,

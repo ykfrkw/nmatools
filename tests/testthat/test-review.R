@@ -51,7 +51,7 @@ test_that("the right panel shows the evidence of the selected row in every domai
     expect_match(html, "review-filters")
     expect_match(html, 'data-row="11"')
     expect_false(grepl('data-row="10"', html))
-    expected <- c(`1` = "TE excl.", `3` = "Contribution by indirectness", `4` = "interval-chart",
+    expected <- c(`1` = "Without high risk-of-bias", `3` = "Contribution by indirectness", `4` = "interval-chart",
                   `5` = "95% prediction interval", `6` = "Incoherence test",
                   `7` = "Confidence calculation")
     for (d in names(expected)) {

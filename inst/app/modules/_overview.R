@@ -32,7 +32,7 @@ build_delta_note <- function(delta, measure) {
   tagList(
     p(class = "delta-value", "Clinically important effect size (δ) = ", strong(delta)),
     p(class = "overview-note",
-      "One value for imprecision, heterogeneity and incoherence (", hint, "). ",
+      paste0("One value for imprecision, heterogeneity and incoherence (", hint, "). "),
       build_link_button("Change in Advanced settings", "openDrawer(this)",
                         `data-opens-drawer` = NA)))
 }

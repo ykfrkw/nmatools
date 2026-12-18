@@ -38,7 +38,6 @@
       '<table class="rb-grid"><thead><tr><th>Comparison</th>' +
       this.data.columns.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") +
       "<th>Judgement</th><th>Status</th></tr></thead><tbody>" + body + "</tbody></table>";
-    section.querySelector(".rb-count").textContent = this.data.progress.done + " of " + this.data.progress.n + " confirmed";
     section.querySelectorAll("tr[data-row]").forEach(function (tr) {
       tr.addEventListener("click", function () { self.select(tr.dataset.row, false); });
       tr.addEventListener("keydown", function (e) {
@@ -75,7 +74,7 @@
     button.textContent = "Next: " + (next ? next.label : "next domain") + " →";
     button.disabled = !p.is_done;
     hint.textContent = p.is_done ? "All rows confirmed." :
-      "Confirm every row to continue (" + p.done + " of " + p.n + ").";
+      "Confirm every row to continue.";
   };
 
   proto.nextOpen = function (fromId) {

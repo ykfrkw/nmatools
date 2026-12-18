@@ -18,7 +18,7 @@
 DOMAIN_COLUMNS <- list(
   `1` = "Contribution by risk of bias", `3` = "Contribution by indirectness",
   `4` = c("Estimate (95% CI)", "95% CI and δ"), `5` = c("Estimate (95% CI)", "CI, PI and δ"),
-  `6` = "Incoherence test", `7` = "Concerns in domains 1–6")
+  `6` = "Incoherence test", `7` = "Concerns in the six domains")
 
 describe_concerns <- function(row) {
   values <- unlist(row[review_cols[1:6]])
@@ -228,5 +228,5 @@ domain_staged_server <- function(input, output, session, ctx) {
     review(new_domain_review())
     rm(list = ls(sent_rows), envir = sent_rows)
   }
-  list(summaries = summaries, review = review, reset = reset, offer_save = file$offer_save)
+  list(summaries = summaries, review = review, reset = reset, confirm_run = file$confirm_run)
 }

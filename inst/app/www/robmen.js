@@ -19,9 +19,9 @@
     funnel: "Each dot is a study: effect across, precision up. Without bias the dots form a symmetric funnel. A gap " +
       "at the bottom on one side, inside the white (non-significant) area, suggests missing small studies. " +
       "Egger’s test checks this asymmetry; p < 0.05 is a warning, not proof. The test is weak with few studies.",
-    contribution: "How much of this estimate comes from comparisons you judged in step 1 as suspected of bias. " +
+    contribution: "How much of this estimate comes from comparisons you judged in part A as suspected of bias. " +
       "The threshold sets what counts as substantial.",
-    indirect: "For estimates with only indirect evidence: the overall step 1 judgement of this comparison, carried over.",
+    indirect: "For estimates with only indirect evidence: the overall part A judgement of this comparison, carried over.",
     sse: "Compares the network estimate with one adjusted for small-study effects (network meta-regression on " +
       "the variance). If the two clearly differ, small studies may be pulling the result.",
     final: "Combines the parts above with the ROB-MEN rule (Chiocchia 2023, Table 2). It becomes the Reporting bias " +
@@ -126,9 +126,7 @@
       '<p class="hint">Enter confirms. The next unconfirmed row opens.</p>';
   };
   var countLine = function (row) {
-    var step = stepOf(row), rows = rowsOf(step);
-    var n = rows.filter(function (r) { return isDone(r.status); }).length;
-    return '<p class="rb-count">Step ' + step + " · " + n + " of " + rows.length + " confirmed</p>";
+    return '<p class="rb-count">Part ' + (stepOf(row) === 1 ? "A" : "B") + "</p>";
   };
   var recheckLine = function (row) {
     if (row.status !== "recheck") return "";
@@ -239,8 +237,8 @@
     var p = data.progress;
     if (p.is_done) return "<h3>All rows confirmed</h3><p>Every comparison and estimate is confirmed. Go on to the next domain below.</p>";
     return '<h3>How this page works</h3><ol class="guide"><li>Answer four questions about the whole review.</li>' +
-      "<li><strong>Step 1</strong>: each comparison opens here. Answer the questions, then Confirm.</li>" +
-      "<li><strong>Step 2</strong> opens when step 1 is done, because it uses every step 1 judgement.</li></ol>" +
+      "<li><strong>Part A</strong>: each comparison opens here. Answer the questions, then Confirm.</li>" +
+      "<li><strong>Part B</strong> opens when part A is done, because it uses every part A judgement.</li></ol>" +
       '<p class="hint">Enter accepts what is selected and moves on.</p>';
   };
 
@@ -250,7 +248,7 @@
     var row = current && find(current);
     if (!row) { panel.innerHTML = guidePanel(); return; }
     var d = draftOf(row);
-    var sub = stepOf(row) === 1 ? "Step 1 · Missing results · " + row.group_label : "Step 2 · Risk of bias in the estimate · " + row.evidence;
+    var sub = stepOf(row) === 1 ? "Part A · Missing results · " + row.group_label : "Part B · Risk of bias in the estimate · " + row.evidence;
     panel.innerHTML = countLine(row) + "<h3>" + esc(row.name) + '</h3><p class="sub">' + esc(sub) + "</p>" + recheckLine(row) +
       (stepOf(row) === 1 ? pairPanel(row, d) : estimatePanel(row, d));
     bindPanel(row, d);
@@ -390,10 +388,7 @@
       " percentage points or more. Final ratings go to the Reporting bias column as No, Some or Major concerns, and every change and its reason is kept in the log.</p>" +
       '<table class="rb-grid"><thead><tr><th>Estimate</th><th>Contribution from suspected bias</th><th>Bias in indirect<br>evidence</th>' +
       "<th>Small-study<br>effects</th><th>Final</th><th>Status</th></tr></thead><tbody>" + groupRows(2, estimateRow) + "</tbody></table>";
-    s1.querySelector(".rb-count").textContent = p.pairs_done + " of " + p.n_pairs + " confirmed";
-    s2.querySelector(".rb-count").textContent = p.estimates_done + " of " + p.n_estimates + " confirmed";
-    s2.querySelector("[data-lock]").textContent = "🔒 Opens when every comparison in step 1 is confirmed (" +
-      p.pairs_done + " of " + p.n_pairs + "). Step 2 uses all step 1 judgements.";
+    s2.querySelector("[data-lock]").textContent = "🔒 Opens when every comparison in part A is confirmed. Part B uses all part A judgements.";
     root.querySelectorAll("tr[data-row]").forEach(function (tr) {
       tr.addEventListener("click", function () { select(tr.dataset.row, false); });
       tr.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); select(tr.dataset.row, false); } });
@@ -457,9 +452,7 @@
     var next = nextDomain;
     button.textContent = "Next: " + (next ? next.label : "next domain") + " →";
     button.disabled = !p.is_done;
-    var total = p.n_pairs + p.n_estimates, done = p.pairs_done + p.estimates_done;
-    hint.textContent = p.is_done ? "All rows confirmed." :
-      "Confirm every row in both steps to continue (" + done + " of " + total + ").";
+    hint.textContent = p.is_done ? "All rows confirmed." : "Confirm every row in parts A and B to continue.";
   };
 
   var isVisible = function () { return root && root.offsetParent !== null; };

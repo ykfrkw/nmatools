@@ -93,7 +93,6 @@ build_queue_steps <- function(queue, seen_kinds) {
 
 build_queue_ui <- function(ns, queue, seen_kinds = character()) {
   steps <- build_queue_steps(queue, seen_kinds)
-  n_done <- sum(steps$is_done)
   is_done <- nrow(queue) == 0
   pending_index <- 0L
   open_item <- function(i) {
@@ -114,11 +113,7 @@ build_queue_ui <- function(ns, queue, seen_kinds = character()) {
   }
   next_label <- if (is_done) "Go to figures →" else paste0("Next: ", steps$title[!steps$is_done][1], " →")
   div(class = "review-queue",
-    div(class = "queue-head", h3("Needs your judgement"),
-      if (nrow(steps)) span(class = "queue-progress", role = "status",
-        sprintf("%d of %d done", n_done, nrow(steps)))),
-    if (nrow(steps)) tags$progress(value = n_done, max = nrow(steps),
-                                   `aria-label` = "Review progress"),
+    div(class = "queue-head", h3("Needs your judgement")),
     tags$ol(class = "queue-steps", lapply(seq_len(nrow(steps)), open_item)),
     if (is_done) p(class = "queue-complete", "All judgements made. Next, choose the figures to export."),
     actionButton(ns("next_item"), next_label, class = "btn-primary")
@@ -129,10 +124,8 @@ build_queue_ui <- function(ns, queue, seen_kinds = character()) {
 build_walk_step <- function(queue, seen_kinds) {
   steps <- build_queue_steps(queue, seen_kinds)
   if (!nrow(queue) || !nrow(steps)) return(NULL)
-  position <- sum(steps$is_done) + 1L
   div(class = "walk-step", role = "status",
-    strong(sprintf("Step %d of %d", position, nrow(steps))),
-    span(steps$title[!steps$is_done][1]),
+    strong(steps$title[!steps$is_done][1]),
     span(class = "walk-hint", "The next step opens when you finish this one."))
 }
 

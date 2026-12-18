@@ -36,7 +36,7 @@ moduleD_algorithm_ui <- function(id) {
   selectInput(
     NS(id, "algo"), "Downgrade algorithm",
     choices = c(
-      "Standard: Some = -1, Major = -2; D4/D5/D6 counted once" = "standard",
+      "Standard: Some = -1, Major = -2; Imprecision, Heterogeneity and Incoherence counted once" = "standard",
       "Fractional: Some = -1/3, Major = -1, summed and rounded" = "fractional"
     ),
     selected = "standard", width = "100%"
