@@ -30,6 +30,9 @@ moduleD_palette_ui <- function(id) {
                c("Pastel" = "pastel", "Classic" = "classic"), inline = TRUE)
 }
 
+# netgraph uses a square plotting region. Reserve both flanks for outward labels
+# before scaling the entire preview to the available column width.
+NETGRAPH_PREVIEW_WIDTH_PX <- 640
 NETGRAPH_PREVIEW_HEIGHT_PX <- 380
 
 moduleD_algorithm_ui <- function(id) {
@@ -443,7 +446,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
       else blend_colours(palette$conf, palette$conf_txt, weight = 0.4)
     })
     output$netgraph_plot_ui <- renderUI({
-      tagList(plotOutput(ns("netgraph_plot"), height = paste0(NETGRAPH_PREVIEW_HEIGHT_PX, "px")),
+      tagList(plotOutput(ns("netgraph_plot"), height = "auto"),
         if ((input$netgraph_edge_color %||% "cinema") == "cinema")
           build_edge_legend(confidence_edges()))
     })
@@ -622,7 +625,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
     output$netgraph_plot <- renderPlot({
       built <- netgraph_args_r()
       tryCatch(
-        do.call(netgraph, c(built$args, list(main = built$title))),
+        do.call(netgraph, c(built$args, list(main = built$title, offset = 0.12))),
         error = function(e) {
           # If something below the col-handling errors out, surface it
           # rather than silently going monochrome — the previous fallback
@@ -631,11 +634,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
                    main = paste("Evidence network — fallback (", e$message, ")"))
         }
       )
-    })
-
-    # NB: dedicated dl_netgraph removed — users either right-click the
-    # inline plot to copy/save, or pick "Network graph (PNG)" in the
-    # Bundle Export ZIP.
+    }, width = NETGRAPH_PREVIEW_WIDTH_PX, height = NETGRAPH_PREVIEW_HEIGHT_PX)
 
     # ------------------------------------------------------------------
     # OUTPUT: Inline forest plot (plotly, CINeMA confidence colours)
