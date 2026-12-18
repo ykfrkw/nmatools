@@ -82,6 +82,10 @@ source("modules/_robmen_staged_rows.R", encoding = "UTF-8")  # rows the staged s
 source("modules/_review_file.R",     encoding = "UTF-8")  # save / load the review judgements
 source("modules/_robmen_staged_ui.R", encoding = "UTF-8")  # staged screen skeleton
 source("modules/_robmen_staged_server.R", encoding = "UTF-8")  # staged screen server side
+source("modules/_domain_staged.R",   encoding = "UTF-8")  # staged review of the other domains: state
+source("modules/_domain_staged_ui.R", encoding = "UTF-8")  # their screen skeleton and file tools
+source("modules/_domain_staged_server.R", encoding = "UTF-8")  # their server side, rows and confirmations
+source("modules/_domain_staged_file.R", encoding = "UTF-8")  # one review file for every domain
 source("modules/_export_helpers.R",  encoding = "UTF-8")  # Word/Excel writers + table builders (Bundle Export Phase B+)
 source("modules/_export_bundles.R",  encoding = "UTF-8")  # export bundles, file names, stuck-link, league PNG
 source("modules/module_A_data_input.R", encoding = "UTF-8")
@@ -97,7 +101,10 @@ ui <- fluidPage(
     tags$link(rel = "stylesheet", href = versioned_asset("shell.css")),
     tags$script(src = versioned_asset("shell.js")),
     tags$link(rel = "stylesheet", href = versioned_asset("robmen.css")),
-    tags$script(src = versioned_asset("robmen.js"))
+    tags$script(src = versioned_asset("staged_common.js")),
+    tags$script(src = versioned_asset("robmen.js")),
+    tags$script(src = versioned_asset("domain_staged_panel.js")),
+    tags$script(src = versioned_asset("domain_staged.js"))
   ),
   tags$header(class = "app-header",
     strong("nmatools"),
@@ -208,6 +215,7 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                                robmen_study_counts = function() robmen_c$study_counts(),
                                robmen_ratings_review = function() robmen_c$ratings_review(),
                                robmen_progress = function() robmen_c$staged_progress(),
+                               robmen_file = function() robmen_c$review_file,
                                go_to_export   = function() go_to_stage("export"))
 
     robmen_c <- moduleC_server("module_c",

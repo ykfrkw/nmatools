@@ -1,15 +1,13 @@
 # =============================================================================
 # Reporting bias, step 2: the rating of every comparison
 # =============================================================================
-# Purpose: the "Ratings for each comparison" block under Missing evidence. It
-#          mirrors the second confirmation of the ROB-MEN app (ROB-MEN table,
-#          then apply the proposed ratings).
+# Purpose: short texts for the ROB-MEN evaluations of every comparison
+#          (contribution and small-study effects), used by the staged screen
+#          and the exports.
 # Inputs:  review rows, the ROB-MEN results of Module C, its automatic
 #          evaluations and the threshold sensitivity counts.
-# Outputs: a data.frame of row texts and Shiny tags.
-# Depends: _review.R (get_rating_style, build_legend, get_mark_flags),
-#          _overview.R (build_judgement_cell, build_overview_tools),
-#          _queue.R (pluralise)
+# Outputs: a data.frame of row texts.
+# Depends: utils.R (name_contribution_eval)
 
 contribution_labels <- c(
   "No substantial contribution from bias" = "No substantial",
@@ -81,48 +79,10 @@ build_rating_rows <- function(comparisons, robmen, auto = NULL) {
   )
 }
 
-build_suggested_tag <- function(is_suggested) {
-  if (isTRUE(is_suggested)) span(class = "suggested-tag", "Suggested")
-}
-
 describe_sensitivity <- function(changes) {
   if (!length(changes)) return(NULL)
   parts <- sprintf("At %s pp: %s", names(changes), vapply(changes, function(n) {
     if (n == 1) "1 rating changes" else paste(n, "ratings change")
   }, character(1)))
   paste0(paste(parts, collapse = " · "), ".")
-}
-
-build_ratings_block <- function(ns, rows, evidence, open, rating_rows, changes = NULL,
-                                n_provisional = 0L) {
-  value <- rows[[review_cols[2]]]
-  automatic <- vapply(evidence, function(e) e$auto[2], character(1))
-  is_open <- open[, 2] %in% TRUE
-  body <- lapply(seq_len(nrow(rows)), function(i) {
-    r <- rating_rows[i, ]
-    tags$tr(tags$th(scope = "row", title = r$comparison, r$comparison),
-      tags$td(r$evidence),
-      tags$td(div(r$contribution),
-              div(r$contribution_eval, build_suggested_tag(r$is_contribution_suggested))),
-      tags$td(r$sse_eval, build_suggested_tag(r$is_sse_suggested)),
-      build_judgement_cell(ns, i, 2, value[i], automatic[i], is_open[i]))
-  })
-  flags <- get_mark_flags(value, automatic, is_open)
-  n_open <- sum(is_open)
-  div(id = ns("ratings"), class = "overview-block ratings-block",
-    h3("Ratings for each comparison"),
-    if (!is.null(changes)) p(class = "overview-note", describe_sensitivity(changes)),
-    if (n_provisional > 0) p(class = "overview-note", sprintf(
-      "%s rest on a provisional missing-evidence judgement.",
-      pluralise(n_provisional, "comparison"))),
-    build_overview_tools(ns, 2, sum(value != automatic)),
-    div(class = "signal-scroll", tags$table(class = "signals overview-table",
-      tags$thead(tags$tr(tags$th("Comparison"), tags$th("Evidence"),
-                         tags$th("Biased contribution"), tags$th("Small-study effects"),
-                         tags$th("Rating"))),
-      tags$tbody(body))),
-    build_legend(flags$has_changed, flags$has_open),
-    if (n_open > 0) actionButton(ns("confirm_ratings"), "Confirm ratings", class = "btn-default")
-    else p(class = "overview-summary", "All ratings confirmed.")
-  )
 }

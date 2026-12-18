@@ -1,5 +1,22 @@
 # nmatools 0.3.0 (development)
 
+* The `cinema()` app, every Review tab now works like the staged Reporting bias screen: Within-study
+  bias, Indirectness, Imprecision, Heterogeneity, Incoherence and Confidence show their results and
+  a status in a read-only table, and each comparison is confirmed in the right panel (evidence,
+  then the judgement with the suggestion selected, then Confirm, which opens the next unconfirmed
+  row). Domains 1 and 3 ask for their rule once before the rows; δ stays in Advanced settings. A
+  value other than the suggestion needs a reason ("Confirm with change"). A new rule or δ, or a
+  changed judgement in any domain for Confidence, sends the affected rows back to "check again".
+  With the suggestions the whole review can be completed with Enter; "Next: Figures & export"
+  follows Confidence. "Accept all suggested", "Set all ratings to..." and the per-cell detail page
+  are gone; a cell in the summary table opens its domain tab at that comparison. The review list
+  has one step per domain, and each domain tab shows "n of N confirmed" or a tick.
+* Behaviour change: "Save judgements" / "Load judgements..." moved above every Review screen and
+  save all domains and Confidence in one file (review file version 2). Version 1 files (Reporting
+  bias only) still load. A file is loaded only when every part of it passes the checks, and a
+  new run offers to save the judgements before it clears them.
+* Behaviour change: the inflation threshold of the sensitivity-based within-study bias rule moved
+  from the Domain 1 tab to Advanced settings, next to δ.
 * The `cinema()` app, Reporting bias (ROB-MEN) screen rebuilt in stages: four review-wide questions,
   then step 1 (missing results in each comparison), then step 2 (risk of bias in each estimate),
   then "Next" to the next CINeMA domain. Tables show results and a status (not yet confirmed,

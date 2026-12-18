@@ -982,7 +982,10 @@ moduleA_server <- function(id, initial_data = NULL) {
                     c("Desirable" = "desirable", "Undesirable" = "undesirable"),
                     defaults$smaller_values),
         numericInput(ns("delta"), paste0("Clinically important effect size δ (default ", delta_def, ")"),
-                     value = delta_def, step = 0.05, min = 0.01)
+                     value = delta_def, step = 0.05, min = 0.01),
+        numericInput(ns("sens_inf_thresh"),
+                     "Inflation threshold for the sensitivity-based within-study bias rule",
+                     value = 0.10, min = 0, max = 0.5, step = 0.05)
       )
     })
     outputOptions(output, "nma_settings_ui", suspendWhenHidden = FALSE)
@@ -1011,6 +1014,7 @@ moduleA_server <- function(id, initial_data = NULL) {
         model_type            = input$model_type,
         tau_method            = input$tau_method %||% "REML",
         delta                 = input$delta %||% 0.2,
+        sens_inf_thresh       = input$sens_inf_thresh %||% 0.10,
         prior_mean            = 0,
         prior_sd              = 100,
         mcmc_burn_in          = input$mcmc_burn_in  %||% 1000L,

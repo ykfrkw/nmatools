@@ -1,20 +1,33 @@
 [Manual home](README.md) › CINeMA domains
 
-# 8. CINeMA domains ①③④⑤⑥
+# 8. CINeMA domains ①③④⑤⑥ and Confidence
 
-After you run the analysis, the CINeMA domains populate as separate tabs. Each
-domain is **auto-computed** by an algorithm (Nikolakopoulou et al. 2020) and then
-open to **manual override**. This chapter covers Domains ①, ③, ④, ⑤, and ⑥.
+After you run the analysis, each CINeMA domain and the final confidence have
+their own tab on the Review screen. Each domain is **auto-computed** by an
+algorithm (Nikolakopoulou et al. 2020), and you then **confirm** the judgement
+of every comparison. This chapter covers Domains ①, ③, ④, ⑤, ⑥ and Confidence.
 Domain ② (Reporting bias) hosts the ROB-MEN assessment and is covered separately
-in [Chapter 9](09-gui-robmen.md).
+in [Chapter 9](09-gui-robmen.md); every tab works the same way.
 
-> **How every domain works.** Each tab presents a per-comparison card or row with
-> the algorithm's auto-computed rating and a dropdown to override it. The
-> override choices are **(auto)**, **No concerns**, **Some concerns**, **Major
-> concerns**, and **Not assessed**. Leaving the dropdown on **(auto)** keeps the
-> algorithm's rating. Any override you set here propagates to the Report summary
-> table and to every export. Most tabs also provide a free-text "Reason" field
-> for documenting the override.
+> **How every domain works.** The table only shows the results: one row per
+> comparison with the evidence (contribution bar, estimate and interval, or
+> test), the judgement and its status — ○ not confirmed, ✓ confirmed, ✎
+> confirmed with a change, ! check again. Select a row and the right panel shows
+> its evidence, asks for the judgement (the suggestion is already selected) and
+> ends with a large **Confirm**. Confirm opens the next unconfirmed row; rows
+> that need a closer look (the lowest suggested judgement, or a row to check
+> again) come first. Choosing a value other than the suggestion asks for a
+> reason and the button reads **Confirm with change**. Each heading has a **?**
+> with a short explanation. With the suggestions, Enter alone finishes a tab:
+> Enter on the selected answer moves to Confirm, Enter on Confirm opens the next
+> row, and when every row is confirmed **Next: …** leads to the next tab. Each
+> tab shows how many rows are confirmed, and a tick when it is done. There is no
+> "confirm all" button.
+>
+> Every confirmation, with any change and its reason, is written to the decision
+> log and flows to the Report summary table and every export. A row goes back to
+> **! check again** when what it rested on changes: a new rule (Domains ① and ③),
+> a new δ (Domains ④–⑥), or, for Confidence, a changed judgement in any domain.
 
 ---
 
@@ -26,15 +39,17 @@ in [Chapter 9](09-gui-robmen.md).
 comparison, the share of evidence coming from Low / Some concerns / High
 risk-of-bias studies; the ratings table below allows overrides.*
 
-**Controls.**
+**Rule (asked once, before the rows).**
 
-1. **Judgement method** (dropdown):
+1. **Judgement rule** (dropdown), confirmed with **Confirm the rule and start**
+   (rows open after it; **Edit rule** changes it later):
    - **Average (contribution-weighted mean)** — default.
    - **Majority (largest contribution share)**.
    - **Highest (most severe contributor)**.
    - **Sensitivity-based: CI overlap & inflation**.
-2. **Inflation threshold (relative |TE| change)** (numeric, default 0.10) —
-   shown only when the Sensitivity-based method is selected.
+2. **Inflation threshold for the sensitivity-based within-study bias rule**
+   (numeric, default 0.10) — a setting like δ, so it is set in **Advanced
+   settings**; the tab links there when the Sensitivity-based rule is chosen.
 
 **Contribution chart.** "Contribution Chart (ROB by direct comparison)" is a
 stacked horizontal bar per network comparison. Each study is one segment,
@@ -55,8 +70,8 @@ high-risk-of-bias studies (TE excl. high-RoB), and rates:
   changes *or* the inflation exceeds the threshold;
 - **No concerns** otherwise.
 
-**Overriding.** The "Domain 1 Ratings — Auto-computed + Override" table lists
-each comparison with its auto rating, a dropdown, and a reason field.
+**Right panel.** The contribution bar by risk of bias, the effect with and
+without high-risk studies, then the judgement (No / Some / Major concerns).
 
 ---
 
@@ -67,11 +82,11 @@ each comparison with its auto rating, a dropdown, and a reason field.
 *Figure 8.2 — Domain ③ mirrors Domain ① but uses each study's indirectness
 rating rather than its risk of bias.*
 
-**Controls.**
+**Rule (asked once, before the rows).**
 
-1. **Aggregation rule** (dropdown): **Average (contribution-weighted mean)**
+1. **Judgement rule** (dropdown): **Average (contribution-weighted mean)**
    (default), **Majority (largest contribution share)**, or **Highest (most
-   severe contributor)**.
+   severe contributor)**, confirmed with **Confirm the rule and start**.
 
 **Contribution chart.** "Contribution Chart (indirectness by direct comparison)"
 is the same stacked-bar visualization as Domain ①, split by each study's
@@ -81,8 +96,9 @@ indirectness (Low / Some concerns / High).
 ratings instead of risk of bias. It requires an `indirectness` column in the
 input data; where it is absent, the comparison is rated **Not assessed**.
 
-**Overriding.** The "Domain 3 Ratings — Auto-computed + Override" table provides
-the same per-comparison dropdown and reason field.
+**Right panel.** The contribution bar by indirectness, then the judgement. A
+suggestion of **Not assessed** (no `indirectness` column) can be confirmed as
+it is.
 
 ---
 
@@ -93,7 +109,9 @@ the same per-comparison dropdown and reason field.
 *Figure 8.3 — Domain ④. Each card reports the NMA estimate with its 95% CI and
 the zone into which the interval falls relative to the clinical threshold δ.*
 
-**Controls.**
+**Shared setting.** δ is one value for Domains ④–⑥ and is set only in
+**Advanced settings**; the tab shows it with a **Change in Advanced settings**
+link and does not ask for it again.
 
 1. **Clinical threshold δ (ratio for OR/RR; effect size for SMD/MD)** (numeric).
    - For **OR/RR**, enter δ on the **ratio** scale (e.g. `1.2`); the boundaries
@@ -113,9 +131,8 @@ The rating follows:
 - **Some concerns** — the CI includes the null but does not reach Zone C.
 - **Major concerns** — the CI extends into Zone C.
 
-Each per-comparison card prints the estimate, its 95% CI (on the OR/RR scale
-where applicable), and the resulting zone verdict, and offers an override
-dropdown and reason field.
+Each row shows the estimate and its 95% CI against the δ zones; the right panel
+repeats them with the thresholds before the judgement.
 
 ---
 
@@ -136,8 +153,8 @@ interval (PrI) and rates the additional imprecision the PrI introduces.*
 Under a **common-effect model** (τ² = 0) the rating is **No concerns**, since
 there is no additional heterogeneity to reflect.
 
-Each card prints the 95% CI and, where available, the 95% PrI, together with the
-verdict, and offers an override dropdown and reason field.
+Each row shows the 95% CI and, where available, the 95% PrI against the δ
+zones; the right panel repeats them before the judgement.
 
 ---
 
@@ -161,22 +178,36 @@ for each comparison:
   concerns; p ≤ 0.05 → Major concerns**.
 - **Closed loops absent (the test cannot be computed)** — **Major concerns**.
 
-Each card shows the auto-computed rating badge, the decision route with its
-p-value, and the NMA / direct / indirect confidence intervals.
-
-> Domain ⑥ is **fully algorithm-driven**. The on-screen guidance advises:
-> "Override only when expert judgement differs."
+Each row shows the test used and its p-value; the right panel shows the
+decision route and the NMA / direct / indirect confidence intervals before the
+judgement. The overall design-by-treatment test is shown above the rows.
 
 ---
 
-## 8.6 General note on overrides
+## 8.6 Confidence
 
-Every domain follows the same pattern: an auto-computed rating plus a
-per-comparison manual override (and, on most tabs, a documented reason).
-Overrides you set on any domain tab flow through to the Report's summary table
-(Chapter 10) and into every exported artefact. Domain ② (Reporting bias) is the
-one domain whose rating is produced by a separate assessment; see
-[Chapter 9](09-gui-robmen.md).
+Each row lists the domains with concerns; the right panel shows the six domain
+judgements and the counting rule (start at High; one level down for some
+concerns, two for major concerns; for imprecision, heterogeneity and
+incoherence only the largest step counts), then asks for the final level
+(**High** / **Moderate** / **Low** / **Very low**). A row goes back to **! check
+again** when any of its six domain judgements changes. When every row is
+confirmed, **Next: Figures & export** leads to the export screen.
+
+---
+
+## 8.7 Saving and resuming
+
+**Save judgements** and **Load judgements…** sit above every Review screen. The
+JSON file (`nmatools-review-<date>.json`, format version 2) holds the rules of
+Domains ① and ③, every confirmed row of Domains ①–⑥ and Confidence (value,
+suggestion, reason, status, time) and the ROB-MEN judgements of Domain ②.
+Loading it after the same data have been run brings every confirmed row back;
+rows that do not match the current data are listed in a dialog. The file is
+loaded only when every part of it can be read; otherwise nothing changes. Load
+it after **Run**. Version 1 files (Reporting bias only) still load; the other
+tabs then start unconfirmed, and a message says so. Running the analysis again
+clears the judgements, so the app first offers **Save previous judgements**.
 
 ---
 

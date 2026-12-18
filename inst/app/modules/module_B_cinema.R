@@ -47,6 +47,7 @@ moduleB_server <- function(id, processed_data,
                            robmen_study_counts = function() NULL,
                            robmen_ratings_review = function() NULL,
                            robmen_progress = function() NULL,
+                           robmen_file = function() NULL,
                            go_to_export = NULL) {
 
   moduleServer(id, function(input, output, session) {
@@ -81,6 +82,11 @@ moduleB_server <- function(id, processed_data,
       r <- if (!is.null(s)) s$ref_treatment else NULL
       r
     }
+    # Set only in Advanced settings (Module A), like δ.
+    inflation_threshold_get <- function() {
+      threshold <- cur_settings()$sens_inf_thresh
+      if (is.null(threshold) || is.na(threshold)) 0.10 else threshold
+    }
     delta_get <- function() {
       s <- cur_settings()
       d <- if (!is.null(s)) s$delta else NULL
@@ -103,8 +109,6 @@ moduleB_server <- function(id, processed_data,
           updateSelectInput(session, "d1_judgement",    selected = s$d1_judgement)
         if (!is.null(s$d1_method) && identical(s$d1_method, "sens"))
           updateSelectInput(session, "d1_judgement",    selected = "sens")
-        if (!is.null(s$sens_inf_thresh) && !is.na(s$sens_inf_thresh))
-          updateNumericInput(session, "sens_inf_thresh", value   = s$sens_inf_thresh)
       }, ignoreNULL = TRUE, ignoreInit = TRUE)
     }
 
@@ -243,8 +247,7 @@ moduleB_server <- function(id, processed_data,
       # Domain 1: Within-study bias — single dropdown selects the rule
       d1_choice <- input$d1_judgement %||% "average"
       if (identical(d1_choice, "sens")) {
-        inf_t <- if (is.null(input$sens_inf_thresh) || is.na(input$sens_inf_thresh))
-                   0.10 else input$sens_inf_thresh
+        inf_t <- inflation_threshold_get()
         d1 <- compute_domain1_wsb_sens(comps, contrib, df,
                                        inf_threshold = inf_t,
                                        small_values  = NULL,
@@ -316,8 +319,6 @@ moduleB_server <- function(id, processed_data,
     # Effective cinema results: auto + manual overrides
     # ------------------------------------------------------------------
     overrides <- reactiveVal(new_overrides())
-    last_save <- reactiveVal(NULL)
-    save_id <- 0L
     filter <- reactiveVal("All")
     sorted <- reactiveVal(FALSE)
     observeEvent(input$filter, {
@@ -325,31 +326,15 @@ moduleB_server <- function(id, processed_data,
       filter(input$filter)
     })
     observeEvent(input$sort, sorted(!sorted()))
-    cell <- reactiveVal(NULL)
-    panel_cell <- reactiveVal(NULL)
-    bulk_domain <- reactiveVal(NULL)
-    confirmed <- reactiveVal(new_confirmed())
-    delta_applied <- reactiveVal(FALSE)
-    rules_applied <- reactiveVal(character())
-    origin <- reactiveVal("table")
     show_view <- function(view) updateTabsetPanel(session, "view", selected = view)
-    leave_detail <- function(view) {
-      panel_cell(NULL)
-      cell(NULL)
-      show_view(view)
-    }
-    back_to_table <- function() leave_detail("table")
+    back_to_table <- function() show_view("table")
     observeEvent(run_counter(), {
       overrides(new_overrides())
-      last_save(NULL)
       filter("All")
       sorted(FALSE)
-      session$sendCustomMessage("reviewSaved", list(id = ns("review"), token = NULL))
       decision_log(new_decision_log())
-      bulk_domain(NULL)
-      confirmed(new_confirmed())
-      delta_applied(FALSE)
-      rules_applied(character())
+      staged$offer_save()
+      staged$reset()
       queue_seen(character())
       walking(FALSE)
       back_to_table()
@@ -445,94 +430,22 @@ moduleB_server <- function(id, processed_data,
       NULL
     })
 
-    # ------------------------------------------------------------------
-    save_rating <- function(d, i, value, reason, bulk = FALSE) {
-      rows <- cinema_results()$merged
-      auto <- get_automatic(auto_domains(), rows, d)[i]
-      req(all(i %in% seq_len(nrow(rows))), is.character(value), length(value) == 1,
-          is.character(reason), length(reason) == 1,
-          value %in% get_choices(d) || (!bulk && value == auto))
-      if (bulk || is_manual_choice(auto, value)) req(has_reason(reason))
-      comparisons <- rows$comparison[i]
-      store <- write_override(overrides(), d, comparisons, auto, value, reason, bulk)
-      result <- read_override(store, d, comparisons, auto)
-      item <- if (d == 7) "Confidence" else paste0("D", d, ": ", review_names[d])
-      if (bulk) {
-        time <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-        decision_log(rbind(decision_log(), data.frame(
-          time, comparison = comparisons, item, automatic = auto, final = result$final,
-          reason = result$reason, action = "Bulk override"
-        )))
-      } else {
-        record_decision(decision_log, comparisons, item, auto, result$final, result$reason)
-      }
-      save_id <<- save_id + 1L
-      last_save(list(token = save_id, store = overrides(), confirmed = confirmed(),
-                     d = d, i = i, item = item))
-      overrides(store)
-      confirmed(add_confirmed(confirmed(), d, comparisons))
-    }
-
-    notify_save <- function() {
-      session$sendCustomMessage("reviewSaved", list(id = ns("review"), token = save_id))
-    }
-
-    observeEvent(input$undo, {
-      saved <- req(last_save())
-      req(identical(as.numeric(input$undo), as.numeric(saved$token)))
-      rows <- cinema_results()$merged
-      comparisons <- rows$comparison[saved$i]
-      auto <- get_automatic(auto_domains(), rows, saved$d)[saved$i]
-      restored <- read_override(saved$store, saved$d, comparisons, auto)
-      decision_log(rbind(decision_log(), data.frame(
-        time = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
-        comparison = comparisons, item = saved$item, automatic = auto,
-        final = restored$final, reason = restored$reason, action = "Undo"
-      )))
-      overrides(saved$store)
-      confirmed(saved$confirmed)
-      last_save(NULL)
-    })
-
-    observeEvent(input$report_choice, {
-      x <- input$report_choice
-      req(is.numeric(x$i), length(x$i) == 1)
-      save_rating(7, x$i, x$value, x$reason)
-      last_save(NULL)
-    })
-
     observeEvent(input$back, {
       walking(FALSE)
-      if (identical(input$view, "detail")) leave_detail(confirm_destination(origin()))
-      else back_to_table()
+      back_to_table()
     })
-    open_detail <- function(target) {
-      req(target[1] %in% seq_len(nrow(cinema_results()$merged)))
-      # Opening from the detail strip keeps the screen the person came from.
-      if (!identical(isolate(input$view), "detail")) origin(isolate(input$view) %||% "table")
-      panel_cell(NULL)
-      cell(target)
-      session$onFlushed(function() {
-        if (!identical(isolate(cell()), target)) return()
-        show_view("detail")
-        panel_cell(target)
-      }, once = TRUE)
-    }
+    # A cell opens its domain screen with that comparison in the right panel.
     observeEvent(input$open, {
       x <- unlist(input$open, use.names = FALSE)
       req(is.numeric(x), length(x) == 2, x[2] %in% 1:7)
       walking(FALSE)
-      if (x[1] == 0 && x[2] <= 6) show_view(paste0("d", x[2]))
-      else open_detail(as.integer(x))
-    })
-    observeEvent(input$confirm, {
-      x <- req(cell())
-      if (!is.null(input$confirm$row)) {
-        req(x[1] == input$confirm$row, x[2] == input$confirm$domain)
+      d <- as.integer(x[2])
+      show_view(paste0("d", d))
+      key <- comparison_labels()[x[1]]
+      if (x[1] >= 1 && d != 2 && !is.na(key)) {
+        session$sendCustomMessage("domainStagedSelect",
+                                  list(id = ns(paste0("staged_d", d)), key = key))
       }
-      save_rating(x[2], x[1], input$confirm$value, input$confirm$reason)
-      notify_save()
-      leave_detail(confirm_destination(origin()))
     })
 
     evidence <- reactive({
@@ -546,18 +459,32 @@ moduleB_server <- function(id, processed_data,
     })
     comparison_labels <- reactive(cinema_results()$merged$comparison)
 
-    provisional <- reactive({
-      state <- tryCatch(robmen_state(), error = function(e) NULL)
-      ad <- auto_domains()
-      labels <- paste(ad$comps$t1, ad$comps$t2, sep = " vs ")
-      keys <- paste(ad$comps$t1, ad$comps$t2, sep = ":")
-      open <- labels[keys %in% state$provisional_keys]
-      open[!has_confirmed(confirmed(), 2, open)]
-    })
-    unconfirmed <- reactive({
-      labels <- comparison_labels()
-      labels[!has_confirmed(confirmed(), 7, labels)]
-    })
+    rule_value <- function(d) {
+      if (d == 1) {
+        value <- input$d1_judgement %||% "average"
+        threshold <- if (identical(value, "sens")) inflation_threshold_get() else NA_real_
+        return(list(value = value, threshold = threshold))
+      }
+      if (d == 3) return(list(value = input$d3_agg_rule %||% "average", threshold = NA_real_))
+      list(value = "", threshold = NA_real_)
+    }
+    staged <- domain_staged_server(input, output, session, list(
+      merged = function() cinema_results()$merged, evidence = evidence,
+      automatic = function(d) get_automatic(auto_domains(), cinema_results()$merged, d),
+      extra = function(d, i) switch(as.character(d), "1" = sensitivity()(i),
+                                    "6" = incoherence()(i), NULL),
+      algorithm = algorithm, delta = delta_get, rule_value = rule_value,
+      set_override = function(d, key, automatic, value, reason) {
+        overrides(write_override(isolate(overrides()), d, key, automatic, value, reason))
+      },
+      clear_overrides = function(domains) {
+        store <- isolate(overrides())
+        overrides(store[!store$domain %in% domains, , drop = FALSE])
+      },
+      decision_log = decision_log, next_domain = function(from) next_domain(from),
+      robmen_file = robmen_file,
+      treatments = function() sort(nma_result()$net$trts)))
+
     # Reporting bias is open until its step 2 row is confirmed on the staged screen.
     staged_progress <- reactive(tryCatch(robmen_progress(), error = function(e) NULL))
     reporting_open <- reactive({
@@ -566,30 +493,19 @@ moduleB_server <- function(id, processed_data,
       if (is.null(progress)) return(labels)
       labels[!is.na(match_robmen_rows(labels, progress$open_labels))]
     })
-    # New missing-evidence answers can change every rating: ask for step 2 again.
-    last_answers <- NULL
-    observe({
-      key <- tryCatch(robmen_state()$answers_key, error = function(e) NULL)
-      if (is.null(key)) return()
-      if (!is.null(last_answers) && !identical(key, last_answers)) {
-        isolate(confirmed(drop_confirmed(confirmed(), 2)))
-      }
-      last_answers <<- key
+    open_by_domain <- reactive({
+      summaries <- staged$summaries()
+      open <- lapply(1:7, function(d) summaries[[as.character(d)]]$open_labels %||% character())
+      open[[2]] <- reporting_open()
+      open
     })
-    is_rule_pending <- function(rule, value) {
-      !rule %in% rules_applied() && (is.null(value) || identical(value, "average"))
-    }
     review_queue <- reactive({
       is_answered <- isTRUE(staged_progress()$is_answers_confirmed)
-      build_review_queue(is_answered, is_answered,
-                         reporting_open(), delta_applied(), unconfirmed(), comparison_labels(),
-                         is_rule_pending("d1", input$d1_judgement),
-                         is_rule_pending("d3", input$d3_agg_rule))
+      build_review_queue(is_answered, reporting_open(), staged$summaries())
     })
     # Steps seen since the run, so answered ones stay in the list with a tick.
     queue_seen <- reactiveVal(character())
     walking <- reactiveVal(FALSE)
-    observeEvent(delta_get(), delta_applied(FALSE), ignoreInit = TRUE)
     observeEvent(review_queue(), {
       queue_seen(union(queue_seen(), review_queue()$kind))
     }, ignoreInit = FALSE)
@@ -598,28 +514,32 @@ moduleB_server <- function(id, processed_data,
       req(walking(), !identical(input$view, "table"))
       build_walk_step(review_queue(), queue_seen())
     })
-    # While the person works through the list, an answered step moves on to the next one.
+    # While the person works through the list, a finished step moves on to the
+    # next one. Confirming one comparison only lowers a count, so it stays put.
+    walked_kinds <- NULL
     observeEvent(review_queue(), {
+      kinds <- review_queue()$kind
+      is_same_steps <- identical(kinds, walked_kinds)
+      walked_kinds <<- kinds
+      if (is_same_steps) return()
       step <- get_walk_action(walking(), review_queue())
       req(step)
       if (step$action == "finish") {
         walking(FALSE)
         back_to_table()
+        # Enter then goes on to the figures.
+        session$sendCustomMessage("focusField", list(id = ns("next_item"), focus = NULL))
       } else {
         open_target(step$target)
       }
     }, ignoreInit = TRUE, priority = -5)
     output$signals <- renderUI({
-      comparisons <- comparison_labels()
-      open <- get_open_marks(comparisons, reporting_open(), unconfirmed())
-      build_signals(ns, cinema_results()$merged, evidence(), filter(), sorted(), open,
-                    length(unconfirmed()))
+      open <- get_open_marks(comparison_labels(), open_by_domain())
+      build_signals(ns, cinema_results()$merged, evidence(), filter(), sorted(), open)
     })
 
     open_target <- function(target) {
       x <- parse_target(target)
-      origin("table")
-      if (x$view == "detail") return(open_detail(c(x$row, x$domain)))
       show_view(paste0("d", x$domain))
       target <- if (!is.null(x$field)) get_focus_target(x$field)
       if (!is.null(target)) {
@@ -631,6 +551,7 @@ moduleB_server <- function(id, processed_data,
       queue <- review_queue()
       req(input$queue_open %in% seq_len(nrow(queue)))
       walking(TRUE)
+      walked_kinds <<- queue$kind
       open_target(queue$target[input$queue_open])
     })
     observeEvent(input$next_item, {
@@ -639,152 +560,39 @@ moduleB_server <- function(id, processed_data,
         if (!is.null(go_to_export)) go_to_export()
       } else {
         walking(TRUE)
+        walked_kinds <<- queue$kind
         open_target(queue$target[1])
       }
     })
-    for (d in 1:6) local({
-      domain <- d
-      observeEvent(input[[paste0("apply_d", domain)]], {
-        if (domain >= 4) delta_applied(TRUE)
-        if (domain %in% c(1, 3)) rules_applied(union(rules_applied(), paste0("d", domain)))
-        showNotification(sprintf("The rule now applies to all %d comparisons.",
-                                 length(comparison_labels())), type = "message", duration = 3)
-      })
-    })
 
-    observeEvent(input$accept_all, {
-      showModal(modalDialog(title = "Accept all suggested",
-        sprintf("Accept the suggested confidence for %s?", pluralise(length(unconfirmed()),
-                                                                     "comparison")),
-        footer = tagList(modalButton("Cancel"),
-                         actionButton(ns("accept_apply"), "Accept", class = "btn-primary"))))
-    })
-    observeEvent(input$accept_apply, {
-      rows <- cinema_results()$merged
-      labels <- unconfirmed()
-      i <- match(labels, rows$comparison)
-      time <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-      accepted <- accept_suggestions(confirmed(), decision_log(), labels,
-                                     rows$suggested_confidence[i], time)
-      save_id <<- save_id + 1L
-      last_save(list(token = save_id, store = overrides(), confirmed = confirmed(),
-                     d = 7, i = i, item = "Confidence"))
-      confirmed(accepted$confirmed)
-      decision_log(accepted$log)
-      notify_save()
-      removeModal()
-    })
-
-    observeEvent(input$set_all, {
-      d <- as.integer(req(input$set_all))
-      req(d %in% 1:6)
-      bulk_domain(d)
-      showModal(modalDialog(title = "Set all ratings to…",
-        selectInput(ns("bulk_value"), NULL, get_choices(d)),
-        textAreaInput(ns("bulk_reason"), "Reason (required)", width = "100%"),
-        footer = tagList(modalButton("Cancel"),
-                         actionButton(ns("bulk_apply"), "Confirm", class = "btn-primary"))))
-    })
-    observeEvent(input$bulk_apply, {
-      if (!has_reason(input$bulk_reason)) {
-        showNotification("Reason required to apply this change", type = "error")
-        return()
-      }
-      save_rating(req(bulk_domain()), seq_len(nrow(cinema_results()$merged)),
-                  input$bulk_value, input$bulk_reason, bulk = TRUE)
-      notify_save()
-      bulk_domain(NULL)
-      removeModal()
-    })
-
-    study_counts <- function() {
-      counts <- tryCatch(isolate(robmen_study_counts()), error = function(e) NULL)
-      if (is.null(counts)) return(NULL)
-      ad <- auto_domains()
-      counts[match(paste(ad$comps$t1, ad$comps$t2, sep = ":"), counts$comp_key), ]
-    }
-    get_ratings <- function(comparisons) {
-      review <- tryCatch(robmen_ratings_review(), error = function(e) NULL)
-      list(rows = build_rating_rows(comparisons, robmen_ratings(), review$auto),
-           changes = review$changes,
-           n_provisional = length(intersect(provisional(), reporting_open())))
-    }
     for (d in 4:6) local({
       domain <- d
       output[[paste0("delta_note_d", domain)]] <- renderUI(build_delta_note(delta_get(), sm_get()))
     })
-    domain_tabs <- reactive(get_domain_progress(review_queue(), staged_progress()))
+    output$global_incoherence <- renderUI({
+      p(class = "overview-note", "Overall incoherence test (design-by-treatment):",
+        auto_domains()$d6$global[1])
+    })
+    domain_tabs <- reactive(get_domain_progress(staged$summaries(), staged_progress()))
+    # After the last open domain the review is finished: Next goes to the figures.
     next_domain <- function(from) {
-      d <- get_next_domain(domain_tabs(), from)
+      tabs <- domain_tabs()
+      d <- get_next_domain(tabs, from)
+      if (all(tabs$is_done) || d == from) {
+        return(list(domain = 1L, label = "Figures & export", input = ns("next_item")))
+      }
       list(domain = d, label = domain_tab_labels[d], input = ns("open_domain"))
     }
     observeEvent(input$open_domain, {
       d <- as.integer(input$open_domain)
       req(d %in% 1:7)
-      origin("table")
-      if (d <= 6) return(show_view(paste0("d", d)))
-      queue <- review_queue()
-      if ("R5" %in% queue$kind) open_target(queue$target[queue$kind == "R5"][1])
-      else back_to_table()
+      walking(FALSE)
+      show_view(paste0("d", d))
     })
-    for (d in 1:6) local({
+    for (d in 1:7) local({
       domain <- d
       output[[paste0("tabs_d", domain)]] <- renderUI(build_domain_tabs(ns, domain_tabs(), domain))
     })
-    for (d in c(1, 3:6)) local({
-      domain <- d
-      output[[paste0("ov", domain)]] <- renderUI({
-        rows <- cinema_results()$merged
-        open <- get_open_marks(rows$comparison, reporting_open(), unconfirmed())
-        counts <- if (domain == 2) study_counts()
-        ratings <- if (domain == 2) get_ratings(rows$comparison)
-        build_overview_body(ns, domain, rows, evidence(), open, counts,
-                            auto_domains()$d6$global[1], ratings)
-      })
-    })
-
-    observeEvent(input$reset_rule, {
-      d <- as.integer(req(input$reset_rule))
-      req(d %in% 1:6)
-      rows <- cinema_results()$merged
-      automatic <- get_automatic(auto_domains(), rows, d)
-      changed <- which(rows[[review_cols[d]]] != automatic)
-      req(length(changed) > 0)
-      time <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-      decision_log(rbind(decision_log(), data.frame(
-        time, comparison = rows$comparison[changed], item = paste0("D", d, ": ", review_names[d]),
-        automatic = automatic[changed], final = automatic[changed], reason = "",
-        action = "Reverted to automatic"
-      )))
-      save_id <<- save_id + 1L
-      last_save(list(token = save_id, store = overrides(), confirmed = confirmed(),
-                     d = d, i = changed, item = paste0("D", d, ": ", review_names[d])))
-      overrides(overrides()[overrides()$domain != d, ])
-      notify_save()
-    })
-
-    output$detail <- renderUI({
-      x <- req(cell())
-      i <- x[1]
-      d <- x[2]
-      e <- evidence()[[i]]
-      row <- cinema_results()$merged[i, ]
-      build_detail(ns, row, i, d, e)
-    })
-    outputOptions(output, "detail", suspendWhenHidden = FALSE)
-
-    output$panel <- renderUI({
-      x <- panel_cell()
-      if (is.null(x) || !identical(input$view, "detail")) return(NULL)
-      i <- x[1]
-      d <- x[2]
-      extra <- switch(as.character(d),
-        "1" = sensitivity()(i),
-        "6" = incoherence()(i)
-      )
-      build_evidence(evidence()[[i]], d, cinema_results()$merged[i, ], extra, algorithm())
-    })
-    outputOptions(output, "panel", suspendWhenHidden = FALSE)
 
     # ------------------------------------------------------------------
     # D1 outputs
@@ -815,8 +623,7 @@ moduleB_server <- function(id, processed_data,
       if (is.na(sm_val)) sm_val <- pick_sm(sm_settings)
       if (is.na(sm_val)) sm_val <- pick_sm(sm_get())
       if (is.na(sm_val)) sm_val <- ""
-      inf_t  <- if (is.null(input$sens_inf_thresh) || is.na(input$sens_inf_thresh))
-                  0.10 else input$sens_inf_thresh
+      inf_t  <- inflation_threshold_get()
 
       sens_extra <- function(i) {
         out <- tryCatch({
@@ -990,7 +797,7 @@ moduleB_server <- function(id, processed_data,
       decision_log = decision_log,
       algorithm = algorithm,
       review_queue = review_queue,
-      confirmed = confirmed,
+      domain_summaries = staged$summaries,
       confidence_choice = function(i) cinema_results()$merged$confidence[i],
       input_id = ns,
       set_robmen     = set_robmen,

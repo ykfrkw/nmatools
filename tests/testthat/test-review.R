@@ -29,7 +29,7 @@ test_that("ratings are keyed by comparison and domain and require reasons", {
   expect_equal(bulk$reason, rep("Evidence", 2))
 })
 
-test_that("Review confirms only reasoned changes and records one decision per change", {
+test_that("the right panel shows the evidence of the selected row in every domain", {
   withr::local_dir(app_dir)
   suppressPackageStartupMessages(source("app.R", local = TRUE, encoding = "UTF-8"))
   shiny::testServer(make_server(), {
@@ -39,8 +39,7 @@ test_that("Review confirms only reasoned changes and records one decision per ch
     for (i in 1:3) session$flushReact()
     session$elapse(500)
     rows <- function() cinema_b$cinema_results()$merged
-    original <- rows()$within_study_bias[1]
-    value <- setdiff(get_choices(1), original)[1]
+    value <- setdiff(get_choices(1), rows()$within_study_bias[1])[1]
     expect_no_match(output[["module_b-signals"]]$html, "Confidence \\(suggested\\)")
     expect_false(grepl("review-filters", output[["module_b-signals"]]$html))
     large <- rows()[rep(1, 11), ]
@@ -52,49 +51,18 @@ test_that("Review confirms only reasoned changes and records one decision per ch
     expect_match(html, "review-filters")
     expect_match(html, 'data-row="11"')
     expect_false(grepl('data-row="10"', html))
-    for (d in 7:1) {
-      session$setInputs(`module_b-open` = c(1, d))
-      html <- output[["module_b-detail"]]$html
-      expect_match(html, "How this rule works")
-      expect_match(html, "Reset to suggested")
-      expect_match(html, "Both high-risk studies used blinded outcome assessors")
-      expect_match(html, "Loading evidence")
-      session$setInputs(`module_b-view` = "detail")
-      panel <- output[["module_b-panel"]]$html
-      if (d == 4) expect_match(panel, "interval-chart")
-      if (d == 2) expect_match(panel, "Small-study effects")
-      if (d == 1) expect_match(panel, "TE excl.")
+    expected <- c(`1` = "TE excl.", `3` = "Contribution by indirectness", `4` = "interval-chart",
+                  `5` = "95% prediction interval", `6` = "Incoherence test",
+                  `7` = "Confidence calculation")
+    for (d in names(expected)) {
+      session$setInputs(`module_b-domain_select` = list(domain = as.integer(d),
+                                                         key = rows()$comparison[1]))
+      html <- paste(output[[paste0("module_b-staged_evidence_d", d)]]$html, collapse = "")
+      expect_match(html, expected[[d]], fixed = TRUE)
     }
-    session$setInputs(`module_b-confirm` = list(value = value, reason = " "))
-    expect_equal(rows()$within_study_bias[1], original)
-    session$setInputs(`module_b-confirm` = list(value = value, reason = "Evidence"))
-    expect_equal(rows()$within_study_bias[1], value)
-    expect_equal(rows()$within_study_bias_reason[1], "Evidence")
-    expect_equal(cinema_b$decision_log()$reason, "Evidence")
-    session$setInputs(`module_b-open` = c(1, 1))
-    session$setInputs(`module_b-confirm` = list(value = original, reason = ""))
-    expect_equal(rows()$within_study_bias[1], original)
-    expect_equal(cinema_b$decision_log()$action[2], "Reverted to automatic")
-    session$setInputs(`module_b-undo` = 2)
-    expect_equal(rows()$within_study_bias[1], value)
-    expect_equal(rows()$within_study_bias_reason[1], "Evidence")
-    expect_equal(cinema_b$decision_log()$action, c("Override", "Reverted to automatic", "Undo"))
-    session$setInputs(`module_b-undo` = 2)
-    expect_equal(nrow(cinema_b$decision_log()), 3)
-    prior <- rows()
-    session$setInputs(`module_b-set_all` = 2)
-    session$setInputs(`module_b-bulk_value` = "Major concerns")
-    session$setInputs(`module_b-bulk_reason` = "", `module_b-bulk_apply` = 1)
-    expect_equal(nrow(cinema_b$decision_log()), 3)
-    session$setInputs(`module_b-bulk_reason` = "All", `module_b-bulk_apply` = 2)
-    expect_equal(rows()$reporting_bias_reason, rep("All", 3))
-    expect_equal(nrow(cinema_b$decision_log()), 6)
-    session$setInputs(`module_b-undo` = 3)
-    expect_equal(rows(), prior)
-    expect_equal(tail(cinema_b$decision_log()$action, 3), rep("Undo", 3))
-    session$setInputs(`module_b-report_choice` = list(i = 1, value = "High", reason = "Report"))
-    expect_equal(rows()$confidence[1], "High")
-    expect_equal(rows()$downgrade_reason[1], "Report")
+    # A cell in the table opens its domain screen; the table itself changes nothing.
+    session$setInputs(`module_b-open` = c(1, 4))
+    expect_equal(nrow(cinema_b$decision_log()), 0)
   })
 })
 
@@ -108,7 +76,7 @@ test_that("interval zones exclude boundaries touched only at an endpoint", {
   expect_null(map_interval(0, c(NA, 1), 1))
 })
 
-test_that("detail defers calculations and each Run starts with an empty cache", {
+test_that("the panel defers calculations and each Run starts with an empty cache", {
   withr::local_dir(app_dir)
   suppressPackageStartupMessages(source("app.R", local = TRUE, encoding = "UTF-8"))
   calls <- new.env()
@@ -127,13 +95,19 @@ test_that("detail defers calculations and each Run starts with an empty cache", 
     for (run in 1:2) {
       session$setInputs(`module_a-run_analysis` = run, `module_b-view` = "table")
       for (i in 1:3) session$flushReact()
-      session$setInputs(`module_b-open` = c(1, 4))
-      expect_match(output[["module_b-detail"]]$html, "Confirm")
-      session$setInputs(`module_b-view` = "detail")
-      expect_match(output[["module_b-panel"]]$html, "Clinical thresholds")
-      expect_equal(calls$n, 2L * (run - 1L))
-      for (d in c(1, 6, 1, 6)) {
-        session$setInputs(`module_b-open` = c(1, d))
+      key <- cinema_b$cinema_results()$merged$comparison[1]
+      session$setInputs(`module_b-domain_select` = list(domain = 4L, key = key))
+      expect_match(paste(output[["module_b-staged_evidence_d4"]]$html, collapse = ""),
+                   "Clinical thresholds")
+      # Only the rows on show are calculated: the second Run recalculates the
+      # rows still selected in domains 1 and 6, from a fresh cache.
+      expect_equal(calls$n, 4L * (run - 1L))
+      for (d in c(1L, 6L)) {
+        session$setInputs(`module_b-domain_select` = list(domain = d, key = key))
+        output[[paste0("module_b-staged_evidence_d", d)]]
+      }
+      for (d in c(1L, 6L)) {
+        session$setInputs(`module_b-domain_select` = list(domain = d, key = key, nonce = 2))
         session$flushReact()
       }
       expect_equal(calls$n, 2L * run)

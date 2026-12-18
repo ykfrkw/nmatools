@@ -46,7 +46,7 @@ test_that("confirming every row finishes reporting bias, and a saved file restor
     expect_false(any(c("R1", "R3") %in% cinema_b$review_queue()$kind))
     expect_equal(cinema_b$next_domain(2)$label, "1 Within-study bias")
     expect_match(tail(cinema_b$decision_log()$action, 3)[1], "Confirmed with change")
-    file.copy(output$`module_c-staged_save`, saved_path)
+    file.copy(output$`module_b-review_save`, saved_path)
   })
   saved <- jsonlite::fromJSON(saved_path, simplifyVector = FALSE)
   expect_equal(saved$format, "nmatools-review")
@@ -54,7 +54,7 @@ test_that("confirming every row finishes reporting bias, and a saved file restor
 
   shiny::testServer(make_server(), {
     run_demo(session)
-    session$setInputs(`module_c-staged_load` = list(datapath = saved_path, name = "review.json"))
+    session$setInputs(`module_b-review_load` = list(datapath = saved_path, name = "review.json"))
     progress <- robmen_c$staged_progress()
     expect_true(progress$is_done)
     expect_equal(robmen_c$robmen_results()$robmen_rating[1], "High risk")

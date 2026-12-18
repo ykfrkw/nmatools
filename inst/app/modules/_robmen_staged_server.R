@@ -2,12 +2,13 @@
 # ROB-MEN staged review: server side of the Reporting bias screen
 # =============================================================================
 # Purpose: send the staged screen its rows, take the person's confirmations
-#          from the right panel, and save / load the judgements as a file.
+#          from the right panel, and hand its judgements to the review file.
 # Inputs:  `ctx`, a list of Module C reactives and stores (see the call in
 #          module_C_robmen.R); the browser events staged_answers,
-#          staged_confirm, staged_counts and the staged_load file.
-# Outputs: the "robmenStaged" message, output$staged_save, and a progress
-#          reactive for the Review queue and the domain tabs.
+#          staged_confirm and staged_counts.
+# Outputs: the "robmenStaged" message, a progress reactive for the Review
+#          queue and the domain tabs, and the review-file hooks (to_list,
+#          load) that Module B's Save / Load use.
 # Depends: _robmen_staged.R, _robmen_staged_rows.R, _review_file.R,
 #          _robmen_bg_plots.R, utils.R (format_te_ci, get_contrib_matrix).
 
@@ -219,37 +220,21 @@ robmen_staged_server <- function(input, output, session, ctx) {
     ctx$set_review(state)
   })
 
-  output$staged_save <- downloadHandler(
-    filename = function() paste0("nmatools-review-", format(Sys.Date()), ".json"),
-    content = function(file) {
-      json <- write_review_json(list(reporting_bias = robmen_review_to_list(review())),
-                                ctx$treatments(), robmen_now())
-      writeLines(json, file, useBytes = TRUE)
-    },
-    contentType = "application/json")
-
-  # A hand-edited file can hold anything, so nothing in it may stop the session.
-  observeEvent(input$staged_load, {
-    restored <- tryCatch({
-      path <- input$staged_load$datapath
-      text <- paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-      parsed <- read_review_json(text)
-      if (!is.null(parsed$error)) stop(parsed$error)
-      pairs <- pairs_table()
-      result <- restore_robmen_review(
-        parsed$file$domains$reporting_bias,
-        data.frame(key = pairs$comp_key, t1 = pairs$t1, t2 = pairs$t2),
-        ctx$estimates()$comparison, ctx$treatments())
-      if (!is.null(result$error)) stop(result$error)
-      result
-    }, error = function(e) list(error = conditionMessage(e)))
-    if (!is.null(restored$error)) {
-      message <- if (restored$error %in% REVIEW_FILE_ERRORS) restored$error else REVIEW_FILE_UNREADABLE
-      return(showNotification(message, type = "error", duration = 8))
-    }
-    ctx$restore(restored$review)
-    show_load_result(restored$skipped)
-  })
+  # The review file is written and read on the Review screen (Module B), one
+  # file for every domain; these two hooks hand over the Reporting bias part.
+  file_to_list <- function() robmen_review_to_list(review())
+  # Checks only; the caller applies every part of the file together once all
+  # parts pass. Returns list(skipped, error, apply). A file without ROB-MEN
+  # judgements is fine and applies nothing.
+  check_entry <- function(entry) {
+    if (is.null(entry)) return(list(skipped = new_skipped(), error = NULL, apply = function() NULL))
+    pairs <- pairs_table()
+    result <- restore_robmen_review(
+      entry, data.frame(key = pairs$comp_key, t1 = pairs$t1, t2 = pairs$t2),
+      ctx$estimates()$comparison, ctx$treatments())
+    if (!is.null(result$error)) return(list(skipped = new_skipped(), error = result$error))
+    list(skipped = result$skipped, error = NULL, apply = function() ctx$restore(result$review))
+  }
 
   # Offered when a different network is about to replace the judgements.
   discarded <- reactiveVal(NULL)
@@ -272,7 +257,8 @@ robmen_staged_server <- function(input, output, session, ctx) {
                        modalButton("Continue without saving"))))
   }
 
-  list(progress = progress, offer_save = offer_save)
+  list(progress = progress, offer_save = offer_save,
+       file = list(to_list = file_to_list, check = check_entry))
 }
 
 show_load_result <- function(skipped) {
