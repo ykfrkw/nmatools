@@ -73,9 +73,9 @@ get_domain_status <- function(review, domain, keys, basis_now) {
   status
 }
 
+# Every rule, the default included, is confirmed once; rows open only after that.
 is_rule_pending <- function(review, domain, value, threshold = NA_real_) {
   if (!domain %in% RULE_DOMAINS) return(FALSE)
-  if (identical(value, DEFAULT_DOMAIN_RULE) && is.na(threshold %|na|% NA_real_)) return(FALSE)
   rule <- review$rules[[as.character(domain)]]
   is_same_threshold <- identical(as.numeric(rule$threshold) %|na|% NA_real_,
                                  as.numeric(threshold) %|na|% NA_real_)

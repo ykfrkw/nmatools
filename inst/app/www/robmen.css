@@ -6,7 +6,7 @@
    judgement colours follow docs/DESIGN.md (AA values). */
 .robmen-staged, .domain-tabs, .load-skipped {
   --accent: #2D6FA3;
-  --no-bg: #D7E8D3; --no-fg: #1E5E2A; --mod-fg: #01008B;
+  --no-bg: #D7E8D3; --no-fg: #1E5E2A; --mod-bg: #CCCCE9; --mod-fg: #01008B;
   --some-bg: #F8EDD7; --some-fg: #6B4E00; --major-bg: #E8D0D0; --major-fg: #8B0000;
   --na-bg: #E8E8E8; --na-fg: #4A5468;
 }
@@ -77,7 +77,21 @@
 .robmen-staged .pill.no { background: var(--no-bg); color: var(--no-fg); }
 .robmen-staged .pill.some { background: var(--some-bg); color: var(--some-fg); }
 .robmen-staged .pill.major { background: var(--major-bg); color: var(--major-fg); }
+.robmen-staged .pill.mod { background: var(--mod-bg); color: var(--mod-fg); }
 .robmen-staged .pill.na { background: var(--na-bg); color: var(--na-fg); }
+/* A suggestion keeps its judgement colour; the dashed edge and the small word tell it from a confirmed one. */
+.robmen-staged .pill.is-suggested { outline: 1px dashed currentColor; outline-offset: -1px; }
+.robmen-staged .pill .sug { font-size: 11px; opacity: .85; }
+.robmen-staged .ds-rule h3 { margin: 0 0 4px; }
+.robmen-staged .rule-options .radio, .robmen-staged .rule-options .form-check { margin: 0 0 6px; padding: 0; }
+.robmen-staged .rule-options label { display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 8px;
+  border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.robmen-staged .rule-options label:has(input:checked) { border-color: var(--primary); background: var(--pale); }
+.robmen-staged .rule-options input[type="radio"] { position: static; margin: 4px 0 0; flex: none; }
+.robmen-staged .rule-name { display: block; font-weight: 600; }
+.robmen-staged .rule-note { display: block; color: var(--sub); font-size: 13px; }
+.robmen-staged .ds-rule-confirm { width: 100%; margin-top: 8px; }
+.robmen-staged .ds-rule-line { margin: 0 0 8px; color: var(--no-fg); }
 .robmen-staged .bar { display: flex; height: 10px; border-radius: 3px; overflow: hidden; background: var(--na-bg);
   width: 120px; max-width: 100%; }
 .robmen-staged .bar span { display: block; height: 100%; }

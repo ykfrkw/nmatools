@@ -3,7 +3,8 @@
 # =============================================================================
 # Purpose: the static parts of the staged screens of domains 1 and 3-6 and of
 #          Confidence, in the same layout as the staged Reporting bias screen.
-#          domain_staged.js fills the table and the right panel from the
+#          domain_staged.js fills the table and the right panel (rule step, row
+#          questions) from the
 #          "domainStaged" message.
 # Inputs:  Module B namespace function, domain number, the rule inputs.
 # Outputs: Shiny tags.
@@ -28,38 +29,42 @@ build_review_file_tools <- function(ns) {
            "One file keeps every domain: answers, reasons, status and time.")))
 }
 
-# Step 0 of domains 1 and 3: a custom rule is confirmed once for all comparisons.
-build_rule_stage <- function(rule_ui) {
-  tags$section(class = "rb-stage", `data-step` = "0",
+# Domains 1 and 3: the rule is confirmed once in the right panel before any row opens.
+# After that the table area only keeps a one-line reminder with a Change link.
+build_rule_line <- function() {
+  p(class = "ds-rule-line", hidden = NA, span(class = "ds-rule-summary"), " ·",
+    tags$button(type = "button", class = "review-link ds-rule-change", "Change"))
+}
+
+build_rule_step <- function(rule_ui) {
+  div(class = "ds-rule", hidden = NA,
     h3("Rule for all comparisons",
        tags$details(class = "help", `data-help` = "rule",
          tags$summary(`aria-label` = "About the rule", "?"),
          div(class = "helpbody", p(
-           "The rule turns the contributions of each comparison into one suggestion.",
-           "Average weights the study ratings by contribution, Majority takes the largest",
-           "share, Highest takes the most severe contributing study.")))),
-    div(class = "rb-s0-open", hidden = NA, rule_ui,
-      tags$button(type = "button", class = "btn btn-primary rb-s0-confirm",
-                  "Confirm the rule and start")),
-    p(class = "rb-s0-done", span(class = "rb-s0-summary"),
-      tags$button(type = "button", class = "review-link rb-s0-edit", "Edit rule")))
+           "The rule turns the contributions of each comparison into one suggested judgement.",
+           "You can still change any row afterwards.")))),
+    p(class = "hint", "Choose how the contributions are combined. Average is the usual choice."),
+    rule_ui,
+    tags$button(type = "button", class = "btn btn-primary ds-rule-confirm", "Confirm rule"))
 }
 
 domain_staged_ui <- function(ns, d, context_ui = NULL, rule_ui = NULL) {
   has_rule <- d %in% RULE_DOMAINS
-  tones <- if (d == 7) c("no", "mod", "some", "major") else c("no", "some", "major")
+  tones <- unname(JUDGEMENT_TONES[get_choices(d)])
   div(class = "robmen-staged domain-staged", id = ns(paste0("staged_d", d)), `data-domain` = d,
     div(class = "rb-cols",
       div(class = "rb-main",
-        if (has_rule) build_rule_stage(rule_ui),
+        if (has_rule) build_rule_line(),
         context_ui,
         build_stage_section("1", DOMAIN_ROW_TITLES[[as.character(d)]],
-                            "🔒 Opens after the rule is confirmed."),
+                            "🔒 Opens after you confirm the rule in the panel on the right."),
         div(class = "rb-nextbar",
           tags$button(type = "button", class = "btn btn-primary rb-next", disabled = NA, "Next →"),
           span(class = "rb-next-hint", `aria-live` = "polite"))),
       tags$aside(class = "rb-side", `data-judgement-area` = NA, `aria-live` = "polite",
                  `aria-label` = "Questions for the selected row",
+        if (has_rule) build_rule_step(rule_ui),
         div(class = "ds-head"),
         div(class = "ds-evidence", hidden = NA,
             uiOutput(ns(paste0("staged_evidence_d", d)))),

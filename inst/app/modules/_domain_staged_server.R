@@ -67,7 +67,8 @@ domain_staged_server <- function(input, output, session, ctx) {
 
   rule_label <- function(d) {
     value <- ctx$rule_value(d)$value
-    names(d1_rule_choices)[match(value, d1_rule_choices)] %|na|% value
+    # The name without its bracketed hint: "Average", not "Average (contribution-weighted mean)".
+    sub(" \\(.*$", "", names(d1_rule_choices)[match(value, d1_rule_choices)] %|na|% value)
   }
 
   # Everything a confirmation rests on besides the suggestion itself.

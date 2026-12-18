@@ -107,6 +107,7 @@ ui <- fluidPage(
     tags$link(rel = "stylesheet", href = versioned_asset("responsive.css")),
     tags$script(src = versioned_asset("judgement_choice.js")),
     tags$script(src = versioned_asset("domain_staged_panel.js")),
+    tags$script(src = versioned_asset("domain_staged_rule.js")),
     tags$script(src = versioned_asset("domain_staged.js"))
   ),
   tags$header(class = "app-header",

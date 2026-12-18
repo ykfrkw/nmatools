@@ -14,6 +14,16 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   };
+  // One mapping from a judgement to its colour family (the families are in robmen.css and equal the pastel
+  // palette; the same names are in JUDGEMENT_TONES in _review.R, and a test keeps them equal).
+  var TONE_OF = { "No concerns": "no", "Some concerns": "some", "Major concerns": "major", "Not assessed": "na",
+                  "High": "no", "Moderate": "mod", "Low": "some", "Very low": "major" };
+  var toneOf = function (value) { return TONE_OF[value] || "na"; };
+  // The coloured badge of a judgement; a suggestion keeps the colour and carries a small marker.
+  var badge = function (value, isSuggested) {
+    return '<span class="pill ' + toneOf(value) + (isSuggested ? " is-suggested" : "") + '">' + esc(value) +
+      (isSuggested ? ' <span class="sug">(suggested)</span>' : "") + "</span>";
+  };
   var isDone = function (status) { return DONE.indexOf(status) >= 0; };
   var statusCell = function (status) {
     return '<td class="status"><span class="sym" aria-hidden="true">' + STATUS[status][0] + '</span><span class="sr">' +
@@ -71,5 +81,5 @@
   var CONFIRM_RETRY_MS = 15000;
 
   window.NmaStaged = { CONFIRM_RETRY_MS: CONFIRM_RETRY_MS, helpHtml: helpHtml, setCalculating: setCalculating, DONE: DONE, STATUS: STATUS, isReduced: isReduced, esc: esc, isDone: isDone,
-                       statusCell: statusCell, reveal: reveal, help: help };
+                       TONE_OF: TONE_OF, toneOf: toneOf, badge: badge, statusCell: statusCell, reveal: reveal, help: help };
 })();

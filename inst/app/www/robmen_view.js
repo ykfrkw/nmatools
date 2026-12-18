@@ -44,8 +44,9 @@ window.robmenView = function (root, data, current, funnels, openHelp, select, st
     if (value === "" || value === "Could not be judged") return "na";
     return "no";
   };
-  var pill = function (value, label) {
-    return '<span class="pill ' + tone(value) + '">' + esc(label || shortLabel(value)) + "</span>";
+  var pill = function (value, label, isSuggested) {
+    return '<span class="pill ' + tone(value) + (isSuggested ? " is-suggested" : "") + '">' + esc(label || shortLabel(value)) +
+      (isSuggested ? ' <span class="sug">(suggested)</span>' : "") + "</span>";
   };
   var help = function (key, label) { return common.help(key, label, HELP[key], openHelp[key]); };
   const slot = key => '<div data-slot="' + key + '"></div>';
@@ -224,7 +225,7 @@ window.robmenView = function (root, data, current, funnels, openHelp, select, st
   var statusCell = common.statusCell;
   var shown = function (value, isSuggestion, label) {
     if (value === null || value === undefined) return '<span class="sub">To answer</span>';
-    return isSuggestion ? '<span class="sub">' + esc(label || shortLabel(value)) + "</span>" : pill(value, label);
+    return pill(value, label, isSuggestion);
   };
   var rowHead = function (row, sub) {
     return '<tr data-row="' + row.id + '" data-state="' + row.status + '" tabindex="0"' + (row.id === current ? ' class="sel"' : "") +

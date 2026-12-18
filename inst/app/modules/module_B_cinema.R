@@ -87,6 +87,7 @@ moduleB_server <- function(id, processed_data,
       threshold <- cur_settings()$sens_inf_thresh
       if (is.null(threshold) || is.na(threshold)) 0.10 else threshold
     }
+    output$d1_threshold_text <- renderText(format(inflation_threshold_get()))
     delta_get <- function() {
       s <- cur_settings()
       d <- if (!is.null(s)) s$delta else NULL
@@ -100,15 +101,15 @@ moduleB_server <- function(id, processed_data,
         s <- cur_settings()
         if (is.null(s)) return()
         if (!is.null(s$agg_rule)) {
-          updateSelectInput(session, "d3_agg_rule",     selected = s$agg_rule)
-          updateSelectInput(session, "d1_judgement",    selected = s$agg_rule)
+          updateRadioButtons(session, "d3_agg_rule",     selected = s$agg_rule)
+          updateRadioButtons(session, "d1_judgement",    selected = s$agg_rule)
         }
         if (!is.null(s$d3_agg_rule))
-          updateSelectInput(session, "d3_agg_rule",     selected = s$d3_agg_rule)
+          updateRadioButtons(session, "d3_agg_rule",     selected = s$d3_agg_rule)
         if (!is.null(s$d1_judgement))
-          updateSelectInput(session, "d1_judgement",    selected = s$d1_judgement)
+          updateRadioButtons(session, "d1_judgement",    selected = s$d1_judgement)
         if (!is.null(s$d1_method) && identical(s$d1_method, "sens"))
-          updateSelectInput(session, "d1_judgement",    selected = "sens")
+          updateRadioButtons(session, "d1_judgement",    selected = "sens")
       }, ignoreNULL = TRUE, ignoreInit = TRUE)
     }
 

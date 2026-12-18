@@ -43,15 +43,29 @@ build_delta_note <- function(delta, measure, domain = 4L) {
                             `data-opens-drawer` = NA)))))
 }
 
-# The rule question of domains 1 and 3; the input ids are the ones Module B reads.
+# One line each under the rule names in the right panel (same order as d1_rule_choices).
+RULE_EXPLANATIONS <- c(
+  average  = "Each study counts in proportion to its contribution to the estimate.",
+  majority = "The rating with the largest share of the estimate decides.",
+  highest  = "The most severe rating among the contributing studies decides.",
+  sens     = "Compares the estimate with and without the studies at high risk of bias.")
+
+# The rule question of domains 1 and 3, one option per line with its explanation. The
+# input ids are the ones Module B reads; the panel shows them with a Confirm rule button.
 build_rule_inputs <- function(ns, d) {
-  if (d == 3) return(selectInput(ns("d3_agg_rule"), "Judgement rule", d3_rule_choices, DEFAULT_DOMAIN_RULE))
-  # The inflation threshold of the sensitivity-based rule is a setting, so it
-  # lives in Advanced settings with δ.
+  choices <- if (d == 3) d3_rule_choices else d1_rule_choices
+  id <- ns(if (d == 3) "d3_agg_rule" else "d1_judgement")
+  options <- radioButtons(id, NULL, selected = DEFAULT_DOMAIN_RULE,
+    choiceNames = lapply(seq_along(choices), function(i) {
+      tagList(span(class = "rule-name", names(choices)[i]),
+              span(class = "rule-note", RULE_EXPLANATIONS[[choices[[i]]]]))
+    }),
+    choiceValues = unname(choices))
   tagList(
-    selectInput(ns("d1_judgement"), "Judgement rule", d1_rule_choices, DEFAULT_DOMAIN_RULE),
-    conditionalPanel(sprintf("input['%s'] == 'sens'", ns("d1_judgement")),
-      p(class = "overview-note", "The inflation threshold is set in Advanced settings. ",
+    tagAppendAttributes(options, class = "rule-options"),
+    if (d == 1) conditionalPanel(sprintf("input['%s'] == 'sens'", id),
+      p(class = "overview-note", "Inflation threshold: ", strong(textOutput(ns("d1_threshold_text"), inline = TRUE)),
+        ". It is set in Advanced settings. ",
         build_link_button("Change in Advanced settings", "openDrawer(this)",
                           `data-opens-drawer` = NA))))
 }
