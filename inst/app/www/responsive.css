@@ -101,3 +101,9 @@
   }
   .export-bundle { grid-column: 2; grid-row: 1 / span 2; }
 }
+
+/* Below 900 px the fixed 400 px preview leaves the data column too narrow to read;
+   stack the preview under the inputs instead. */
+@media (max-width: 900px) {
+  .data-layout { grid-template-columns: minmax(0, 1fr); }
+}
