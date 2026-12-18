@@ -38,9 +38,16 @@
   var setCalculating = function (side, isOn) {
     if (!side) return;
     side.classList.toggle("is-calculating", isOn);
-    side.querySelectorAll(".bigconfirm, .judgement-choice button").forEach(function (button) {
-      button.disabled = isOn;
-    });
+    // Re-enable only what this function turned off, so a Confirm that waits
+    // for a reason stays disabled.
+    if (isOn) {
+      side.querySelectorAll(".bigconfirm:not(:disabled), .judgement-choice button:not(:disabled)")
+        .forEach(function (button) { button.disabled = true; button.dataset.calcOff = "1"; });
+    } else {
+      side.querySelectorAll("[data-calc-off]").forEach(function (button) {
+        button.disabled = false; delete button.dataset.calcOff;
+      });
+    }
     var note = side.querySelector(".calc");
     if (!isOn) { if (note) note.remove(); return; }
     if (note) return;
@@ -50,7 +57,8 @@
     note.className = "calc";
     note.setAttribute("role", "status");
     note.textContent = "Calculating…";
-    confirm.insertAdjacentElement("afterend", note);
+    // Before the sticky Confirm so the note is visible wherever the panel is scrolled.
+    confirm.insertAdjacentElement("beforebegin", note);
   };
 
   // Same "?" help, with markup the caller has already escaped (a list of steps).
@@ -59,6 +67,9 @@
       '<summary aria-label="About ' + esc(label) + '">?</summary><div class="helpbody">' + html + "</div></details>";
   };
 
-  window.NmaStaged = { helpHtml: helpHtml, setCalculating: setCalculating, DONE: DONE, STATUS: STATUS, isReduced: isReduced, esc: esc, isDone: isDone,
+  // A refused or lost Confirm may get no redraw; the busy state must still end.
+  var CONFIRM_RETRY_MS = 15000;
+
+  window.NmaStaged = { CONFIRM_RETRY_MS: CONFIRM_RETRY_MS, helpHtml: helpHtml, setCalculating: setCalculating, DONE: DONE, STATUS: STATUS, isReduced: isReduced, esc: esc, isDone: isDone,
                        statusCell: statusCell, reveal: reveal, help: help };
 })();

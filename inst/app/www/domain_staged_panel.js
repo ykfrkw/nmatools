@@ -168,7 +168,8 @@
     head.querySelectorAll("details.help").forEach(function (el) {
       el.addEventListener("toggle", function () { self.openHelp[el.dataset.help] = el.open; });
     });
-    common.setCalculating(side, this.pending === row.id);
+    // Any pending row keeps this panel busy too, so a Confirm here is never ignored silently.
+    common.setCalculating(side, Boolean(this.pending));
     var target = focusSelector && side.querySelector(focusSelector);
     if (target) target.focus({ preventScroll: true });
   };
@@ -184,6 +185,13 @@
     }
     this.pending = row.id;
     common.setCalculating(side, true);
+    var self = this;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(function () {
+      if (self.pending !== row.id) return;
+      self.pending = null;
+      common.setCalculating(self.side(), false);
+    }, common.CONFIRM_RETRY_MS);
     this.send("domain_confirm", { domain: this.data.domain, key: row.key, value: d.value,
                                   reason: isChanged(row, d) ? d.reason : "", nonce: Date.now() });
   };

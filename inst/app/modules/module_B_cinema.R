@@ -447,7 +447,7 @@ moduleB_server <- function(id, processed_data,
       }
     })
 
-    # Depends on the fit only, so confirming a judgement keeps the shares.
+    # Rebuilt with the automatic domains (fit, ROB-MEN ratings), not on each confirm.
     share_calculator <- reactive(build_share_calculator(auto_domains()))
     evidence <- reactive({
       ad <- auto_domains()

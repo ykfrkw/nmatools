@@ -7,7 +7,7 @@
    Depends: robmen_view.js, staged_common.js (window.NmaStaged), robmen.css, _robmen_staged_ui.R markup, Shiny. */
 (function () {
   "use strict";
-  var CONFIRM_RETRY_MS = 15000;
+  var CONFIRM_RETRY_MS = window.NmaStaged.CONFIRM_RETRY_MS, retryTimer = null;
   var NO = "No bias detected", SUS = "Suspected bias favouring ";
   var common = window.NmaStaged;
   var isReduced = common.isReduced;
@@ -73,7 +73,7 @@
     view().drawPanel(panel, row, draft);
     if (!row) { common.setCalculating(panel, false); return; }
     bindPanel(row, draft);
-    common.setCalculating(panel, pending === row.id);
+    common.setCalculating(panel, Boolean(pending));
     var target = focusSelector && panel.querySelector(focusSelector);
     if (target) target.focus({ preventScroll: true });
   };
@@ -126,7 +126,7 @@
       return;
     }
     if (pending) return;
-    var button = side().querySelector("#rb-f-confirm");
+    clearTimeout(retryTimer);
     common.setCalculating(side(), true);
     var event = stepOf(row) === 1
       ? { step: 1, key: row.key, q1: d.q1, q2: d.q2, across: d.across, overall: d.overall, reason: d.reason }
@@ -135,7 +135,7 @@
     pending = row.id;
     send("staged_confirm", event);
     // The server may refuse without a redraw; never leave the button dead.
-    setTimeout(function () {
+    retryTimer = setTimeout(function () {
       if (pending !== row.id) return;
       pending = null;
       common.setCalculating(side(), false);

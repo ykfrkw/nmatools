@@ -257,7 +257,7 @@ window.robmenView = function (root, data, current, funnels, openHelp, select, st
   var renderTables = function () {
     var p = data.progress;
     var s1 = root.querySelector('.rb-stage[data-step="1"]'), s2 = root.querySelector('.rb-stage[data-step="2"]');
-    s1.querySelector(".rb-content").innerHTML = '<div class="sub">Select a row; the questions appear on the right. The table only shows the results.</p>' +
+    s1.querySelector(".rb-content").innerHTML = '<div class="sub">Select a row; the questions appear on the right. The table only shows the results.</div>' +
       '<table class="rb-grid"><thead><tr><th>Comparison</th><th class="num">Studies k (N)<br>reported / in review</th>' +
       "<th>Within studies</th><th>Across studies</th><th>Overall</th><th>Status</th></tr></thead><tbody>" +
       groupRows(1, pairRow) + "</tbody></table>";
