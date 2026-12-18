@@ -72,9 +72,7 @@ moduleD_settings_ui <- function(id) {
       div(class = "export-settings",
         uiOutput(ns("forest_ref_picker")),
         selectInput(ns("forest_sort"), "Order of treatments",
-          c("P-score" = "pscore", "P-score (reversed)" = "pscore_reverse",
-            "Confidence, then P-score" = "cinema_pscore",
-            "Point estimate" = "estimate", "Alphabetic" = "alpha")),
+          FOREST_SORT_CHOICES),
         # The grid fills two columns in order: keep each pair on one row.
         uiOutput(ns("forest_smlab_input")),
         sliderInput(ns("forest_fontsize"), "Font size (pt)", 5, 18, 10, step = 0.5),

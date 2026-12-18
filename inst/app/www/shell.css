@@ -95,6 +95,7 @@ button, .btn-sm, .btn-xs, .btn-icon, .icon-button,
 .data-row .input-group .form-control, .data-row .shiny-file-input-progress { display: none; }
 .data-row .input-group .btn { border-radius: var(--radius) !important; }
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.core-settings { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .settings-grid label { color: var(--sub); font-weight: 400; }
 .run-row { justify-content: flex-end; margin-top: 32px; }
 .run-row .btn-primary { background: var(--primary); color: white; font-weight: 600; }

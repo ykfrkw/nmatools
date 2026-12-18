@@ -30,7 +30,7 @@
 上から順に、**データ → 形式の確認 → 設定の要約 → 主ボタン「Run」** を置きます。右の列はデータの見本（比較ごとの表の先頭 10 行と、偏りの危険の内訳）です。
 
 - 形式の確認は、自動判定の結果を 1 行で示し、「Change」を押したときだけ選択肢を開きます。今は 3 つの選択肢が常に開いています
-- 解析の設定（参照治療・モデル・値の向き・不精確さの閾値 δ）は、データの画面ではなく右上の「詳細設定」の引き出しの先頭に 1 か所だけ置きます（2026-12-18 オーナー決定。判定の基準なのでデータと分けます）。データの画面には、設定の要約を 1 行（例「Reference: Pharmacotherapy · Random effects · Smaller values are undesirable · δ = 1.25」）と「Change in Advanced settings」の入口だけを出し、既定値が見える状態を保ちます（Scope F2）。同梱のデモデータは参照治療を Pharmacotherapy、値の向きを undesirable（寛解がアウトカムのため）で始めます。δ の既定値は、実装の段で CINeMA の手引きの例に合わせて決め、画面に「default」と示します。根拠が要る臨床の数字なので、実装時に方法の専門家の確認の対象とします
+- 解析の設定のうち、参照治療・モデル・値の向き（Small values are beneficial / harmful）は、データの画面の Run の上に普通の入力欄として出します（2026-12-18 オーナー再決定「Advanced に隠さない」）。臨床的な閾値 δ と偏りの閾値は右上の「詳細設定」の引き出しに 1 か所だけ置きます。Run の上の要約 1 行（例「Reference: Pharmacotherapy · Random effects · Small values are harmful · δ = 1.25」）と「More in Advanced settings」の入口は残します。同梱のデモデータは参照治療を Pharmacotherapy、値の向きを harmful（寛解がアウトカムのため）で始めます。δ の既定値は、実装の段で CINeMA の手引きの例に合わせて決め、画面に「default」と示します。根拠が要る臨床の数字なので、実装時に方法の専門家の確認の対象とします
 - 主ボタン「Run」の左に、何が走るかを 1 文で書きます（「NMA、CINeMA の 6 領域、ROB-MEN を計算します」）。今の「Module B runs NMA + CINeMA」のような内部の名前は出しません（Scope K2）
 - R からデータを渡して起動したときは、データの枠が「Loaded from R」で埋まった状態から始まり、主ボタンがすぐ押せます
 

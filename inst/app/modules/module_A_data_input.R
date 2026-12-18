@@ -256,6 +256,8 @@ moduleA_ui <- function(id) {
             uiOutput(ns("step4_rob_map_ui"))
           )
         ),
+        h3("Analysis"),
+        uiOutput(ns("core_settings_ui")),
         uiOutput(ns("settings_summary")),
         uiOutput(ns("run_analysis_ui"))
       )
@@ -266,7 +268,9 @@ moduleA_ui <- function(id) {
   )
 }
 
-# Analysis settings live in the drawer so thresholds have a single home.
+# Thresholds live in the drawer so they have a single home. Reference,
+# model and direction sit on the Data screen (core_settings_ui) and are
+# rendered only there: Shiny input ids must be unique.
 moduleA_settings_ui <- function(id) {
   ns <- NS(id)
   tagList(
@@ -291,7 +295,8 @@ get_default_settings <- function(data_source, treatments) {
 describe_settings <- function(settings) {
   paste0("Reference: ", settings$ref_treatment,
          " · ", if (identical(settings$model_type, "common")) "Common effect" else "Random effects",
-         " · Smaller values are ", settings$small_value_desirable,
+         " · Small values are ",
+         if (identical(settings$small_value_desirable, "undesirable")) "harmful" else "beneficial",
          " · δ = ", settings$delta)
 }
 
@@ -971,12 +976,6 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
       delta_def <- delta_default_for_measure(cur_em, df)
 
       div(class = "settings-grid",
-        selectInput(ns("ref_treatment"), "Reference treatment", all_trts, defaults$reference),
-        selectInput(ns("model_type"), "Model",
-                    c("Random effects" = "random", "Common effect" = "common")),
-        selectInput(ns("small_value_desirable"), "Smaller values are",
-                    c("Desirable" = "desirable", "Undesirable" = "undesirable"),
-                    defaults$smaller_values),
         numericInput(ns("delta"), paste0("Clinically important effect size δ (default ", delta_def, ")"),
                      value = delta_def, step = 0.05, min = 0.01),
         numericInput(ns("sens_inf_thresh"),
@@ -986,12 +985,29 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
     })
     outputOptions(output, "nma_settings_ui", suspendWhenHidden = FALSE)
 
+    output$core_settings_ui <- renderUI({
+      res <- read_result()
+      if (is.null(res$data)) return(NULL)
+
+      all_trts <- sort(unique(c(res$data$t1, res$data$t2)))
+      defaults <- get_default_settings(data_source(), all_trts)
+      div(class = "settings-grid core-settings",
+        selectInput(ns("ref_treatment"), "Reference treatment", all_trts, defaults$reference),
+        selectInput(ns("model_type"), "Model",
+                    c("Random effects" = "random", "Common effect" = "common")),
+        selectInput(ns("small_value_desirable"), "Small values are",
+                    c("Beneficial" = "desirable", "Harmful" = "undesirable"),
+                    defaults$smaller_values)
+      )
+    })
+    outputOptions(output, "core_settings_ui", suspendWhenHidden = FALSE)
+
     output$settings_summary <- renderUI({
       req(read_result()$data)
       div(class = "data-row settings-summary",
         span(describe_settings(nma_settings())),
         tags$button(type = "button", class = "review-link", `data-opens-drawer` = NA,
-                    onclick = "openDrawer(this)", "Change in Advanced settings"))
+                    onclick = "openDrawer(this)", "More in Advanced settings"))
     })
 
     # Update delta default when effect measure changes (per-measure rules,

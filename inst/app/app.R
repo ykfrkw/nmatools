@@ -71,6 +71,7 @@ source("modules/_queue.R", encoding = "UTF-8")
 source("modules/_domain_tabs.R", encoding = "UTF-8")
 source("modules/_decisions.R", encoding = "UTF-8")
 source("modules/utils.R",            encoding = "UTF-8")  # shared constants and helpers (load first)
+source("modules/_forest_helpers.R",  encoding = "UTF-8")  # pure forest order + colours
 source("modules/_d1_sens_judge.R",   encoding = "UTF-8")  # pure RoB sensitivity flowchart (used by Module B)
 source("modules/_robmen_bg_plots.R", encoding = "UTF-8")  # pure forest/funnel builder (spec-13 phase 1; used by Module C)
 source("modules/_robmen_nmr_multiarm.R", encoding = "UTF-8")  # multi-arm contrasts for the NMR

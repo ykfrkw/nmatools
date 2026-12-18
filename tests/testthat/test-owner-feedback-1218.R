@@ -30,7 +30,7 @@ test_that("the demo settings reach the rendered selects and the settings reactiv
   shiny::testServer(moduleA_server, args = list(id = "a"), {
     session$setInputs(load_demo = 1)
     session$flushReact()
-    html <- as.character(output$nma_settings_ui$html)
+    html <- as.character(output$core_settings_ui$html)
     expect_match(html, "value=\"Pharmacotherapy\" selected")
     expect_match(html, "value=\"undesirable\" selected")
   })
@@ -142,5 +142,26 @@ test_that("the app uses one δ, shows the review warning, and the demo defaults 
     session$elapse(500)
     expect_true("R4" %in% cinema_b$review_queue()$kind)
     expect_equal(cinema_b$domain_summaries()[["4"]]$done, 0)
+  })
+})
+
+test_that("reference, model and direction sit on the Data screen, once", {
+  withr::local_dir(app_dir)
+  data_page <- as.character(moduleA_ui("a"))
+  expect_match(data_page, "a-core_settings_ui")
+  shiny::testServer(moduleA_server, args = list(id = "a"), {
+    session$setInputs(load_demo = 1)
+    session$flushReact()
+    core <- as.character(output$core_settings_ui$html)
+    drawer <- as.character(output$nma_settings_ui$html)
+    for (id in c("ref_treatment", "model_type", "small_value_desirable")) {
+      expect_match(core, id, fixed = TRUE)
+      expect_no_match(drawer, id, fixed = TRUE)
+    }
+    expect_match(core, "Small values are", fixed = TRUE)
+    expect_match(drawer, "delta", fixed = TRUE)
+    session$setInputs(small_value_desirable = "undesirable")
+    expect_match(describe_settings(nma_settings()), "Small values are harmful",
+                 fixed = TRUE)
   })
 })
