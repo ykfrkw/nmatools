@@ -43,9 +43,9 @@ get_domain_progress <- function(summaries, progress) {
              stringsAsFactors = FALSE)
 }
 
-# Domains in the order the review steps visit them (queue R1/R3, R6, R7, R4, R8, R9), so
+# Domains in the order the review steps visit them (the natural CINeMA order), so
 # "Next" names the same screen the step-by-step review opens next.
-DOMAIN_STEP_ORDER <- c(2L, 1L, 3L, 4L, 5L, 6L)
+DOMAIN_STEP_ORDER <- c(1L, 2L, 3L, 4L, 5L, 6L)
 
 # The first domain after `from` (wrapping round) that is not done; Confidence last.
 get_next_domain <- function(tabs, from) {
