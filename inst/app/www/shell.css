@@ -241,6 +241,14 @@ button, .btn-sm, .btn-xs, .btn-icon, .icon-button,
   border-radius: 50%; background: var(--primary);
 }
 
+/* Several estimates on one axis (Within-study bias, Incoherence). */
+.compare-row { grid-template-columns: 9.5em 1fr; margin-bottom: 2px; }
+.compare-label { font-size: 12px; line-height: 1.2; }
+.compare-chart .interval-track { height: 22px; }
+.compare-null { top: 0; bottom: 0; border-left: 1px solid var(--sub); }
+.compare-missing, .compare-note { font-size: 12px; color: var(--sub); }
+.compare-note { margin: 2px 0 0; }
+
 /* Wait for the shell timer before dimming, including in-place review updates. */
 html:not(.nma-busy) .recalculating { opacity: 1; }
 html.nma-busy .recalculating { opacity: 0.35; }
