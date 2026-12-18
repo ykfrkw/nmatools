@@ -134,8 +134,8 @@ test_that("the first Run builds the queue, and every domain is confirmed row by 
     expect_match(paste(output$steps$html, collapse = ""), sprintf("Review · %d left", nrow(queue)))
     expect_match(output[["module_b-queue"]]$html, "Needs your judgement")
     expect_match(output[["module_b-queue"]]$html, "Next: Within-study bias")
-    # The table waits until every item above is confirmed.
-    expect_match(output[["module_b-signals"]]$html, "appears here when every item above is confirmed")
+    # The table waits until every domain above is confirmed.
+    expect_match(output[["module_b-signals"]]$html, "appears here when every domain above is confirmed")
     expect_no_match(output[["module_b-signals"]]$html, "Accept all suggested")
     expect_match(output[["module_b-tabs_d2"]]$html, "0 of 6 confirmed")
     expect_match(output[["module_b-tabs_d1"]]$html, "0 of 3 confirmed")
@@ -255,7 +255,7 @@ test_that("the Next button sits on the first open row and moves down as rows fin
 
 test_that("the confidence table is hidden until the queue is empty", {
   expect_match(as.character(build_signals_waiting()),
-               "The confidence table appears here when every item above is confirmed.")
+               "The confidence table appears here when every domain above is confirmed.")
   withr::local_dir(app_dir)
   suppressPackageStartupMessages(source("app.R", local = TRUE, encoding = "UTF-8"))
   shiny::testServer(make_server(), {

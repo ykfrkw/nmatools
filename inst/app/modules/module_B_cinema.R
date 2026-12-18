@@ -535,7 +535,9 @@ moduleB_server <- function(id, processed_data,
     }, ignoreInit = TRUE, priority = -5)
     signal_server(input, output, session, staged$review, cinema_results, algorithm, decision_log,
                   evidence, filter, sorted, open_by_domain, reactive(reporting_pending(robmen_ratings())),
-                  reactive(nrow(review_queue()) == 0))
+                  # The table is where the final confidence is decided (Accept all
+                  # suggested), so it opens once only that last item is left.
+                  reactive(all(review_queue()$kind == DOMAIN_QUEUE_KINDS[["7"]])))
 
     open_target <- function(target) {
       x <- parse_target(target)

@@ -131,10 +131,10 @@ build_queue_ui <- function(ns, queue, seen_kinds = character()) {
   )
 }
 
-# Shown instead of the confidence table until every item above is confirmed.
+# Shown instead of the confidence table until every domain above is confirmed.
 build_signals_waiting <- function() {
   p(class = "signals-waiting", role = "status",
-    "The confidence table appears here when every item above is confirmed.")
+    "The confidence table appears here when every domain above is confirmed.")
 }
 
 # Shown above an item opened from the list, so the person knows where they are in the sequence.
