@@ -407,6 +407,9 @@ html.nma-busy .recalculating { opacity: 0.35; }
 .review-queue progress { width: 100%; height: 6px; accent-color: var(--primary); margin: 4px 0 8px; }
 .review-queue .queue-steps { list-style: none; padding: 0; margin: 0 0 16px; }
 .review-queue .queue-steps li { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: var(--radius); }
+.queue-action { flex: none; width: 88px; }
+.review-queue .queue-steps .btn-primary { height: 30px; padding: 0 12px; align-self: center; }
+.signals-waiting { color: var(--sub); margin: 0 0 24px; }
 .queue-mark { width: 16px; text-align: center; color: var(--sub); }
 .queue-done { color: var(--sub); }
 .queue-done .queue-mark { color: var(--success, #2F6B3A); font-weight: 700; }

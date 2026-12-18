@@ -534,7 +534,8 @@ moduleB_server <- function(id, processed_data,
       }
     }, ignoreInit = TRUE, priority = -5)
     signal_server(input, output, session, staged$review, cinema_results, algorithm, decision_log,
-                  evidence, filter, sorted, open_by_domain, reactive(reporting_pending(robmen_ratings())))
+                  evidence, filter, sorted, open_by_domain, reactive(reporting_pending(robmen_ratings())),
+                  reactive(nrow(review_queue()) == 0))
 
     open_target <- function(target) {
       x <- parse_target(target)

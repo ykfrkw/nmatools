@@ -233,10 +233,11 @@ reporting_pending <- function(ratings, expected) {
 }
 
 signal_server <- function(input, output, session, review, results, algorithm, decision_log,
-                          evidence, filter, sorted, open_by_domain, pending) {
+                          evidence, filter, sorted, open_by_domain, pending, is_queue_done) {
   candidates <- reactive(confidence_candidates(review(), results()$merged, algorithm()))
   output$signals <- renderUI({
     rows <- results()$merged
+    if (!is_queue_done()) return(build_signals_waiting())
     open <- get_open_marks(rows$comparison, open_by_domain())
     build_signals(session$ns, rows, evidence(), filter(), sorted(), open, pending(),
                   !pending() && nrow(candidates()) > 0)
