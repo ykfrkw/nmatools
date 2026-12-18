@@ -30,6 +30,30 @@ ESTIMATE_FIELDS <- c("key", "t1", "t2", "contrib", "sse", "final", "reason",
                      "status", "time")
 ANSWER_FIELDS <- c("grey", "pub_bias", "registration", "unpublished")
 
+review_answers <- function(input) {
+  stats::setNames(lapply(ANSWER_FIELDS, function(field) input[[paste0("q_", field)]]),
+                  ANSWER_FIELDS)
+}
+
+answers_complete <- function(values) {
+  all(vapply(ANSWER_FIELDS, function(field) {
+    value <- values[[field]]
+    is.character(value) && length(value) == 1L && value %in% ANSWER_CHOICES[[field]]
+  }, logical(1)))
+}
+
+answer_hints <- function(defaults) {
+  flags <- c(grey = "no_grey_lit", pub_bias = "prior_pub_bias",
+             registration = "registration", unpublished = "unpub_consistent")
+  lapply(stats::setNames(ANSWER_FIELDS, ANSWER_FIELDS), function(field) {
+    flag <- defaults[[flags[[field]]]]
+    if (length(flag) != 1L || is.na(flag)) return("")
+    value <- write_answer(flag, if (field == "grey") "no" else "yes",
+                          default_answer = ANSWER_CHOICES[[field]][3])
+    unname(ANSWER_LABELS[value])
+  })
+}
+
 empty_records <- function(fields) {
   columns <- lapply(fields, function(field) character())
   as.data.frame(stats::setNames(columns, fields), stringsAsFactors = FALSE)
