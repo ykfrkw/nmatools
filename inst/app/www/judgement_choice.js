@@ -6,7 +6,8 @@
   "use strict";
   const selector = ".judgement-choice";
   const buttons = group => Array.from(group.querySelectorAll('[role="radio"]'));
-  function select(group, value, focus = false) {
+  // quiet: redraws set the shown value without telling the server again.
+  function select(group, value, focus = false, quiet = false) {
     const options = buttons(group);
     const active = options.find(button => button.value === value);
     if (!active && value != null) return;
@@ -15,7 +16,7 @@
       button.tabIndex = button === (active || options[0]) ? 0 : -1;
     });
     if (focus && active) active.focus();
-    group.dispatchEvent(new Event("change", { bubbles: true }));
+    if (!quiet) group.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
   const binding = new Shiny.InputBinding();
@@ -38,7 +39,10 @@
         event.target.closest("input, textarea, select, [role=textbox]")) return;
     const focused = event.target.closest(selector);
     const number = /^[1-9]$/.test(event.key);
-    const group = focused || (number && event.target.closest("[data-judgement-area]")?.querySelector(selector));
+    // A digit outside a group may only pick when the area holds one group;
+    // otherwise it would silently change the first question.
+    const areaGroups = number ? event.target.closest("[data-judgement-area]")?.querySelectorAll(selector) : null;
+    const group = focused || (areaGroups && areaGroups.length === 1 ? areaGroups[0] : null);
     if (!group || !group.getClientRects().length) return;
     const options = buttons(group);
     let index = options.indexOf(event.target);

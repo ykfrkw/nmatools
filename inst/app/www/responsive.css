@@ -26,7 +26,10 @@
   border-left: 1px solid var(--line);
 }
 .signal-scroll .signals tbody th:first-child,
-.signal-scroll .signals tbody td:last-child { background: white; z-index: 1; }
+.signal-scroll .signals tbody td:last-child { background: white; z-index: 4; }
+/* A sticky cell starts its own stacking context; the cell whose tip is open
+   must rise above the sticky cells of the rows below it. */
+.signal-scroll .signals tbody :is(th, td):is(:hover, :focus-within) { z-index: 6; }
 .signal-scroll .signals tbody tr:hover > :is(:first-child, :last-child) { background: var(--panel); }
 .signal-scroll .signals thead th:is(:first-child, :last-child) { z-index: 4; }
 

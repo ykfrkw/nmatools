@@ -102,9 +102,12 @@ build_question <- function(ns, field) {
   label <- question_labels[[field]]
   id <- ns(paste0("q_", field))
   values <- ANSWER_CHOICES[[field]]
+  hint_id <- paste0(id, "_hint")
+  choice <- tagAppendAttributes(judgement_choice(id, label, values, ANSWER_LABELS[values]),
+                                `aria-describedby` = hint_id)
   div(class = "segmented mb-2", `data-judgement-area` = NA,
-      div(label, span(class = "rb-hint ms-2", `data-hint` = field)),
-      div(class = "col-5", judgement_choice(id, label, values, ANSWER_LABELS[values])))
+      div(label, span(id = hint_id, class = "rb-hint ms-2", `data-hint` = field)),
+      div(class = "col-5", choice))
 }
 
 build_why_popover <- function(id) {

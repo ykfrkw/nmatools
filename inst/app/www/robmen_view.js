@@ -70,7 +70,7 @@ window.robmenView = function (root, data, current, funnels, openHelp, select, st
         } else if (key === "contrib") button.textContent = contribLabel(row, button.value);
       });
       // Synchronise outside the panel so change only edits a draft on user input.
-      window.NmaJudgement.select(group, draft[key]);
+      window.NmaJudgement.select(group, draft[key], false, true);
       container.append(group);
     });
   }

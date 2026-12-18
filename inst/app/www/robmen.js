@@ -7,6 +7,7 @@
    Depends: robmen_view.js, staged_common.js (window.NmaStaged), robmen.css, _robmen_staged_ui.R markup, Shiny. */
 (function () {
   "use strict";
+  var CONFIRM_RETRY_MS = 3000;
   var NO = "No bias detected", SUS = "Suspected bias favouring ";
   var common = window.NmaStaged;
   var isReduced = common.isReduced;
@@ -79,13 +80,11 @@
   };
 
   var reveal = common.reveal;
-
   const focusChoice = key => '[data-key="' + key + '"] [tabindex="0"]';
   function firstQuestion(row) {
     return stepOf(row) === 1 && row.group !== "C" && row.missing_k > 0
       ? focusChoice("q1") : "#rb-f-confirm";
   }
-
   function changeChoice(event) {
     const group = event.target.closest(".judgement-choice");
     if (!group) return;
@@ -138,6 +137,8 @@
     event.nonce = Date.now();
     pending = row.id;
     send("staged_confirm", event);
+    // The server may refuse without a redraw; never leave the button dead.
+    setTimeout(function () { if (button && pending === row.id) button.disabled = false; }, CONFIRM_RETRY_MS);
   };
 
   var setOpen = function (step, isOpen, animate) {
