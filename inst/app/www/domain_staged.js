@@ -16,8 +16,7 @@
 
   // ---------- table ----------
   proto.rowHtml = function (row) {
-    var shown = isDone(row.status) ? pill(row.value) :
-      '<span class="sub">' + esc(row.value) + (row.value === row.suggest ? " (suggested)" : "") + "</span>";
+    var shown = common.badge(row.value, !isDone(row.status));
     return '<tr data-row="' + row.id + '" data-state="' + row.status + '" tabindex="0"' +
       (row.id === this.current ? ' class="sel"' : "") + ' aria-label="Open ' + esc(row.name) + ' in the panel">' +
       '<th scope="row">' + esc(row.name) + (row.is_closer && row.why ? '<div class="whyline">' + esc(row.why) + "</div>" : "") +
@@ -93,17 +92,6 @@
     } else content.hidden = !isOpen;
   };
 
-  proto.renderRule = function () {
-    var rule = this.data.rule;
-    if (!rule.has_rule) return;
-    var open = this.root.querySelector(".rb-s0-open"), done = this.root.querySelector(".rb-s0-done");
-    var showOpen = !rule.is_confirmed || this.editingRule;
-    open.hidden = !showOpen;
-    done.hidden = showOpen;
-    open.querySelector(".rb-s0-confirm").hidden = rule.is_confirmed;
-    if (!showOpen) done.querySelector(".rb-s0-summary").textContent = "Rule: " + rule.label + ". ";
-  };
-
   proto.renderNext = function () {
     var button = this.root.querySelector(".rb-next"), hint = this.root.querySelector(".rb-next-hint");
     var p = this.data.progress, next = this.data.next_domain;
@@ -124,6 +112,8 @@
   proto.select = function (id, isAuto) {
     var row = this.find(id);
     if (!row || !this.isRuleOpen()) return;
+    // Opening a row ends a rule change that was not touched.
+    if (this.editingRule) { this.editingRule = false; this.renderRule(); }
     this.current = id;
     if (!this.drafts[id] || isDone(row.status) || row.status === "recheck") this.drafts[id] = this.newDraft(row);
     this.root.querySelectorAll("tr[data-row]").forEach(function (tr) { tr.classList.toggle("sel", tr.dataset.row === id); });
@@ -144,7 +134,7 @@
   proto.focusEntry = function () {
     if (!this.isVisible()) return;
     if (!this.isRuleOpen()) {
-      this.root.querySelector(".rb-s0-confirm").focus({ preventScroll: true });
+      this.focusRule();
       return;
     }
     var row = this.current && this.find(this.current);
@@ -167,11 +157,7 @@
     if (isFirst) this.bindStatic();
     var confirmedNow = this.data.rule.is_confirmed && this.wasConfirmed === false;
     this.wasConfirmed = this.data.rule.is_confirmed;
-    // Switching back to the default rule confirms it without a click, so the
-    // editor must close on any change of a confirmed rule, too.
-    var ruleChanged = this.prevRuleLabel !== undefined && this.prevRuleLabel !== this.data.rule.label;
-    this.prevRuleLabel = this.data.rule.label;
-    if (confirmedNow || (this.data.rule.is_confirmed && ruleChanged)) this.editingRule = false;
+    if (confirmedNow) this.editingRule = false;
     this.renderRule();
     this.renderTable();
     this.setOpen(this.isRuleOpen(), this.opened);
@@ -225,19 +211,7 @@
 
   proto.bindStatic = function () {
     var self = this, root = this.root;
-    var confirmRule = root.querySelector(".rb-s0-confirm");
-    if (confirmRule) confirmRule.addEventListener("click", function () {
-      self.editingRule = false;
-      self.wasConfirmed = false;
-      self.send("domain_rule", { domain: self.data.domain, nonce: Date.now() });
-    });
-    var editRule = root.querySelector(".rb-s0-edit");
-    if (editRule) editRule.addEventListener("click", function () {
-      self.editingRule = true;
-      self.renderRule();
-      common.reveal(root.querySelector(".rb-s0-open"));
-      root.querySelector(".rb-s0-open input, .rb-s0-open select:not(.selectized)")?.focus();
-    });
+    this.bindRule();
     root.querySelector(".rb-next").addEventListener("click", function () {
       var next = self.data.next_domain;
       if (next) Shiny.setInputValue(next.input, next.domain, { priority: "event" });

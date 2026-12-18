@@ -65,6 +65,7 @@ nma_theme <- bslib::bs_theme(
 
 source("modules/_review.R", encoding = "UTF-8")
 source("modules/_evidence.R", encoding = "UTF-8")
+source("modules/_evidence_compare.R", encoding = "UTF-8")  # all-vs-without-high-RoB and network/direct/indirect visuals
 source("modules/_overview.R", encoding = "UTF-8")
 source("modules/_reporting_ratings.R", encoding = "UTF-8")
 source("modules/_queue.R", encoding = "UTF-8")
@@ -72,6 +73,8 @@ source("modules/_domain_tabs.R", encoding = "UTF-8")
 source("modules/_decisions.R", encoding = "UTF-8")
 source("modules/utils.R",            encoding = "UTF-8")  # shared constants and helpers (load first)
 source("modules/_forest_helpers.R",  encoding = "UTF-8")  # pure forest order + colours
+source("modules/_netgraph_scale.R",  encoding = "UTF-8")  # network graph size factor
+source("modules/_forest_tier_split.R", encoding = "UTF-8")  # forest confidence tiers
 source("modules/_d1_sens_judge.R",   encoding = "UTF-8")  # pure RoB sensitivity flowchart (used by Module B)
 source("modules/_robmen_bg_plots.R", encoding = "UTF-8")  # pure forest/funnel builder (spec-13 phase 1; used by Module C)
 source("modules/_robmen_nmr_multiarm.R", encoding = "UTF-8")  # multi-arm contrasts for the NMR
@@ -107,6 +110,7 @@ ui <- fluidPage(
     tags$link(rel = "stylesheet", href = versioned_asset("responsive.css")),
     tags$script(src = versioned_asset("judgement_choice.js")),
     tags$script(src = versioned_asset("domain_staged_panel.js")),
+    tags$script(src = versioned_asset("domain_staged_rule.js")),
     tags$script(src = versioned_asset("domain_staged.js"))
   ),
   tags$header(class = "app-header",

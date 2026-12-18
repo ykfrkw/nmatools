@@ -20,7 +20,7 @@ pmatools（ペアワイズ）と nmatools（ネットワーク）は同じ研究
 ## 2. nmatools だけの差分（意図して残す）
 
 - 本文は 14 px（pmatools は 16 px）。1280×800 で信号表と主ボタンを 1 画面に収めるため（正本の決定 3）
-- 段階の印は丸い札を横に並べる形（1 Data・2 Results・3 Review・4 Figures & export）。色・枠・✓ の決まりは共通
+- 段階の印は丸い札を横に並べる形（1 Data・2 Results・3 CINeMA / ROB-MEN・4 Figures & export）。色・枠・✓ の決まりは共通
 - 画面は全幅で、右に 400 px の列を置く
 - 判定の色の変数は、共通名 `--cert-*` に加えて `--no-*`・`--some-*`・`--major-*`・`--mod-*`・`--na-*` を別名として残してよい
 - 案内はツアーではなく「Advanced」の引き出し

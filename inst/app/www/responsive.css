@@ -36,7 +36,23 @@
 /* Keep wide evidence within its own scroll area, including the ROB-MEN
    sections whose content wrapper otherwise clips overflowing columns. */
 .robmen-staged .rb-content { overflow-x: auto; }
-.robmen-staged .rb-grid th { overflow-wrap: anywhere; }
+.robmen-staged .rb-grid tbody th { overflow-wrap: anywhere; }
+/* Column headers never break inside a word: the table scrolls instead. */
+.robmen-staged .rb-grid thead th,
+.signal-scroll .signals thead th:not(:first-child) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.robmen-staged .rb-grid thead th { min-width: 84px; }
+.data-layout thead th { overflow-wrap: normal; }
+.signal-scroll .signals thead th:not(:first-child) :is(button, span) { white-space: nowrap; }
+
+/* Domain tabs keep their natural width and the strip scrolls sideways, so
+   labels never run into each other at any window width. */
+.domain-tabs { flex-wrap: nowrap; scrollbar-width: thin; }
+.domain-tabs .dom { flex: 0 0 auto; }
+.domain-tabs .dn, .domain-tabs .ds { white-space: nowrap; }
 
 /* The panel beside the table is its own scroll area, so the sticky Confirm
    sits at the end of the panel's content instead of floating over the page.

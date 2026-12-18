@@ -16,9 +16,9 @@
 #          log_staged).
 
 DOMAIN_COLUMNS <- list(
-  `1` = "Contribution by risk of bias", `3` = "Contribution by indirectness",
+  `1` = c("Contribution by risk of bias", "Without high risk of bias vs all studies"), `3` = "Contribution by indirectness",
   `4` = c("Estimate (95% CI)", "95% CI and δ"), `5` = c("Estimate (95% CI)", "CI, PI and δ"),
-  `6` = "Incoherence test", `7` = "Concerns in the six domains")
+  `6` = c("Incoherence test", "Network, direct and indirect"), `7` = "Concerns in the six domains")
 
 describe_concerns <- function(row) {
   values <- unlist(row[review_cols[1:6]])
@@ -31,10 +31,10 @@ describe_concerns <- function(row) {
 # What the extra columns of one row are drawn from; equal inputs give equal HTML.
 get_cell_input <- function(d, e, row) {
   switch(as.character(d),
-    "1" = e$rob, "3" = e$indir,
+    "1" = list(shares = e$rob, compare = e$rob_compare), "3" = e$indir,
     "4" = e[c("estimate", "point", "ci", "threshold")],
     "5" = e[c("estimate", "point", "ci", "threshold", "pi_bounds")],
-    "6" = e$incoherence, "7" = describe_concerns(row))
+    "6" = list(text = e$incoherence, compare = e$split_compare), "7" = describe_concerns(row))
 }
 
 # One HTML string per extra column; plain text is escaped here because the
@@ -43,10 +43,11 @@ build_domain_cells <- function(d, input) {
   html <- function(tag) if (is.null(tag)) "" else as.character(tag)
   text <- function(value) as.character(htmltools::htmlEscape(value %||% ""))
   switch(as.character(d),
-    "1" = html(build_shares(input)), "3" = html(build_shares(input)),
+    "1" = c(html(build_shares(input$shares)), html(build_compare_chart(input$compare, FALSE))),
+    "3" = html(build_shares(input)),
     "4" = c(text(input$estimate), html(build_interval_chart(input, FALSE))),
     "5" = c(text(input$estimate), html(build_interval_chart(input, TRUE))),
-    "6" = text(input), "7" = text(input))
+    "6" = c(text(input$text), html(build_compare_chart(input$compare, FALSE))), "7" = text(input))
 }
 
 # What the bulk button needs: whether the domain has one, how many rows it would confirm, and
@@ -67,7 +68,8 @@ domain_staged_server <- function(input, output, session, ctx) {
 
   rule_label <- function(d) {
     value <- ctx$rule_value(d)$value
-    names(d1_rule_choices)[match(value, d1_rule_choices)] %|na|% value
+    # The name without its bracketed hint: "Average", not "Average (contribution-weighted mean)".
+    sub(" \\(.*$", "", names(d1_rule_choices)[match(value, d1_rule_choices)] %|na|% value)
   }
 
   # Everything a confirmation rests on besides the suggestion itself.

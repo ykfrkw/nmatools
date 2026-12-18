@@ -128,7 +128,7 @@ The main flow has four stages:
 2. **Run.** One button fits the network meta-analysis, computes the six CINeMA domains and
    runs ROB-MEN. If you have judgements, a window asks before a new run clears them. You can
    save them first or cancel.
-3. **Review.** A list shows what still needs your judgement. Every CINeMA domain and
+3. **CINeMA / ROB-MEN.** A list shows what still needs your judgement. Every CINeMA domain and
    ROB-MEN (Reporting bias) uses the same screen: a table of results on the left, and one
    comparison at a time on the right with the evidence, a suggested judgement and a Confirm
    button. Enter accepts the suggestion and opens the next comparison. A judgement that differs
@@ -137,7 +137,7 @@ The main flow has four stages:
 4. **Figures & export.** League table, forest plot and network graph coloured by confidence,
    and export bundles (tables, figures, decision log, reproducibility files).
 
-![Review stage: what needs your judgement, and the confidence table](man/figures/gui-review-overview.png)
+![CINeMA / ROB-MEN stage: what needs your judgement, and the confidence table](man/figures/gui-review-overview.png)
 
 ![A CINeMA domain: results on the left, one comparison on the right](man/figures/gui-cinema-domain.png)
 

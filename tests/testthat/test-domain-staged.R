@@ -55,16 +55,20 @@ test_that("a moved basis shows the row as check again, and the summary counts it
   expect_true(summarise_domain(c("ok", "changed"))$is_done)
 })
 
-test_that("only a non-default rule needs confirmation for its value and threshold", {
+test_that("every rule, the default included, stays pending until it is confirmed", {
   review <- new_domain_review()
-  expect_false(is_rule_pending(review, 1, "average"))
+  expect_true(is_rule_pending(review, 1, "average"))
+  expect_true(is_rule_pending(review, 3, "average"))
   expect_false(is_rule_pending(review, 4, ""))
+  review <- confirm_domain_rule(review, 1, "average", NA, TIME)
+  expect_false(is_rule_pending(review, 1, "average"))
+  # Changing the rule or its threshold reopens the step.
+  expect_true(is_rule_pending(review, 1, "highest"))
+  expect_true(is_rule_pending(review, 1, "average", 0.1))
   review <- confirm_domain_rule(review, 1, "sens", 0.1, TIME)
   expect_false(is_rule_pending(review, 1, "sens", 0.1))
   expect_true(is_rule_pending(review, 1, "sens", 0.2))
-  expect_false(is_rule_pending(review, 1, "average"))
-  expect_true(is_rule_pending(review, 1, "average", 0.1))
-  expect_false(is_rule_pending(review, 3, "average"))
+  expect_true(is_rule_pending(review, 1, "average"))
   expect_true(is_rule_pending(review, 3, "highest"))
   review <- confirm_domain_rule(review, 3, "highest", NA, TIME)
   expect_false(is_rule_pending(review, 3, "highest"))
@@ -139,6 +143,8 @@ accept_reporting_bias <- function(session, robmen_c) {
 accept_domain <- function(session, cinema_b, d) {
   rows <- cinema_b$cinema_results()$merged
   suggested <- if (d == 7) rows$suggested_confidence else rows[[review_cols[d]]]
+  # Rows of domains 1 and 3 open only after the rule is confirmed, Average included.
+  if (d %in% c(1, 3)) session$setInputs(`module_b-domain_rule` = list(domain = d, nonce = paste("rule", d)))
   for (i in seq_len(nrow(rows))) {
     session$setInputs(`module_b-domain_confirm` = list(domain = d, key = rows$comparison[i],
                                                        value = suggested[i], reason = "",
@@ -183,7 +189,7 @@ test_that("accepting every suggestion finishes the review, and the file restores
   expect_length(saved$domains$confidence$rows, 3)
   for (name in c("within_study_bias", "indirectness")) {
     expect_equal(saved$domains[[name]]$rule$value, "average")
-    expect_false(saved$domains[[name]]$rule$is_confirmed)
+    expect_true(saved$domains[[name]]$rule$is_confirmed)
   }
   old <- saved
   old$version <- 1L

@@ -1,5 +1,13 @@
 # nmatools 0.3.0 (development)
 
+* Fourth UI round (owner feedback): the CINeMA judgement rule for within-study bias
+  and indirectness is confirmed first, in the right panel; suggested judgements
+  show the same coloured badge as confirmed ones; Low is yellow everywhere (one
+  colour mapping); within-study bias and incoherence get interval charts (all vs
+  without high risk of bias; network, direct, indirect); the forest plot marks the
+  two confidence tiers; the network graph gets a "Line and node size" slider; the
+  stage is now called "CINeMA / ROB-MEN"; domain tabs and headers no longer
+  overlap or break mid-word at narrow widths.
 * The `cinema()` app, second UI round (2026-12-18; independent re-score 61 -> 87 of 100). Every
   judgement uses one input: a row of buttons, with number keys and Enter, in CINeMA and ROB-MEN alike.
   Domains 1 and 3 need no rule confirmation while the default rule is kept. Indirectness, Imprecision,

@@ -94,7 +94,7 @@ test_that("answering a step moves on to the next one, and the last one finishes"
 test_that("Figures & export warns first while the review is open", {
   expect_null(build_review_warning(NS("d"), 0))
   html <- as.character(build_review_warning(NS("d"), 3))
-  expect_match(html, "Review is not finished")
+  expect_match(html, "CINeMA / ROB-MEN is not finished")
   expect_match(html, "3 items still need your judgement")
   expect_match(html, "d-goto_review")
   expect_match(html, "role=\"alert\"")
@@ -130,7 +130,7 @@ test_that("the app uses one δ, shows the review warning, and the demo defaults 
     expect_equal(cinema_b$nma_result()$net$reference.group, "Pharmacotherapy")
     expect_true("R4" %in% cinema_b$review_queue()$kind)
     expect_match(paste(output[["module_d-review_warning"]]$html, collapse = ""),
-                 "Review is not finished")
+                 "CINeMA / ROB-MEN is not finished")
     rows <- cinema_b$cinema_results()$merged
     for (i in seq_len(nrow(rows))) {
       session$setInputs(`module_b-domain_confirm` = list(domain = 4, key = rows$comparison[i],

@@ -82,6 +82,15 @@ build_review_ui <- function(id) {
   )
 }
 
+# The one mapping from a judgement to its colour family. The families' colours live in
+# robmen.css / judgement_choice.css (--no-bg, --mod-bg, --some-bg, --major-bg, --na-bg and
+# their -fg) and must equal .NMV_PALETTES$pastel; www/staged_common.js (TONE_OF) repeats the
+# names. test-judgement-colours.R keeps the three in step.
+JUDGEMENT_TONES <- c(
+  "No concerns" = "no", "Some concerns" = "some", "Major concerns" = "major",
+  "Not assessed" = "na",
+  "High" = "no", "Moderate" = "mod", "Low" = "some", "Very low" = "major")
+
 get_rating_style <- function(value) {
   pal <- .NMV_PALETTES$pastel
   bg <- c(pal$cinema, pal$conf)
@@ -275,7 +284,7 @@ signal_server <- function(input, output, session, review, results, algorithm, de
     proposed(NULL)
     removeModal()
     if (pending() || !identical(snapshot, candidates())) {
-      showNotification("Suggestions changed. Review them before confirming.", type = "warning")
+      showNotification("Suggestions changed. Check them before confirming.", type = "warning")
       return()
     }
     accepted <- accept_suggestions(review(), decision_log(), snapshot, robmen_now())

@@ -291,7 +291,7 @@ step 1 row, every step 2 row, and **Next**. There is no "confirm all" button.
 
 ### 9.4.4 Saving and resuming
 
-**Save judgements** and **Load judgements…** sit above every Review screen and
+**Save judgements** and **Load judgements…** sit above every CINeMA / ROB-MEN screen and
 cover the whole review in one file (see [Chapter 8](08-gui-cinema-domains.md#87-saving-and-resuming)).
 **Save judgements** downloads a JSON file (`nmatools-review-<date>.json`) with
 the four answers and every row's answers, reasons, status and time stamps,
@@ -376,7 +376,7 @@ These Domain 2 ratings then feed the Report exactly like the other five domains.
 
 ## 9.7 What still needs a human
 
-On the Review screen, reporting bias is confirmed in two steps, as in the
+On the CINeMA / ROB-MEN screen, reporting bias is confirmed in two steps, as in the
 official ROB-MEN app. First, answer the missing-evidence questions, check the
 study counts and press **Confirm reporting bias**. Second, look through
 **Ratings for each comparison** below: for each estimate it shows the type of

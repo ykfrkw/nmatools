@@ -22,16 +22,6 @@ DOMAIN_LOAD_OLD_FILE <- paste(
 domain_review_file_server <- function(input, output, session, ctx, review) {
   # Returns the domains part of a file, with a warning when ROB-MEN is missing.
   collect_domains <- function(state) {
-    # Switching back to Average needs no click, so a previous custom rule
-    # may still be in the log. Avoid recording a confirmation that never happened.
-    for (domain in RULE_DOMAINS) {
-      key <- as.character(domain)
-      if (identical(ctx$rule_value(domain)$value, DEFAULT_DOMAIN_RULE) &&
-          !identical(state$rules[[key]]$value, DEFAULT_DOMAIN_RULE)) {
-        state$rules[[key]] <- new_domain_rule()
-        state$rules[[key]]$value <- DEFAULT_DOMAIN_RULE
-      }
-    }
     domains <- domain_review_to_list(state)
     reporting <- tryCatch(ctx$robmen_file()$to_list(), error = function(e) NULL)
     if (is.null(reporting)) {
@@ -89,7 +79,7 @@ domain_review_file_server <- function(input, output, session, ctx, review) {
       rule <- state$rules[[key]]
       if (identical(rule$value, DEFAULT_DOMAIN_RULE) ||
           (isTRUE(rule$is_confirmed) && nzchar(rule$value))) {
-        updateSelectInput(session, inputs[[key]], selected = rule$value)
+        updateRadioButtons(session, inputs[[key]], selected = rule$value)
       }
     }
   }

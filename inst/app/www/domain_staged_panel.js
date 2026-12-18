@@ -47,14 +47,10 @@
     return rows.filter(function (r) { return r.is_closer; }).concat(rows.filter(function (r) { return !r.is_closer; }));
   };
   proto.isRuleOpen = function () { return !this.data.rule.has_rule || this.data.rule.is_confirmed; };
+  // The rule step fills the panel until the rule is confirmed, and again while the owner changes it.
+  proto.isRuleStep = function () { return this.data.rule.has_rule && (!this.data.rule.is_confirmed || this.editingRule); };
 
-  var tone = function (value) {
-    if (/^Major|^Very low|^Low$/.test(value)) return "major";
-    if (/^Some|^Moderate/.test(value)) return "some";
-    if (/^Not assessed/.test(value)) return "na";
-    return "no";
-  };
-  var pill = function (value) { return '<span class="pill ' + tone(value) + '">' + esc(value) + "</span>"; };
+  var pill = function (value, isSuggested) { return common.badge(value, isSuggested); };
 
   // ---------- drafts: the panel's working copy of one row ----------
   proto.newDraft = function (row) {
@@ -126,7 +122,16 @@
     var side = this.side(), head = side.querySelector(".ds-head"), ask = side.querySelector(".ds-ask");
     var evidence = side.querySelector(".ds-evidence");
     var row = this.current && this.find(this.current);
-    ask.hidden = !row || !this.isRuleOpen();
+    var ruleStep = side.querySelector(".ds-rule");
+    var isRuleStep = this.isRuleStep();
+    if (ruleStep) ruleStep.hidden = !isRuleStep;
+    head.hidden = isRuleStep;
+    ask.hidden = isRuleStep || !row || !this.isRuleOpen();
+    if (isRuleStep) {
+      common.setCalculating(side, false);
+      evidence.hidden = true;
+      return;
+    }
     if (ask.hidden) {
       common.setCalculating(side, false);
       head.innerHTML = this.guidePanel();

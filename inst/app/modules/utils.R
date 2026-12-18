@@ -400,7 +400,12 @@ build_netmeta_forest <- function(net, opts = list()) {
   # netmeta::forest is not exported under that name; the S3 method is
   # netmeta:::forest.netmeta and the generic `forest` lives in the meta
   # package. Call the method directly to avoid relying on namespace search.
-  do.call(getFromNamespace("forest.netmeta", "netmeta"), call_args)
+  tier_groups <- forest_tier_groups(
+    trts_in_order, conf_vec, ref_trt,
+    if (is.character(sort_key)) sort_key else "")
+  forest_with_tier_groups(tier_groups, net, function() {
+    do.call(getFromNamespace("forest.netmeta", "netmeta"), call_args)
+  })
   invisible(NULL)
 }
 

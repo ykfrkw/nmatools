@@ -46,6 +46,7 @@ get_evidence <- function(ad, cr, rr, delta, sm, i, shares) {
       prediction <- format_interval(bounds[1], bounds[2])
     }
   }
+  is_ratio_scale <- toupper(sm %||% "") %in% c("OR", "RR", "HR")
   levels <- match(row$suggested_confidence, get_choices(7)) - 1L
   list(
     auto = vapply(1:7, function(d) get_automatic(ad, cr$merged, d)[i], character(1)),
@@ -55,7 +56,9 @@ get_evidence <- function(ad, cr, rr, delta, sm, i, shares) {
                                common = ad$model_type == "common"),
              explain_judgement(6, path = ad$d6$d6_path[i], p = ad$d6$d6_p[i]),
              explain_judgement(7, levels = levels)),
-    rob = rob, indir = indir, rb = rb, prediction = prediction,
+    rob = rob, indir = indir, rb = rb,
+    rob_compare = get_rob_intervals(ad, i, is_ratio_scale),
+    split_compare = get_split_intervals(ad, te, i, is_ratio_scale), prediction = prediction,
     point = te$TE, ci = c(te$lower, te$upper), pi_bounds = pi_bounds, threshold = threshold,
     incoherence = if (is.na(ad$d6$d6_p[i])) "Not available" else
       sprintf("%s: p = %.3g", ad$d6$d6_path[i], ad$d6$d6_p[i]),
@@ -134,7 +137,7 @@ build_evidence <- function(e, d, row, extra, algorithm) {
   rb <- e$rb
   switch(d,
     tagList(h3("Contribution by risk of bias"), build_shares(e$rob),
-            h3("Without high-risk studies"), extra),
+            h3("Without high-risk studies"), build_compare_chart(e$rob_compare), extra),
     if (is.null(rb) || is.na(rb$comparison)) p("ROB-MEN unavailable.") else
       tagList(h3("ROB-MEN"), p(rb$comparison), h3("Biased contributions"),
               p(sprintf("%.1f%% vs %.1f%%", rb$pct_biased_fav_t1, rb$pct_biased_fav_t2)),
@@ -143,7 +146,7 @@ build_evidence <- function(e, d, row, extra, algorithm) {
     tagList(h3("Contribution by indirectness"), build_shares(e$indir)),
     build_interval(e, FALSE),
     build_interval(e, TRUE),
-    tagList(h3("Incoherence test"), extra),
+    tagList(h3("Incoherence test"), build_compare_chart(e$split_compare), extra),
     tagList(h3("Confidence calculation"),
       if (algorithm == "standard")
         p("Count 1 level for some concerns and 2 for major concerns.",
