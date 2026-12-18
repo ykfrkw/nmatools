@@ -87,9 +87,8 @@ cache_comparisons <- function(calculate) {
   }
 }
 
-# The shaded band runs a little past both thresholds and is the same on every
-# row, so the eye compares lines against one fixed band. The axis also leaves
-# room beyond the band so the dashed threshold lines never sit on the edge.
+# The axis always reaches a little past both thresholds, so the dashed
+# threshold lines never sit on the edge of the chart.
 INTERVAL_BAND_PAD <- 0.35   # share of the threshold gap added beyond each threshold
 
 get_interval_band <- function(threshold) {
@@ -115,13 +114,15 @@ map_interval <- function(point, ci, threshold, prediction = NULL, axis = NULL) {
   band <- get_interval_band(threshold)
   limits <- if (length(axis) == 2) axis else range(point, ci, band, prediction)
   position <- function(x) 4 + 92 * (x - limits[1]) / diff(limits)
+  # A line longer than the axis is cut at the edge and gets an arrow there,
+  # so it does not look as if it ends.
   map_line <- function(x) {
-    ends <- pmin(pmax(position(x), 0), 100)
-    list(left = ends[1], width = diff(ends))
+    raw <- position(x)
+    ends <- pmin(pmax(raw, 0), 100)
+    list(left = ends[1], width = diff(ends),
+         is_cut_left = raw[1] < 0, is_cut_right = raw[2] > 100)
   }
-  band_edges <- position(band)
   list(point = position(point), cuts = position(cuts),
-       band = list(left = band_edges[1], width = diff(band_edges)),
        ci = map_line(ci), prediction = if (length(prediction)) map_line(prediction))
 }
 
@@ -131,10 +132,9 @@ build_interval_chart <- function(e, predict) {
   draw_line <- function(label, line, point = NULL) {
     div(class = "interval-row", span(label),
       div(class = "interval-track",
-        div(class = "interval-band",
-            style = sprintf("left:%f%%;width:%f%%", plot$band$left, plot$band$width)),
         lapply(plot$cuts, function(cut) div(class = "interval-cut", style = sprintf("left:%f%%", cut))),
-        div(class = "interval-line",
+        div(class = paste(c("interval-line", if (line$is_cut_left) "cut-left",
+                            if (line$is_cut_right) "cut-right"), collapse = " "),
             style = sprintf("left:%f%%;width:%f%%", line$left, line$width)),
         if (!is.null(point))
           div(class = "interval-point", style = sprintf("left:%f%%", point))
