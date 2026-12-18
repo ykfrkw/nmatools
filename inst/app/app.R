@@ -65,6 +65,7 @@ nma_theme <- bslib::bs_theme(
 
 source("modules/_review.R", encoding = "UTF-8")
 source("modules/_evidence.R", encoding = "UTF-8")
+source("modules/_evidence_compare.R", encoding = "UTF-8")  # all-vs-without-high-RoB and network/direct/indirect visuals
 source("modules/_overview.R", encoding = "UTF-8")
 source("modules/_reporting_ratings.R", encoding = "UTF-8")
 source("modules/_queue.R", encoding = "UTF-8")
