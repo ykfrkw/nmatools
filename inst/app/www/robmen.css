@@ -83,6 +83,8 @@
 .robmen-staged .pill.is-suggested { outline: 1px dashed currentColor; outline-offset: -1px; }
 .robmen-staged .pill .sug { font-size: 11px; opacity: .85; }
 .robmen-staged .ds-rule h3 { margin: 0 0 4px; }
+/* radioButtons(NULL) still renders an empty label; hide it so it is not boxed like an option. */
+.rule-options > .control-label.shiny-label-null { display: none; }
 .robmen-staged .rule-options .radio, .robmen-staged .rule-options .form-check { margin: 0 0 6px; padding: 0; }
 .robmen-staged .rule-options label { display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 8px;
   border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }

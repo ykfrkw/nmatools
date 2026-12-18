@@ -100,9 +100,11 @@ domain_staged_server <- function(input, output, session, ctx) {
   get_cells <- function(d, merged, evidence) {
     name <- as.character(d)
     cache <- cell_cache[[name]] %||% list()
+    axis <- if (d %in% 4:5) get_shared_axis(evidence)
     cells <- lapply(seq_len(nrow(merged)), function(i) {
       key <- merged$comparison[i]
       cell_input <- get_cell_input(d, evidence[[i]], merged[i, ])
+      if (!is.null(axis)) cell_input$axis <- axis
       hit <- cache[[key]]
       if (!is.null(hit) && identical(hit$input, cell_input)) return(hit$html)
       html <- build_domain_cells(d, cell_input)
