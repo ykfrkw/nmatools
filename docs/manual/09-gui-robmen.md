@@ -104,8 +104,8 @@ flowchart LR
     PC --> FR
 ```
 
-*Figure 9.2 — The five-step ROB-MEN flow. Steps ①–③ are completed on Tab 1
-(Pairwise Assessment); steps ④–⑤ on Tab 2 (ROB-MEN Final Rating).*
+*Figure 9.2 — The five-step ROB-MEN flow. Steps ①–③ are confirmed in step 1
+(each comparison); steps ④–⑤ in step 2 (each estimate).*
 
 1. **Component 1 — within-study selective non-reporting.** The ROB-ME Step 2
    signalling questions (Page & Sterne, BMJ 2023), answered from the SR counts:
@@ -161,29 +161,25 @@ flowchart LR
 
 ---
 
-## 9.4 Tab 1 — Pairwise Assessment
+## 9.4 Step 1 — Missing results in each comparison
 
 ### 9.4.1 Automation settings & review-level conditions
 
-This panel (open by default, above the tables) holds everything ROB-MEN can
-decide without a per-comparison click.
+These settings hold everything ROB-MEN can decide without a per-comparison
+click.
 
-- **Auto-fill ① within-study and ② across-study judgements** (default on).
-  Fills the dropdowns with the rules of Section 9.3 and keeps them in step with
-  the SR counts and the review-level conditions. **Manual edits are never
-  overwritten**: once you change a dropdown, the auto rule leaves that cell
-  alone. Use **↺ auto** in the column header to discard manual edits in that
-  column and return to the auto values. With auto-fill off, the dropdowns start
-  blank and are read as *No bias detected* until you set them.
-- **Sync ROB-MEN ratings to CINeMA Domain 2 automatically** (default on) — see
-  Section 9.6.
-- **Review-level conditions for across-study bias** — four checkboxes taken
-  from the ROB-MEN paper, plus a **Novel agents** selector:
-  - *Grey literature / unpublished studies were NOT searched* (suggests bias);
-  - *Previous evidence of publication bias in this field* (suggests bias);
-  - *Tradition of prospective trial registration in this field* (suggests no
+- **Suggestions.** Every row starts with values suggested by the rules of
+  Section 9.3, kept in step with the study counts and the review-level
+  conditions until you confirm the row. A confirmed row is never overwritten;
+  when something it depends on changes, it is marked **! Recheck** instead.
+- **Review-level conditions for across-study bias** — the four review-wide
+  questions of Section 9.4.2, taken from the ROB-MEN paper, plus a **Novel
+  agents** selector:
+  - grey literature / unpublished studies were not searched (suggests bias);
+  - previous evidence of publication bias in this field (suggests bias);
+  - tradition of prospective trial registration in this field (suggests no
     bias);
-  - *Unpublished studies available and consistent with published results*
+  - unpublished studies available and consistent with published results
     (suggests no bias);
   - *Novel agents* — treatments supported only by a few early trials; a
     comparison involving one of them counts as a bias condition.
@@ -223,76 +219,113 @@ cinema(d, format = "binary", effect_measure = "OR",
 list (`novel_agents`, the four conditions, `auto_fill`, `auto_sync_d2`,
 `contrib_threshold_pp`).
 
-### 9.4.2 The status line
+### 9.4.2 The staged screen: four questions, then step 1, then step 2
 
-Above the Pairwise Comparisons Table a live status line summarises the state of
-the assessment: the group counts, how many ① judgements were auto-filled, how
-many ② judgements came from the answers and how many of those also show Egger's test, the list
-of rows that carry a **provisional** judgement and need confirmation, and the
-list of rows you have edited manually. When no row is provisional the line turns
-green: the whole table is fully auto-rated.
+The Reporting bias screen is worked through in three stages, top to bottom.
+A row of domain tabs above it (1 Within-study bias … Confidence) shows how many
+items are left in each CINeMA domain and marks the one the review visits next.
 
-### 9.4.3 The Pairwise Comparisons Table
+1. **Missing evidence across the review** — four review-wide questions
+   (trial registries and grey literature searched? earlier evidence of
+   publication bias? trials registered before they started? unpublished data
+   agree with the published results?), each answered *Yes* / *No* / *Not
+   sure*, plus the bias-favour ordering and the novel agents of Section 9.4.1.
+   *Not sure* counts as no sign of bias. **Confirm answers and start step 1**
+   stores the answers; **Edit answers** reopens them later. Changing an answer
+   that alters the across-study suggestion of an already confirmed comparison
+   marks that row **! Recheck**.
+2. **Step 1 · Missing results in each comparison** opens after the answers
+   are confirmed (one row per comparison). Step 2 stays locked until every
+   step 1 row is confirmed.
+3. **Step 2 · Risk of bias in each estimate** (one row per NMA estimate).
+   When every row in both steps is confirmed, **Next: … →** opens the next
+   CINeMA domain.
 
-One row per comparison, grouped A / B / C. Reading across, each row shows:
+The tables only show results and a status; every judgement is made in the
+panel on the right. Status marks:
 
-- the comparison label (⚠ and an amber left border when a provisional judgement
-  needs confirmation; indirect rows carry the **→ Group B** / **← Group C**
-  button);
-- the *k (N)* of studies reporting this outcome (auto-derived, read-only);
-- the total *k (N)* identified in the systematic review (auto-filled, editable —
-  **this is the one number the data cannot know**: raise k above the reporting
-  count if the SR contains studies for this comparison that did not report this
-  outcome);
-- the **within-study bias** cell — a dropdown (*No bias detected* / *Suspected
-  bias favouring t1* / *Suspected bias favouring t2*), pre-filled by the auto
-  rule with a one-line explanation beneath it, and a **ROB-ME** button that
-  opens the ROB-ME Step 2 helper (Q1: were eligible studies missing? Q2:
-  selective omission direction?), backed by a forest plot of the comparison;
-- the **across-study bias** cell — a dropdown pre-filled by the qualitative rule
-  (with a **Funnel** button when k ≥ 10, showing the contour-enhanced funnel
-  plot, Egger's test as supporting information, and trim-and-fill, or a
-  **Hints** button when k < 10, listing the conditions);
-- the **pairwise overall** dropdown, showing the value computed by step 3; it
-  follows ① / ② live.
+| Mark | Meaning |
+|---|---|
+| ○ Not yet confirmed | The row still shows the suggested values. |
+| ✓ Confirmed | Confirmed as suggested. |
+| ✎ Confirmed with a change | A value differs from the suggestion; the reason is kept. |
+| ! Recheck | Something this row depends on changed after it was confirmed. |
 
-Column headers carry **↺ auto** (restore auto values) and **set all → No
-bias** buttons for ① and ②, and an **auto** button for ③.
+Rows that need a decision are listed first under *Needs a closer look*; rows
+the rules settle are under *Decided by the rule*.
 
-> **Background plots (Component 2).** For comparisons with k ≥ 10 direct studies,
-> the app runs a Bayesian Egger test using the MCMC settings from the
-> Configuration tab and provides funnel and forest background plots. With fewer
-> than 10 studies, the quantitative test is not applicable; the qualitative rule
-> and the Hints are used instead.
+### 9.4.3 Step 1 — the right panel for one comparison
+
+Selecting a row opens its questions in the right panel, in order:
+
+- **Within studies.** The panel compares the *k (N)* reporting this outcome
+  with the *k (N)* found in the review. **Change the study counts** edits the
+  review totals (the one number the data cannot know). With no missing
+  studies the result is *No bias detected* and only **Confirm** is needed.
+  With one or more missing studies the panel shows how many studies and what
+  share of participants are missing, then asks
+  **Q1. Could the missing results change the conclusion?** (suggested *Yes*
+  when 10% or more of the participants are missing, *No* otherwise) and, only
+  after *Yes*, **Q2. Which way is the current result likely biased?**
+  (*Favouring t1* / *Favouring t2*). ROB-MEN has no "unclear" choice, so Q2
+  has no default unless the bias-favour ordering names a direction; the app
+  never picks the direction before you answer.
+- **Across studies.** The suggestion from the four review-wide answers. With
+  10 or more studies the panel also shows Egger's test and the
+  contour-enhanced funnel plot as supporting information; a *No bias detected*
+  answer when Egger's p < 0.05 is flagged for a closer look.
+- **Overall for this comparison** — the ROB-MEN combination of the two, and
+  a large **Confirm** button.
+
+Each "?" next to a heading opens a short explanation. Choosing a value that
+differs from the suggestion asks for a reason and turns the button into
+**Confirm with change**. Changing the overall judgement of a confirmed step 1
+row marks the step 2 estimates that draw on it **! Recheck**, and their
+suggestions are recomputed from the new step 1 answers.
+
+**Keyboard.** Enter accepts the selected answer and moves to the next
+question; after the last question focus sits on **Confirm**; Enter on Confirm
+saves the row and opens the next unconfirmed row. A screen with default
+answers can therefore be completed with Enter alone: the four answers, every
+step 1 row, every step 2 row, and **Next**. There is no "confirm all" button.
+
+### 9.4.4 Saving and resuming
+
+**Save judgements** downloads a JSON file
+(`nmatools-review-<date>.json`) with the four answers and every row's answers,
+reasons, status and time stamps. **Load judgements…** reads such a file after
+the same data have been run: confirmed rows come back as they were saved. Rows
+that do not match the current data (for example a treatment that is not in the
+network) are not loaded and are listed in a dialog. The file format has a
+section per CINeMA domain so that other domains can be added later; at present
+it holds the Reporting bias domain only. Running a different network clears
+the ROB-MEN judgements.
 
 ---
 
-## 9.5 Tab 2 — ROB-MEN Final Rating
+## 9.5 Step 2 — the right panel for one estimate
 
-The ROB-MEN Table has one row per NMA estimate. It reports:
+For each NMA estimate the panel shows, in order:
 
-- the **% biased contribution** favouring each treatment (with the side carrying
-  more biased contribution accented, and a threshold flag when the difference
-  reaches the contribution threshold);
-- the **contribution evaluation** dropdown (*No substantial* / *Substantial –
-  balanced* / *Substantial – favouring one*), pre-filled by the algorithm;
-- for indirect-only estimates, an **indirect-evidence bias** dropdown, copied
-  from the pairwise judgement;
-- the NMA estimate and the NMR (network meta-regression) effect at the smallest
-  observed variance, for reading small-study patterns;
-- the **small-study-effects** dropdown (*No evidence* / *Could not be judged* /
-  *Evidence – reinforcing* / *Evidence – not reinforcing*), pre-filled from the
-  NMA-vs-NMR comparison. *Could not be judged* (the meta-regression could not be
-  estimated) is a blank evaluation, as in the official ROB-MEN app: it never
-  gives Low risk on its own,
-  with the reinforcing / not-reinforcing direction honouring the outcome
-  direction setting;
-- the **ROB-MEN final rating** dropdown (**Low risk** / **Some concerns** /
-  **High risk**), pre-filled by the algorithm and overridable.
+- **Contribution from suspected bias** — the percentage of the estimate
+  coming from comparisons judged biased in favour of each treatment, as a bar,
+  against the contribution threshold (15 percentage points by default), with
+  the suggested evaluation (*No substantial* / *Substantial, balanced* /
+  *Substantial, favouring one treatment*);
+- for indirect-only estimates, **Bias in indirect evidence**, carried over
+  from step 1;
+- **Small-study effects** — the NMA estimate and the network meta-regression
+  estimate adjusted for small studies, drawn as two confidence intervals, with
+  the suggested evaluation (*No evidence* / *Could not be judged* / *Evidence,
+  reinforcing* / *Evidence, not reinforcing*). *Could not be judged* never
+  gives Low risk on its own;
+- **Final** — the ROB-MEN rule that applies, and the final rating (**Low
+  risk** / **Some concerns** / **High risk**).
 
-Every cell of this table follows Tab 1 live, and the table itself is no longer
-re-rendered when CINeMA ratings change elsewhere, so a manual override of the
-final rating survives the Domain 2 sync.
+Final ratings go to the Reporting bias column of the CINeMA table as *No*,
+*Some* or *Major concerns*, and every confirmation (with any change and its
+reason) is written to the decision log. Until a row is confirmed, the
+suggested values are used.
 
 The ROB-MEN evaluation exports (Word / Excel, Chapter 10) contain the full
 table: % biased contribution, contribution evaluation, indirect-evidence bias,

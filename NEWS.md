@@ -1,5 +1,14 @@
 # nmatools 0.3.0 (development)
 
+* The `cinema()` app, Reporting bias (ROB-MEN) screen rebuilt in stages: four review-wide questions,
+  then step 1 (missing results in each comparison), then step 2 (risk of bias in each estimate),
+  then "Next" to the next CINeMA domain. Tables show results and a status (not yet confirmed,
+  confirmed, confirmed with a change, recheck); every judgement is made in the right panel, which
+  asks Q1 and Q2 only when studies are missing, shows Egger's test and the funnel plot as support
+  when k >= 10, and asks for a reason when a value differs from the suggestion. With the defaults
+  the whole screen can be completed with Enter. Domain tabs show what is left in each domain.
+  "Save judgements" downloads the judgements as JSON and "Load judgements..." restores them, listing
+  rows that do not match the current data. `jsonlite` is now imported.
 * The `cinema()` app, feedback round of 2026-12-18: the review list "Needs your judgement" now
   shows "n of N done", ticks answered steps and opens the next step automatically; Figures &
   export warns above everything while the review is open; the settings drawer closes on an outside

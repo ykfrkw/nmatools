@@ -69,6 +69,7 @@ source("modules/_evidence.R", encoding = "UTF-8")
 source("modules/_overview.R", encoding = "UTF-8")
 source("modules/_reporting_ratings.R", encoding = "UTF-8")
 source("modules/_queue.R", encoding = "UTF-8")
+source("modules/_domain_tabs.R", encoding = "UTF-8")
 source("modules/_decisions.R", encoding = "UTF-8")
 source("modules/utils.R",            encoding = "UTF-8")  # shared constants and helpers (load first)
 source("modules/_d1_sens_judge.R",   encoding = "UTF-8")  # pure RoB sensitivity flowchart (used by Module B)
@@ -76,6 +77,11 @@ source("modules/_robmen_bg_plots.R", encoding = "UTF-8")  # pure forest/funnel b
 source("modules/_robmen_nmr_multiarm.R", encoding = "UTF-8")  # multi-arm contrasts for the NMR
 source("modules/_robmen_nmr.R",      encoding = "UTF-8")  # pure network NMR builder (used by Module C)
 source("modules/_robmen_auto.R",     encoding = "UTF-8")  # pure ROB-MEN auto-judgement rules (used by Module C)
+source("modules/_robmen_staged.R",   encoding = "UTF-8")  # staged ROB-MEN review: state and rules
+source("modules/_robmen_staged_rows.R", encoding = "UTF-8")  # rows the staged screen draws
+source("modules/_review_file.R",     encoding = "UTF-8")  # save / load the review judgements
+source("modules/_robmen_staged_ui.R", encoding = "UTF-8")  # staged screen skeleton
+source("modules/_robmen_staged_server.R", encoding = "UTF-8")  # staged screen server side
 source("modules/_export_helpers.R",  encoding = "UTF-8")  # Word/Excel writers + table builders (Bundle Export Phase B+)
 source("modules/_export_bundles.R",  encoding = "UTF-8")  # export bundles, file names, stuck-link, league PNG
 source("modules/module_A_data_input.R", encoding = "UTF-8")
@@ -89,7 +95,9 @@ ui <- fluidPage(
   theme = nma_theme,
   tags$head(
     tags$link(rel = "stylesheet", href = versioned_asset("shell.css")),
-    tags$script(src = versioned_asset("shell.js"))
+    tags$script(src = versioned_asset("shell.js")),
+    tags$link(rel = "stylesheet", href = versioned_asset("robmen.css")),
+    tags$script(src = versioned_asset("robmen.js"))
   ),
   tags$header(class = "app-header",
     strong("nmatools"),
@@ -199,6 +207,7 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                                robmen_state   = function() robmen_c$review_state(),
                                robmen_study_counts = function() robmen_c$study_counts(),
                                robmen_ratings_review = function() robmen_c$ratings_review(),
+                               robmen_progress = function() robmen_c$staged_progress(),
                                go_to_export   = function() go_to_stage("export"))
 
     robmen_c <- moduleC_server("module_c",
@@ -209,7 +218,8 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                                go_to_cinema   = function() {
                                  go_to_stage("review")
                                },
-                               robmen_defaults = robmen_defaults)
+                               robmen_defaults = robmen_defaults,
+                               next_domain    = function() cinema_b$next_domain(2))
     moduleD_server("module_d",
                    cinema_module  = cinema_b,
                    robmen_module  = robmen_c,

@@ -200,6 +200,8 @@ Shiny.addCustomMessageHandler("focusField", function(message) {
       (field.matches("input, select, textarea, button") ? field :
        field.querySelector("input, select, textarea, button"));
     control?.focus({preventScroll: true});
+    // A screen with its own entry point (the staged ROB-MEN screen) can move focus on.
+    field.dispatchEvent(new CustomEvent("fieldfocus", {bubbles: true}));
   };
   attempt();
 });

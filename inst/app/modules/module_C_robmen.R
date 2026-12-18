@@ -764,12 +764,33 @@ robmen_input_or_auto <- function(input_value, auto_value) {
 moduleC_server <- function(id, processed_data, cinema_module,
                            nma_settings = NULL, run_trigger = NULL,
                            go_to_cinema = NULL, robmen_defaults = NULL,
-                           robmen_ready = function() TRUE) {
+                           robmen_ready = function() TRUE,
+                           next_domain = function() NULL) {
 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
     defaults <- if (is.list(robmen_defaults)) robmen_defaults else list()
+
+    # The staged review (_robmen_staged.R), one store per part so a step 2
+    # confirmation does not recompute step 1 values.
+    empty_review <- new_robmen_review()
+    answers_rv <- reactiveVal(empty_review$answers)
+    step2_rv <- reactiveVal(FALSE)
+    pairs_rv <- reactiveVal(empty_review$pairs)
+    estimates_rv <- reactiveVal(empty_review$estimates)
+    counts_rv <- reactiveVal(empty_review$counts)
+    assemble_review <- function() {
+      list(answers = answers_rv(), is_step2_open = step2_rv(), pairs = pairs_rv(),
+           estimates = estimates_rv(), counts = counts_rv())
+    }
+    set_review <- function(review) {
+      answers_rv(review$answers)
+      step2_rv(isTRUE(review$is_step2_open))
+      pairs_rv(review$pairs)
+      estimates_rv(review$estimates)
+      counts_rv(review$counts)
+    }
 
     # Apply scripted defaults to the static controls once, at start-up.
     observe({
@@ -890,6 +911,8 @@ moduleC_server <- function(id, processed_data, cinema_module,
         te        = if (is.null(te_mat)) NULL else round(unname(te_mat), 6)
       )
       if (!identical(new_key, last_net_key())) {
+        # A different network means different comparisons and estimates.
+        set_review(new_robmen_review())
         last_net_key(new_key)
         nma_core_rv(list(
           net         = cr$net,
@@ -929,12 +952,21 @@ moduleC_server <- function(id, processed_data, cinema_module,
                        placeholder = if (length(trts)) "None" else "Run the analysis first"))
     })
 
+    # An order read from a review file replaces the selects once, until the
+    # browser sends it back.
+    restored_order <- reactiveVal(NULL)
+    observe({
+      restored <- restored_order()
+      if (!is.null(restored) && identical(as.character(bias_order()), as.character(restored)))
+        restored_order(NULL)
+    })
     output$bias_order_ui <- renderUI({
       trts <- treatments()
       default <- robmen_normalize_bias_order(defaults$bias_order)
+      restored <- restored_order()
       ids <- order_ids(n_next_order())
       make_select <- function(k) {
-        sel <- isolate(input[[ids[k]]]) %||% default[k]
+        sel <- if (!is.null(restored)) restored[k] else isolate(input[[ids[k]]]) %||% default[k]
         sel <- if (is.na(sel) || !sel %in% trts) "" else sel
         selectInput(ns(ids[k]),
           if (k == 1) "Which treatment would missing evidence favour most?"
@@ -1057,7 +1089,10 @@ moduleC_server <- function(id, processed_data, cinema_module,
       # The cell wins once it exists; before the table is rendered (or when
       # the cell is blank) fall back to the sheet-derived totals so the
       # automation is right from the first render.
+      edits <- counts_rv()
       pick <- function(ck, col) {
+        edited <- edits[[col]][match(ck, edits$key)]
+        if (length(edited) && !is.na(edited)) return(edited)
         id  <- paste0(if (col == "k_sr") "n_sr_k_" else "n_sr_n_", safe_id(ck))
         val <- if (is_reset_pending) NA_real_ else read_num_input(id)
         if (!is.na(val)) return(val)
@@ -1864,112 +1899,51 @@ moduleC_server <- function(id, processed_data, cinema_module,
     })
 
     # ------------------------------------------------------------------
-    # Pairwise judgements ①②③ for one comparison. `sid` / `ck` identify the
-    # PAIRWISE row (comp_key-based safe_id, e.g. "A_B"), distinct from the
-    # ROB-MEN table sid ("A_vs_B").
-    # ① / ② are read from their dropdowns; a blank dropdown takes the automatic
-    # rating while auto-fill is on and otherwise stays blank (no evaluation), as
-    # in the official app. `eg` may be the across_auto_df() table (preferred:
-    # covers Egger AND the qualitative rule) or the legacy egger_df().
+    # Pairwise judgements ①②③ for one comparison, from the staged review.
+    # `sid` is kept in the signatures for the older callers below.
     # ------------------------------------------------------------------
-    pw_within_from_inputs <- function(sid, ck) {
-      w <- input[[paste0("within_", sid)]]
-      if (!is.null(w) && nzchar(w)) return(w)
-      if (!auto_fill_on()) return("")
-      wa <- tryCatch(within_auto_df(), error = function(e) NULL)
-      wrow <- if (!is.null(wa)) wa[wa$comp_key == ck, , drop = FALSE] else NULL
-      if (!is.null(wrow) && nrow(wrow) > 0 && nzchar(wrow$rating[1])) wrow$rating[1] else ""
-    }
-
-    pw_across_from_inputs <- function(sid, ck, eg = NULL) {
-      a <- input[[paste0("across_", sid)]]
-      if (!is.null(a) && nzchar(a)) return(a)
-      if (is.null(eg)) eg <- tryCatch(across_auto_df(), error = function(e) NULL)
-      arow <- if (!is.null(eg) && "comp_key" %in% names(eg))
-                eg[eg$comp_key == ck, , drop = FALSE] else NULL
-      a_col <- if (!is.null(arow) && "rating" %in% names(arow)) "rating" else "across_auto"
-      # With auto-fill off nothing is filled silently: the answers decide
-      # across-study bias, and filling them in is an auto-fill feature.
-      use_row <- !is.null(arow) && nrow(arow) > 0 &&
-                 (auto_fill_on() || !"source" %in% names(arow))
-      if (use_row && !is.na(arow[[a_col]][1]) && nzchar(arow[[a_col]][1]))
-        arow[[a_col]][1] else ""
-    }
-
-    # The proposal for ③, always derived from ① / ② (never the lagging ov_pw_
-    # input, which an observer updates via a client round-trip).
-    pw_proposal_from_inputs <- function(sid, ck, t1, t2, eg = NULL) {
-      compute_overall_pw(pw_within_from_inputs(sid, ck),
-                         pw_across_from_inputs(sid, ck, eg), t1, t2)
-    }
-
-    # ③ choices made by a person: sid -> list(value, basis). `basis` is the
-    # proposal at the time of the choice; when the proposal moves on, the
-    # choice is kept but flagged provisional. The pending / seen stores tell
-    # the app's own updateSelectInput() echoes from a person's change.
-    pw_manual  <- reactiveVal(list())
-    pw_pending <- new.env(parent = emptyenv())
-    pw_seen    <- new.env(parent = emptyenv())
-
-    push_pw_overall <- function(sid, value) {
-      id <- paste0("ov_pw_", sid)
-      current <- isolate(input[[id]])
-      if (identical(current, value)) return(invisible(FALSE))
-      # A dropdown not on screen yet sends no echo.
-      if (!is.null(current))
-        pw_pending[[sid]] <- c(pw_pending[[sid]] %||% character(0), value)
-      updateSelectInput(session, id, selected = value)
-      invisible(TRUE)
-    }
-
-    # The effective ③ used downstream (④ contribution, indirect bias, ⑤):
-    # the person's choice when there is one, otherwise the proposal. Forward
-    # cascade ①②→③→④→⑤a→⑤b→⑤ stays deterministic because the proposal is
-    # computed from ① / ② directly.
-    pw_overall_from_inputs <- function(sid, ck, t1, t2, eg = NULL) {
-      proposal <- pw_proposal_from_inputs(sid, ck, t1, t2, eg)
-      resolve_pairwise_overall(proposal, pw_manual()[[sid]])$value
-    }
-
-    observe({
-      comps <- tryCatch(all_comps_df(), error = function(e) NULL)
-      if (is.null(comps) || nrow(comps) == 0) return()
-      for (i in seq_len(nrow(comps))) {
-        sid <- safe_id(comps$comp_key[i])
-        value <- input[[paste0("ov_pw_", sid)]]
-        if (is.null(value)) next
-        seen <- pw_seen[[sid]]
-        if (identical(seen, value)) next
-        pw_seen[[sid]] <- value
-        # The first value is the one the table was rendered with.
-        if (is.null(seen)) next
-        change <- classify_dropdown_change(value, pw_pending[[sid]] %||% character(0))
-        pw_pending[[sid]] <- change$pending
-        if (!change$is_manual) next
-        proposal <- isolate(pw_proposal_from_inputs(sid, comps$comp_key[i],
-                                                    comps$t1[i], comps$t2[i]))
-        manual <- isolate(pw_manual())
-        manual[[sid]] <- if (identical(value, proposal)) NULL
-                         else list(value = value, basis = proposal)
-        pw_manual(manual)
-      }
+    # Step 1 values used downstream: the confirmed record, otherwise the
+    # suggestions (_robmen_staged.R, get_pair_values()).
+    staged_pair_values <- reactive({
+      comps <- all_comps_df()
+      totals <- sr_totals()
+      across <- across_auto_df()
+      order <- bias_order()
+      review <- list(pairs = pairs_rv())
+      values <- lapply(seq_len(nrow(comps)), function(i) {
+        key <- comps$comp_key[i]
+        k <- if (isTRUE(comps$is_direct[i])) comps$n_direct[i] else 0
+        k_sr <- totals$k_sr[match(key, totals$comp_key)]
+        group <- robmen_group_auto(k, k_sr)
+        n <- if (isTRUE(comps$is_direct[i])) comps$n_total[i] else 0
+        missing <- describe_missing(k, n, k_sr, totals$n_sr[match(key, totals$comp_key)])
+        if (group == "C") missing$missing_k <- 0
+        suggestion <- list(q1 = suggest_q1(missing), q2 = suggest_q2(comps$t1[i], comps$t2[i], order),
+                           group = group, missing_k = missing$missing_k,
+                           across = across$rating[match(key, across$comp_key)] %|na|% "")
+        get_pair_values(review, key, comps$t1[i], comps$t2[i], suggestion)
+      })
+      stats::setNames(values, comps$comp_key)
     })
+    staged_value <- function(ck, field) {
+      values <- tryCatch(staged_pair_values(), error = function(e) NULL)
+      if (is.null(values) || is.null(values[[ck]])) "" else values[[ck]][[field]]
+    }
 
-    # Comparisons whose ③ choice was made against a proposal that has changed.
+    pw_within_from_inputs <- function(sid, ck) staged_value(ck, "within")
+    pw_across_from_inputs <- function(sid, ck, eg = NULL) staged_value(ck, "across")
+    pw_overall_from_inputs <- function(sid, ck, t1, t2, eg = NULL) staged_value(ck, "overall")
+    pw_proposal_from_inputs <- function(sid, ck, t1, t2, eg = NULL) {
+      compute_overall_pw(pw_within_from_inputs(sid, ck), pw_across_from_inputs(sid, ck, eg),
+                         t1, t2)
+    }
+    # The old per-row dropdowns are gone; these keep the remaining callers working.
+    pw_manual <- reactiveVal(list())
+    push_pw_overall <- function(sid, value) invisible(FALSE)
+    # Comparisons to look at again after the answers or the counts changed.
     pw_stale_keys <- reactive({
-      manual <- pw_manual()
-      if (length(manual) == 0) return(character(0))
-      comps <- tryCatch(all_comps_df(), error = function(e) NULL)
-      if (is.null(comps)) return(character(0))
-      aa <- tryCatch(across_auto_df(), error = function(e) NULL)
-      is_stale <- vapply(seq_len(nrow(comps)), function(i) {
-        sid <- safe_id(comps$comp_key[i])
-        if (is.null(manual[[sid]])) return(FALSE)
-        proposal <- pw_proposal_from_inputs(sid, comps$comp_key[i],
-                                            comps$t1[i], comps$t2[i], aa)
-        resolve_pairwise_overall(proposal, manual[[sid]])$is_stale
-      }, logical(1))
-      comps$comp_key[is_stale]
+      pairs <- pairs_rv()
+      pairs$key[pairs$status == "recheck"]
     })
 
     # ------------------------------------------------------------------
@@ -2793,6 +2767,9 @@ moduleC_server <- function(id, processed_data, cinema_module,
       nmr <- tryCatch(network_sse_df(), error = function(e) NULL)
       auto_df <- tryCatch(robmen_auto_df(), error = function(e) NULL)
       sm_val <- tryCatch(nma_core()$sm, error = function(e) "") %||% ""
+      confirmed_estimates <- estimates_rv()
+      confirmed_estimates <- confirmed_estimates[confirmed_estimates$status %in% ROBMEN_DONE, ,
+                                                 drop = FALSE]
       lapply(seq_len(nrow(ne)), function(i) {
         sid <- safe_id(ne$comparison[i])
         # The table inputs only exist once the ROB-MEN tab has been rendered;
@@ -2802,13 +2779,13 @@ moduleC_server <- function(id, processed_data, cinema_module,
         get_auto <- function(column) {
           if (is.null(auto_row) || nrow(auto_row) == 0) "" else auto_row[[column]][1]
         }
+        # A step 2 row confirmed on the staged screen wins; otherwise the suggestion.
+        record <- get_record(confirmed_estimates, ne$comparison[i])
         get_in <- function(prefix, auto_column) {
-          robmen_input_or_auto(input[[paste0(prefix, sid)]], get_auto(auto_column))
+          field <- switch(prefix, contrib_eval_ = "contrib", sse_eval_ = "sse", NA_character_)
+          if (!is.null(record) && !is.na(field)) record[[field]] else get_auto(auto_column)
         }
-        ov <- resolve_rating(
-          get_auto("robmen_auto"), input[[paste0("ov_robmen_", sid)]],
-          input[[paste0("ov_robmen_reason_", sid)]]
-        )
+        ov <- if (!is.null(record)) record$final else get_auto("robmen_auto")
         pb_row  <- if (!is.null(pb)) pb[pb$comparison == ne$comparison[i], , drop = FALSE] else NULL
         nmr_row <- if (!is.null(nmr)) nmr[nmr$comparison == ne$comparison[i], , drop = FALSE] else NULL
         p1 <- if (!is.null(pb_row) && nrow(pb_row) > 0) pb_row$pct_fav_t1[1] else NA_real_
@@ -3634,7 +3611,35 @@ moduleC_server <- function(id, processed_data, cinema_module,
       build_pairwise_export_df(bind_rows(rows))
     })
 
+    restore_review <- function(review) {
+      set_review(review)
+      values <- review$answers$values
+      radio_ids <- c(grey = "q_grey", pub_bias = "q_pub_bias", registration = "q_registration",
+                     unpublished = "q_unpublished")
+      for (field in names(radio_ids)) {
+        if (!is.null(values[[field]])) updateRadioButtons(session, radio_ids[[field]],
+                                                          selected = values[[field]])
+      }
+      updateSelectizeInput(session, "novel_agents", selected = values$novel_agents %||% character())
+      order <- as.character(values$bias_order %||% character())
+      n_next_order(max(0L, length(order) - 1L))
+      restored_order(order)
+    }
+    staged_progress <- robmen_staged_server(input, output, session, list(
+      assemble = assemble_review, set_review = set_review, restore = restore_review,
+      comps = all_comps_df, totals = sr_totals, across = across_auto_df, egger = egger_df,
+      estimates = nma_estimates, auto = robmen_auto_df, shares = pct_biased,
+      nmr = network_sse_df, core = nma_core, pairwise_data = pairwise_data,
+      bias_order = bias_order, treatments = treatments, threshold = contrib_threshold_pp,
+      decision_log = cinema_module$decision_log, next_domain = next_domain,
+      answer_values = function() list(
+        grey = input$q_grey %||% "unsure", pub_bias = input$q_pub_bias %||% "unsure",
+        registration = input$q_registration %||% "unsure",
+        unpublished = input$q_unpublished %||% "none",
+        bias_order = bias_order(), novel_agents = novel_agents())))
+
     return(list(
+      staged_progress = staged_progress,
       robmen_results = robmen_results,
       pairwise_table = pairwise_table,
       review_state = review_state,
