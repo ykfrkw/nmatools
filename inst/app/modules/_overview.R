@@ -40,11 +40,14 @@ build_delta_note <- function(delta, measure) {
 # The rule question of domains 1 and 3; the input ids are the ones Module B reads.
 build_rule_inputs <- function(ns, d) {
   if (d == 3) return(selectInput(ns("d3_agg_rule"), "Judgement rule", d3_rule_choices, "average"))
+  # The inflation threshold of the sensitivity-based rule is a setting, so it
+  # lives in Advanced settings with δ.
   tagList(
     selectInput(ns("d1_judgement"), "Judgement rule", d1_rule_choices, "average"),
     conditionalPanel(sprintf("input['%s'] == 'sens'", ns("d1_judgement")),
-      numericInput(ns("sens_inf_thresh"), "Inflation threshold (relative change in effect)",
-                   value = 0.10, min = 0, max = 0.5, step = 0.05)))
+      p(class = "overview-note", "The inflation threshold is set in Advanced settings. ",
+        build_link_button("Change in Advanced settings", "openDrawer(this)",
+                          `data-opens-drawer` = NA))))
 }
 
 # Facts shared by every row, shown above the rows: δ for domains 4-6, the

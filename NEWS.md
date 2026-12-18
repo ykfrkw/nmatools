@@ -13,7 +13,10 @@
   has one step per domain, and each domain tab shows "n of N confirmed" or a tick.
 * Behaviour change: "Save judgements" / "Load judgements..." moved above every Review screen and
   save all domains and Confidence in one file (review file version 2). Version 1 files (Reporting
-  bias only) still load.
+  bias only) still load. A file is loaded only when every part of it passes the checks, and a
+  new run offers to save the judgements before it clears them.
+* Behaviour change: the inflation threshold of the sensitivity-based within-study bias rule moved
+  from the Domain 1 tab to Advanced settings, next to δ.
 * The `cinema()` app, Reporting bias (ROB-MEN) screen rebuilt in stages: four review-wide questions,
   then step 1 (missing results in each comparison), then step 2 (risk of bias in each estimate),
   then "Next" to the next CINeMA domain. Tables show results and a status (not yet confirmed,

@@ -2,17 +2,18 @@
 # Staged review of the other CINeMA domains: server side
 # =============================================================================
 # Purpose: send each staged screen (domains 1, 3-6 and Confidence) its rows,
-#          take the rule and row confirmations from the right panel, show the
-#          evidence of the selected row, and save / load every domain's
-#          judgements (Reporting bias included) as one file.
+#          take the rule and row confirmations from the right panel, and show
+#          the evidence of the selected row. Only rows that changed are sent
+#          again, and the cell HTML of a row is built again only when its
+#          evidence changed.
 # Inputs:  `ctx`, a list of Module B reactives and helpers (see the call in
-#          module_B_cinema.R); the browser events domain_rule, domain_confirm,
-#          domain_select and the review_load file.
-# Outputs: the "domainStaged" message, output$review_save, the evidence
+#          module_B_cinema.R); the browser events domain_rule, domain_confirm
+#          and domain_select.
+# Outputs: the "domainStaged" / "domainStagedReject" messages, the evidence
 #          outputs, and a summaries reactive for the queue and the tabs.
-# Depends: _domain_staged.R, _domain_staged_ui.R, _review.R, _evidence.R,
-#          _review_file.R, _robmen_staged_server.R (robmen_now, log_staged,
-#          show_load_result).
+# Depends: _domain_staged.R, _domain_staged_ui.R, _domain_staged_file.R,
+#          _review.R, _evidence.R, _robmen_staged_server.R (robmen_now,
+#          log_staged).
 
 DOMAIN_COLUMNS <- list(
   `1` = "Contribution by risk of bias", `3` = "Contribution by indirectness",
@@ -27,23 +28,33 @@ describe_concerns <- function(row) {
   paste(sprintf("%s (%s)", review_names[1:6][has_concern], short), collapse = " · ")
 }
 
+# What the extra columns of one row are drawn from; equal inputs give equal HTML.
+get_cell_input <- function(d, e, row) {
+  switch(as.character(d),
+    "1" = e$rob, "3" = e$indir,
+    "4" = e[c("estimate", "point", "ci", "threshold")],
+    "5" = e[c("estimate", "point", "ci", "threshold", "pi_bounds")],
+    "6" = e$incoherence, "7" = describe_concerns(row))
+}
+
 # One HTML string per extra column; plain text is escaped here because the
 # browser inserts the cells as they are.
-build_domain_cells <- function(d, e, row) {
+build_domain_cells <- function(d, input) {
   html <- function(tag) if (is.null(tag)) "" else as.character(tag)
   text <- function(value) as.character(htmltools::htmlEscape(value %||% ""))
   switch(as.character(d),
-    "1" = html(build_shares(e$rob)),
-    "3" = html(build_shares(e$indir)),
-    "4" = c(text(e$estimate), html(build_interval_chart(e, FALSE))),
-    "5" = c(text(e$estimate), html(build_interval_chart(e, TRUE))),
-    "6" = text(e$incoherence),
-    "7" = text(describe_concerns(row)))
+    "1" = html(build_shares(input)), "3" = html(build_shares(input)),
+    "4" = c(text(input$estimate), html(build_interval_chart(input, FALSE))),
+    "5" = c(text(input$estimate), html(build_interval_chart(input, TRUE))),
+    "6" = text(input), "7" = text(input))
 }
 
 domain_staged_server <- function(input, output, session, ctx) {
   review <- reactiveVal(new_domain_review())
   selected <- reactiveValues()
+  # Per domain: the cells built so far and the rows last sent, by comparison.
+  cell_cache <- new.env()
+  sent_rows <- new.env()
 
   rule_label <- function(d) {
     value <- ctx$rule_value(d)$value
@@ -61,24 +72,40 @@ domain_staged_server <- function(input, output, session, ctx) {
     paste(domain_values, ctx$algorithm())
   }
 
-  domain_rows <- function(d) {
-    merged <- ctx$merged()
-    evidence <- ctx$evidence()
-    suggestion <- ctx$automatic(d)
-    value <- if (d == 7) merged$confidence else merged[[review_cols[d]]]
-    data.frame(comparison = merged$comparison, suggestion = suggestion,
-               value = ifelse(nzchar(value), value, suggestion),
-               basis = build_domain_basis(suggestion, get_context(d, merged)),
-               explain = vapply(evidence, function(e) e$text[d], character(1)),
-               cells = I(lapply(seq_len(nrow(merged)), function(i) {
-                 build_domain_cells(d, evidence[[i]], merged[i, ])
-               })), stringsAsFactors = FALSE)
+  # The judgement part of the rows, without any HTML; status and counts use it.
+  domain_values <- lapply(stats::setNames(STAGED_DOMAINS, STAGED_DOMAINS), function(d) {
+    reactive({
+      merged <- ctx$merged()
+      suggestion <- ctx$automatic(d)
+      value <- if (d == 7) merged$confidence else merged[[review_cols[d]]]
+      data.frame(comparison = merged$comparison, suggestion = suggestion,
+                 value = ifelse(nzchar(value), value, suggestion),
+                 basis = build_domain_basis(suggestion, get_context(d, merged)),
+                 stringsAsFactors = FALSE)
+    })
+  })
+  get_values <- function(d) domain_values[[as.character(d)]]()
+
+  get_cells <- function(d, merged, evidence) {
+    name <- as.character(d)
+    cache <- cell_cache[[name]] %||% list()
+    cells <- lapply(seq_len(nrow(merged)), function(i) {
+      key <- merged$comparison[i]
+      cell_input <- get_cell_input(d, evidence[[i]], merged[i, ])
+      hit <- cache[[key]]
+      if (!is.null(hit) && identical(hit$input, cell_input)) return(hit$html)
+      html <- build_domain_cells(d, cell_input)
+      cache[[key]] <<- list(input = cell_input, html = html)
+      html
+    })
+    cell_cache[[name]] <- cache
+    cells
   }
 
   summaries <- reactive({
     state <- review()
     lapply(stats::setNames(STAGED_DOMAINS, STAGED_DOMAINS), function(d) {
-      rows <- domain_rows(d)
+      rows <- get_values(d)
       status <- get_domain_status(state, d, rows$comparison, rows$basis)
       rule <- ctx$rule_value(d)
       summary <- summarise_domain(status, is_rule_pending(state, d, rule$value, rule$threshold))
@@ -91,34 +118,68 @@ domain_staged_server <- function(input, output, session, ctx) {
     session$sendCustomMessage(type, structure(json, class = "json"))
   }
 
+  # Rows equal to the ones the browser already has are left out; the browser
+  # keeps those and uses `keys` for the order.
+  pick_changed_rows <- function(domain, rows) {
+    name <- as.character(domain)
+    before <- sent_rows[[name]]
+    keys <- vapply(rows, function(row) row$key, character(1))
+    sent_rows[[name]] <- stats::setNames(rows, keys)
+    if (is.null(before)) return(list(rows = rows, keys = keys, is_partial = FALSE))
+    is_changed <- vapply(rows, function(row) !identical(before[[row$key]], row), logical(1))
+    list(rows = rows[is_changed], keys = keys, is_partial = TRUE)
+  }
+
   for (d in STAGED_DOMAINS) local({
     domain <- d
     observe({
-      rows <- domain_rows(domain)
+      merged <- ctx$merged()
+      values <- get_values(domain)
+      values$explain <- vapply(ctx$evidence(), function(e) e$text[domain], character(1))
+      values$cells <- I(get_cells(domain, merged, ctx$evidence()))
       state <- review()
       summary <- summaries()[[as.character(domain)]]
       next_domain <- tryCatch(ctx$next_domain(domain), error = function(e) NULL)
-      send_json("domainStaged", list(
+      payload <- list(
         id = session$ns(paste0("staged_d", domain)), ns = session$ns(""), domain = domain,
         title = review_names[domain], columns = I(DOMAIN_COLUMNS[[as.character(domain)]]),
         rule = list(has_rule = domain %in% RULE_DOMAINS,
                     is_confirmed = !summary$is_rule_pending,
                     label = if (domain %in% RULE_DOMAINS) rule_label(domain) else ""),
-        progress = summary[c("n", "done", "left", "is_done")],
-        rows = build_domain_rows(domain, rows, state), next_domain = next_domain))
+        progress = summary[c("n", "done", "left", "is_done")], next_domain = next_domain)
+      head <- sent_rows[[paste0("head_", domain)]]
+      rows <- pick_changed_rows(domain, build_domain_rows(domain, values, state))
+      is_same <- identical(head, payload) && rows$is_partial && !length(rows$rows)
+      if (is_same) return()
+      sent_rows[[paste0("head_", domain)]] <- payload
+      send_json("domainStaged", c(payload, list(rows = rows$rows, keys = I(rows$keys),
+                                                is_partial = rows$is_partial)))
     })
-    output[[paste0("staged_evidence_d", domain)]] <- renderUI({
+
+    # The panel is drawn again only when what it shows changed.
+    panel <- reactiveVal(NULL)
+    observe({
       key <- req(selected[[as.character(domain)]])
       merged <- ctx$merged()
       i <- match(key, merged$comparison)
       req(!is.na(i))
-      build_evidence(ctx$evidence()[[i]], domain, merged[i, ], ctx$extra(domain, i),
-                     ctx$algorithm())
+      shown <- list(e = ctx$evidence()[[i]], row = merged[i, ], extra = ctx$extra(domain, i),
+                    algorithm = ctx$algorithm())
+      if (!identical(isolate(panel()), shown)) panel(shown)
     })
-    # The box is shown by domain_staged.js, which Shiny does not notice; only the
-    # selected row is ever calculated, so keeping it live costs little.
+    output[[paste0("staged_evidence_d", domain)]] <- renderUI({
+      shown <- req(panel())
+      build_evidence(shown$e, domain, shown$row, shown$extra, shown$algorithm)
+    })
+    # The box is shown by domain_staged.js, which Shiny does not notice.
     outputOptions(output, paste0("staged_evidence_d", domain), suspendWhenHidden = FALSE)
   })
+
+  # Every refused confirmation gives the browser its Confirm button back.
+  reject <- function(domain, message) {
+    send_json("domainStagedReject", list(id = session$ns(paste0("staged_d", domain))))
+    if (!is.null(message)) showNotification(message, type = "error")
+  }
 
   observeEvent(input$domain_select, {
     event <- input$domain_select
@@ -138,82 +199,34 @@ domain_staged_server <- function(input, output, session, ctx) {
     event <- input$domain_confirm
     domain <- as.integer(event$domain)
     req(domain %in% STAGED_DOMAINS)
-    rows <- domain_rows(domain)
+    rows <- get_values(domain)
     i <- match(as_text(event$key), rows$comparison)
-    req(!is.na(i))
-    if (is_rule_pending(review(), domain, ctx$rule_value(domain)$value,
-                        ctx$rule_value(domain)$threshold)) {
-      return(showNotification("Confirm the rule first.", type = "error"))
+    if (is.na(i)) return(reject(domain, "This comparison is not in the current data."))
+    rule <- ctx$rule_value(domain)
+    if (is_rule_pending(review(), domain, rule$value, rule$threshold)) {
+      return(reject(domain, "Confirm the rule first."))
     }
     reason <- as_text(event$reason) %|na|% ""
     result <- confirm_domain_row(review(), domain, rows$comparison[i], event$value,
                                  rows$suggestion[i], rows$basis[i], reason, robmen_now())
-    if (!is.null(result$error)) return(showNotification(result$error, type = "error"))
+    if (!is.null(result$error)) return(reject(domain, result$error))
     saved <- get_domain_record(result$review, domain, rows$comparison[i])
     ctx$set_override(domain, rows$comparison[i], rows$suggestion[i], saved$value, saved$reason)
+    # The row goes out again even if it looks the same, so the browser moves on.
+    sent <- sent_rows[[as.character(domain)]]
+    if (!is.null(sent)) sent[[rows$comparison[i]]] <- NULL
+    sent_rows[[as.character(domain)]] <- sent
     review(result$review)
     item <- if (domain == 7) "Confidence" else paste0("D", domain, ": ", review_names[domain])
     log_staged(ctx$decision_log, saved$key, item, rows$suggestion[i], saved$value,
                saved$reason, saved$status)
   })
 
-  output$review_save <- downloadHandler(
-    filename = function() paste0("nmatools-review-", format(Sys.Date()), ".json"),
-    content = function(file) {
-      domains <- domain_review_to_list(review())
-      reporting <- tryCatch(ctx$robmen_file()$to_list(), error = function(e) NULL)
-      if (!is.null(reporting)) domains$reporting_bias <- reporting
-      json <- write_review_json(domains, ctx$treatments(), robmen_now())
-      writeLines(json, file, useBytes = TRUE)
-    },
-    contentType = "application/json")
+  file <- domain_review_file_server(input, output, session, ctx, review)
 
-  restore_rules <- function(state) {
-    rule_1 <- state$rules[["1"]]
-    if (isTRUE(rule_1$is_confirmed) && nzchar(rule_1$value)) {
-      updateSelectInput(session, "d1_judgement", selected = rule_1$value)
-      if (!is.na(rule_1$threshold)) updateNumericInput(session, "sens_inf_thresh",
-                                                       value = rule_1$threshold)
-    }
-    rule_3 <- state$rules[["3"]]
-    if (isTRUE(rule_3$is_confirmed) && nzchar(rule_3$value)) {
-      updateSelectInput(session, "d3_agg_rule", selected = rule_3$value)
-    }
+  reset <- function() {
+    review(new_domain_review())
+    rm(list = ls(sent_rows), envir = sent_rows)
   }
-
-  # A hand-edited file can hold anything, so nothing in it may stop the session.
-  observeEvent(input$review_load, {
-    restored <- tryCatch({
-      text <- paste(readLines(input$review_load$datapath, warn = FALSE, encoding = "UTF-8"),
-                    collapse = "\n")
-      parsed <- read_review_json(text)
-      if (!is.null(parsed$error)) stop(parsed$error)
-      domains <- parsed$file$domains
-      if (!is_object(domains)) stop(REVIEW_FILE_UNREADABLE)
-      reporting <- ctx$robmen_file()$load(domains$reporting_bias)
-      if (!is.null(reporting$error)) stop(reporting$error)
-      result <- restore_domain_review(domains, ctx$merged()$comparison)
-      if (!is.null(result$error)) stop(result$error)
-      result$skipped <- rbind(reporting$skipped, result$skipped)
-      result
-    }, error = function(e) list(error = conditionMessage(e)))
-    if (!is.null(restored$error)) {
-      message <- if (restored$error %in% REVIEW_FILE_ERRORS) restored$error
-                 else REVIEW_FILE_UNREADABLE
-      return(showNotification(message, type = "error", duration = 8))
-    }
-    ctx$clear_overrides(STAGED_DOMAINS)
-    records <- restored$review$records
-    for (i in seq_len(nrow(records))) {
-      domain <- as.integer(records$domain[i])
-      automatic <- ctx$automatic(domain)[match(records$key[i], ctx$merged()$comparison)]
-      ctx$set_override(domain, records$key[i], automatic, records$value[i], records$reason[i])
-    }
-    restore_rules(restored$review)
-    review(restored$review)
-    show_load_result(restored$skipped)
-  })
-
-  list(summaries = summaries, reset = function() review(new_domain_review()),
-       review = review)
+  list(summaries = summaries, review = review, reset = reset, offer_save = file$offer_save)
 }

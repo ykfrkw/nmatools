@@ -121,18 +121,6 @@ function sendReview(id, value) {
   Shiny.setInputValue(id, value, {priority: "event"});
 }
 
-Shiny.addCustomMessageHandler("reviewSaved", function(message) {
-  const review = document.getElementById(message.id);
-  const notice = review.querySelector(".review-notice");
-  clearTimeout(notice.timer);
-  notice.hidden = !message.token;
-  notice.timer = setTimeout(() => { notice.hidden = true; }, 5000);
-  notice.querySelector("button").onclick = () => {
-    notice.hidden = true;
-    sendReview(review.dataset.undo, message.token);
-  };
-});
-
 function signalSelector(target) {
   return `.signal[data-row="${target.row}"][data-domain="${target.domain}"]`;
 }
@@ -204,11 +192,6 @@ Shiny.addCustomMessageHandler("focusField", function(message) {
     field.dispatchEvent(new CustomEvent("fieldfocus", {bubbles: true}));
   };
   attempt();
-});
-
-$(document).on("click", ".overview-table tbody tr", function(event) {
-  if (event.target.closest("button, input, select, a")) return;
-  this.querySelector(".signal")?.click();
 });
 
 $(document).on("click", ".review [data-back]", function() {

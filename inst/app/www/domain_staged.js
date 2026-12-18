@@ -197,7 +197,26 @@
     }, 50);
   });
   var register = function () {
-    Shiny.addCustomMessageHandler("domainStaged", function (message) { instanceFor(message.id).render(message); });
+    Shiny.addCustomMessageHandler("domainStaged", function (message) {
+      var inst = instanceFor(message.id);
+      // A partial message carries only the rows that changed; the rest are kept.
+      if (message.is_partial && inst.data) {
+        var known = {};
+        inst.data.rows.forEach(function (row) { known[row.key] = row; });
+        message.rows.forEach(function (row) { known[row.key] = row; });
+        message.rows = message.keys.map(function (key) { return known[key]; })
+          .filter(function (row) { return row; });
+      }
+      inst.render(message);
+    });
+    // The server refused a confirmation: give the Confirm button back.
+    Shiny.addCustomMessageHandler("domainStagedReject", function (message) {
+      var inst = instanceFor(message.id);
+      inst.pending = null;
+      var side = inst.root && inst.side();
+      var button = side && side.querySelector(".ds-confirm");
+      if (button) { button.disabled = false; button.focus(); }
+    });
     Shiny.addCustomMessageHandler("domainStagedSelect", function (message) {
       var inst = instanceFor(message.id);
       inst.current = null;

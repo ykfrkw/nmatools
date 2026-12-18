@@ -47,8 +47,9 @@ risk-of-bias studies; the ratings table below allows overrides.*
    - **Majority (largest contribution share)**.
    - **Highest (most severe contributor)**.
    - **Sensitivity-based: CI overlap & inflation**.
-2. **Inflation threshold (relative |TE| change)** (numeric, default 0.10) —
-   shown only when the Sensitivity-based method is selected.
+2. **Inflation threshold for the sensitivity-based within-study bias rule**
+   (numeric, default 0.10) — a setting like δ, so it is set in **Advanced
+   settings**; the tab links there when the Sensitivity-based rule is chosen.
 
 **Contribution chart.** "Contribution Chart (ROB by direct comparison)" is a
 stacked horizontal bar per network comparison. Each study is one segment,
@@ -202,8 +203,11 @@ JSON file (`nmatools-review-<date>.json`, format version 2) holds the rules of
 Domains ① and ③, every confirmed row of Domains ①–⑥ and Confidence (value,
 suggestion, reason, status, time) and the ROB-MEN judgements of Domain ②.
 Loading it after the same data have been run brings every confirmed row back;
-rows that do not match the current data are listed in a dialog. Version 1 files
-(Reporting bias only) still load; the other tabs then start unconfirmed.
+rows that do not match the current data are listed in a dialog. The file is
+loaded only when every part of it can be read; otherwise nothing changes. Load
+it after **Run**. Version 1 files (Reporting bias only) still load; the other
+tabs then start unconfirmed, and a message says so. Running the analysis again
+clears the judgements, so the app first offers **Save previous judgements**.
 
 ---
 

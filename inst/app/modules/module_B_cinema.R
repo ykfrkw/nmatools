@@ -82,6 +82,11 @@ moduleB_server <- function(id, processed_data,
       r <- if (!is.null(s)) s$ref_treatment else NULL
       r
     }
+    # Set only in Advanced settings (Module A), like δ.
+    inflation_threshold_get <- function() {
+      threshold <- cur_settings()$sens_inf_thresh
+      if (is.null(threshold) || is.na(threshold)) 0.10 else threshold
+    }
     delta_get <- function() {
       s <- cur_settings()
       d <- if (!is.null(s)) s$delta else NULL
@@ -104,8 +109,6 @@ moduleB_server <- function(id, processed_data,
           updateSelectInput(session, "d1_judgement",    selected = s$d1_judgement)
         if (!is.null(s$d1_method) && identical(s$d1_method, "sens"))
           updateSelectInput(session, "d1_judgement",    selected = "sens")
-        if (!is.null(s$sens_inf_thresh) && !is.na(s$sens_inf_thresh))
-          updateNumericInput(session, "sens_inf_thresh", value   = s$sens_inf_thresh)
       }, ignoreNULL = TRUE, ignoreInit = TRUE)
     }
 
@@ -244,8 +247,7 @@ moduleB_server <- function(id, processed_data,
       # Domain 1: Within-study bias — single dropdown selects the rule
       d1_choice <- input$d1_judgement %||% "average"
       if (identical(d1_choice, "sens")) {
-        inf_t <- if (is.null(input$sens_inf_thresh) || is.na(input$sens_inf_thresh))
-                   0.10 else input$sens_inf_thresh
+        inf_t <- inflation_threshold_get()
         d1 <- compute_domain1_wsb_sens(comps, contrib, df,
                                        inf_threshold = inf_t,
                                        small_values  = NULL,
@@ -331,6 +333,7 @@ moduleB_server <- function(id, processed_data,
       filter("All")
       sorted(FALSE)
       decision_log(new_decision_log())
+      staged$offer_save()
       staged$reset()
       queue_seen(character())
       walking(FALSE)
@@ -459,7 +462,7 @@ moduleB_server <- function(id, processed_data,
     rule_value <- function(d) {
       if (d == 1) {
         value <- input$d1_judgement %||% "average"
-        threshold <- if (identical(value, "sens")) input$sens_inf_thresh %||% 0.10 else NA_real_
+        threshold <- if (identical(value, "sens")) inflation_threshold_get() else NA_real_
         return(list(value = value, threshold = threshold))
       }
       if (d == 3) return(list(value = input$d3_agg_rule %||% "average", threshold = NA_real_))
@@ -620,8 +623,7 @@ moduleB_server <- function(id, processed_data,
       if (is.na(sm_val)) sm_val <- pick_sm(sm_settings)
       if (is.na(sm_val)) sm_val <- pick_sm(sm_get())
       if (is.na(sm_val)) sm_val <- ""
-      inf_t  <- if (is.null(input$sens_inf_thresh) || is.na(input$sens_inf_thresh))
-                  0.10 else input$sens_inf_thresh
+      inf_t  <- inflation_threshold_get()
 
       sens_extra <- function(i) {
         out <- tryCatch({

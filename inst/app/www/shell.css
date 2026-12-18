@@ -187,15 +187,13 @@ button, .btn-sm, .btn-xs, .btn-icon, .icon-button,
 .reason-example { font-size: 13px; color: var(--sub); }
 .reset-rating { margin-bottom: 8px; }
 .review-filters { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.review-filters :is(button, select), .review-notice, .shortcut-list {
+.review-filters :is(button, select), .shortcut-list {
   border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 8px;
   background: white; color: var(--ink);
 }
 .review-filters button { background: var(--pale); }
-.review-notice { position: fixed; bottom: 16px; z-index: 10; }
 .review .shortcut-help { display: block; margin: 24px 0 0 auto; padding: 4px 8px; }
 .shortcut-list { padding: 24px; }
-.review-notice { left: 50%; transform: translateX(-50%); padding: 8px 16px; }
 .review { padding-bottom: 56px; }
 .review-strip, .choices, .shares { display: flex; margin-bottom: 16px; }
 .review-strip { border-bottom: 1px solid var(--line); overflow-x: auto; }
@@ -322,21 +320,7 @@ html.nma-busy .recalculating { opacity: 0.35; }
   color: var(--ink);
 }
 .overview-note { font-size: 13px; color: var(--sub); }
-.overview-tools { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
-.overview-tools > span { color: var(--sub); }
-.overview-table tbody tr { cursor: pointer; }
-.overview-table .shiny-input-container { margin: 0; }
-.overview-table input[type=number] { width: 80px; }
-.review [id$="-confirm_reporting"], .review [id$="-confirm_ratings"] {
-  margin-top: 8px; height: 36px; padding: 0 16px;
-  font-weight: 600; color: var(--ink); background: white; border: 1px solid var(--line);
-  border-radius: var(--radius); }
-.overview-summary { margin: 16px 0 0; font-size: 13px; color: var(--sub); }
 .overview-block > h3 { margin-top: 0; }
-.ratings-block { margin-top: 32px; }
-.ratings-block td div + div { font-size: 13px; color: var(--sub); }
-.suggested-tag { display: inline-block; margin-left: 6px; padding: 0 6px; font-size: 11px;
-  color: var(--sub); border: 1px solid var(--line); border-radius: var(--radius); }
 .segmented { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .segmented .form-group { display: flex; width: 100%; align-items: center; margin: 4px 0;
   justify-content: space-between; gap: 16px; }

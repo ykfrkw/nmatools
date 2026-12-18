@@ -93,6 +93,15 @@ test_that("every domain goes into the review file and comes back, unmatched rows
   wrong <- domains
   wrong$confidence$rows[[1]]$value <- "Major concerns"
   expect_match(restore_domain_review(wrong, KEYS)$skipped$reason, "not one of the choices")
+  # A row without its basis, or a change without its reason, is left out.
+  no_basis <- domains
+  no_basis$within_study_bias$rows[[1]]$basis <- ""
+  expect_match(restore_domain_review(no_basis, KEYS)$skipped$reason, "rests on is missing")
+  no_reason <- domains
+  no_reason$confidence$rows[[1]]$reason <- ""
+  expect_match(restore_domain_review(no_reason, KEYS)$skipped$reason, "reason for the change")
+  expect_true(has_domain_judgements(review))
+  expect_false(has_domain_judgements(new_domain_review()))
 })
 
 run_demo <- function(session) {
@@ -185,5 +194,60 @@ test_that("accepting every suggestion finishes the review, and the file restores
     session$flushReact()
     expect_true(robmen_c$staged_progress()$is_done)
     expect_equal(cinema_b$review_queue()$kind, c("R6", "R7", "R4", "R8", "R9", "R5"))
+  })
+})
+
+test_that("a file made under another rule keeps its changes, and a bad file changes nothing", {
+  withr::local_dir(app_dir)
+  suppressPackageStartupMessages(source("app.R", local = TRUE, encoding = "UTF-8"))
+  saved_path <- tempfile(fileext = ".json")
+  broken_path <- tempfile(fileext = ".json")
+  shiny::testServer(make_server(), {
+    # Loading before any run says so and changes nothing.
+    session$setInputs(`module_b-review_load` = list(datapath = saved_path, name = "none.json"))
+    run_demo(session)
+    accept_reporting_bias(session, robmen_c)
+    average <- cinema_b$cinema_results()$merged$within_study_bias
+    session$setInputs(`module_b-d1_judgement` = "highest")
+    highest <- cinema_b$cinema_results()$merged$within_study_bias
+    i <- which(average != highest)[1]
+    if (is.na(i)) i <- 1L
+    # The changed value is the one the default rule suggests, so a load that
+    # used today's suggestion would drop it.
+    value <- if (average[i] != highest[i]) average[i] else setdiff(get_choices(1), highest[i])[1]
+    session$setInputs(`module_b-domain_rule` = list(domain = 1, nonce = "rule"))
+    key <- cinema_b$cinema_results()$merged$comparison[i]
+    session$setInputs(`module_b-domain_confirm` = list(domain = 1, key = key, value = value,
+                                                       reason = "Blinded", nonce = "change"))
+    expect_equal(cinema_b$cinema_results()$merged$within_study_bias[i], value)
+    file.copy(output$`module_b-review_save`, saved_path)
+  })
+  saved <- jsonlite::fromJSON(saved_path, simplifyVector = FALSE)
+  expect_equal(saved$domains$within_study_bias$rule$value, "highest")
+  broken <- saved
+  broken$domains$imprecision <- "rows"
+  writeLines(jsonlite::toJSON(broken, auto_unbox = TRUE, null = "null"), broken_path)
+
+  shiny::testServer(make_server(), {
+    run_demo(session)
+    session$setInputs(`module_b-review_load` = list(datapath = saved_path, name = "review.json"))
+    session$flushReact()
+    merged <- cinema_b$cinema_results()$merged
+    i <- match(saved$domains$within_study_bias$rows[[1]]$key, merged$comparison)
+    expect_equal(merged$within_study_bias[i], saved$domains$within_study_bias$rows[[1]]$value)
+    # The browser then shows the file's rule; the row is confirmed under it.
+    session$setInputs(`module_b-d1_judgement` = "highest")
+    expect_equal(cinema_b$cinema_results()$merged$within_study_bias[i],
+                 saved$domains$within_study_bias$rows[[1]]$value)
+    expect_equal(cinema_b$domain_summaries()[["1"]]$done, 1L)
+  })
+
+  shiny::testServer(make_server(), {
+    run_demo(session)
+    session$setInputs(`module_b-review_load` = list(datapath = broken_path, name = "bad.json"))
+    session$flushReact()
+    # ROB-MEN passed its check, but the file as a whole did not, so nothing was applied.
+    expect_false(isTRUE(robmen_c$staged_progress()$is_done))
+    expect_equal(cinema_b$domain_summaries()[["1"]]$done, 0L)
   })
 })

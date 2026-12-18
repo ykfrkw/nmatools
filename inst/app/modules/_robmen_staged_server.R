@@ -223,16 +223,17 @@ robmen_staged_server <- function(input, output, session, ctx) {
   # The review file is written and read on the Review screen (Module B), one
   # file for every domain; these two hooks hand over the Reporting bias part.
   file_to_list <- function() robmen_review_to_list(review())
-  # Returns list(skipped, error); a file without ROB-MEN judgements is fine.
-  load_entry <- function(entry) {
-    if (is.null(entry)) return(list(skipped = new_skipped(), error = NULL))
+  # Checks only; the caller applies every part of the file together once all
+  # parts pass. Returns list(skipped, error, apply). A file without ROB-MEN
+  # judgements is fine and applies nothing.
+  check_entry <- function(entry) {
+    if (is.null(entry)) return(list(skipped = new_skipped(), error = NULL, apply = function() NULL))
     pairs <- pairs_table()
     result <- restore_robmen_review(
       entry, data.frame(key = pairs$comp_key, t1 = pairs$t1, t2 = pairs$t2),
       ctx$estimates()$comparison, ctx$treatments())
     if (!is.null(result$error)) return(list(skipped = new_skipped(), error = result$error))
-    ctx$restore(result$review)
-    list(skipped = result$skipped, error = NULL)
+    list(skipped = result$skipped, error = NULL, apply = function() ctx$restore(result$review))
   }
 
   # Offered when a different network is about to replace the judgements.
@@ -257,7 +258,7 @@ robmen_staged_server <- function(input, output, session, ctx) {
   }
 
   list(progress = progress, offer_save = offer_save,
-       file = list(to_list = file_to_list, load = load_entry))
+       file = list(to_list = file_to_list, check = check_entry))
 }
 
 show_load_result <- function(skipped) {

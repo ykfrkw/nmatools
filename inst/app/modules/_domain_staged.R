@@ -100,6 +100,11 @@ confirm_domain_row <- function(review, domain, key, value, suggestion, basis, re
   list(review = put_domain_record(review, record), error = NULL)
 }
 
+has_domain_judgements <- function(review) {
+  is_rule_confirmed <- vapply(review$rules, function(rule) isTRUE(rule$is_confirmed), logical(1))
+  nrow(review$records) > 0 || any(is_rule_confirmed)
+}
+
 # One line per domain: how many rows are confirmed and what is left.
 summarise_domain <- function(status, is_rule_pending = FALSE) {
   done <- sum(status %in% ROBMEN_DONE)
@@ -151,6 +156,10 @@ restore_domain_row <- function(item, domain, keys) {
   if (!(item$status %|na|% "") %in% SAVED_STATUSES) return("unknown status")
   choices <- get_domain_choices(domain, item$suggested %|na|% NULL)
   if (!(item$value %|na|% "") %in% choices) return("the judgement is not one of the choices")
+  # Without the basis the row could never be told to look again.
+  if (!has_text(item$basis %|na|% "")) return("what the judgement rests on is missing")
+  is_changed <- identical(item$status, "changed")
+  if (is_changed && !has_text(item$reason %|na|% "")) return("the reason for the change is missing")
   NULL
 }
 
