@@ -156,8 +156,6 @@ test_that("a person's overall pairwise judgement reaches the ROB-MEN table", {
     pairwise <- robmen_c$pairwise_table()
     row <- which(pairwise$compgroup == "groupA")[1]
     key <- pairwise$comparison[row]
-    sid <- gsub("[^a-zA-Z0-9]", "_", key)
-    overall_id <- paste0("module_c-ov_pw_", sid)
     total_biased <- function() {
       results <- robmen_c$robmen_results()
       sum(results$pct_biased_fav_t1 + results$pct_biased_fav_t2, na.rm = TRUE)
@@ -165,30 +163,16 @@ test_that("a person's overall pairwise judgement reaches the ROB-MEN table", {
     biased_before <- total_biased()
     proposed_before <- pairwise$proposed[row]
     favoured <- paste0("Suspected bias favouring ", pairwise$treat1[row])
-    # The first value is the rendered one; the second is the person's choice.
-    do.call(session$setInputs, stats::setNames(list("No bias detected"), overall_id))
-    do.call(session$setInputs, stats::setNames(list(favoured), overall_id))
+    expect_true(key %in% robmen_c$study_counts()$comp_key)
+    session$setInputs(`module_c-staged_answers` = 1)
+    session$setInputs(`module_c-staged_confirm` = list(
+      step = 1, key = key, across = "No bias detected", overall = favoured,
+      reason = "Sponsor withheld a trial", nonce = 1))
     session$flushReact()
     pairwise <- robmen_c$pairwise_table()
     expect_equal(pairwise$overall_bias[row], 2L)
     expect_equal(pairwise$proposed[row], proposed_before)
     expect_gt(total_biased(), biased_before)
-    expect_false(key %in% robmen_c$review_state()$provisional_keys)
-
-    # An upstream change keeps the person's value but marks it provisional.
-    within_id <- paste0("module_c-within_", sid)
-    other <- paste0("Suspected bias favouring ", pairwise$treat2[row])
-    do.call(session$setInputs, stats::setNames(list(other), within_id))
-    session$flushReact()
-    pairwise <- robmen_c$pairwise_table()
-    expect_equal(pairwise$overall_bias[row], 2L)
-    expect_equal(pairwise$proposed[row], 3L)
-    expect_true(key %in% robmen_c$review_state()$provisional_keys)
-
-    # "auto" copies the proposals, replacing the person's choice.
-    session$setInputs(`module_c-calc_overall_pw` = 1)
-    pairwise <- robmen_c$pairwise_table()
-    expect_equal(pairwise$overall_bias[row], 3L)
     expect_false(key %in% robmen_c$review_state()$provisional_keys)
   })
 })

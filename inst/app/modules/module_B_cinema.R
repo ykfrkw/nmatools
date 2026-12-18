@@ -46,6 +46,7 @@ moduleB_server <- function(id, processed_data,
                            robmen_state = function() NULL,
                            robmen_study_counts = function() NULL,
                            robmen_ratings_review = function() NULL,
+                           robmen_progress = function() NULL,
                            go_to_export = NULL) {
 
   moduleServer(id, function(input, output, session) {
@@ -328,8 +329,6 @@ moduleB_server <- function(id, processed_data,
     panel_cell <- reactiveVal(NULL)
     bulk_domain <- reactiveVal(NULL)
     confirmed <- reactiveVal(new_confirmed())
-    counts_confirmed <- reactiveVal(FALSE)
-    questions_confirmed <- reactiveVal(FALSE)
     delta_applied <- reactiveVal(FALSE)
     rules_applied <- reactiveVal(character())
     origin <- reactiveVal("table")
@@ -349,8 +348,6 @@ moduleB_server <- function(id, processed_data,
       decision_log(new_decision_log())
       bulk_domain(NULL)
       confirmed(new_confirmed())
-      counts_confirmed(FALSE)
-      questions_confirmed(FALSE)
       delta_applied(FALSE)
       rules_applied(character())
       queue_seen(character())
@@ -561,9 +558,13 @@ moduleB_server <- function(id, processed_data,
       labels <- comparison_labels()
       labels[!has_confirmed(confirmed(), 7, labels)]
     })
+    # Reporting bias is open until its step 2 row is confirmed on the staged screen.
+    staged_progress <- reactive(tryCatch(robmen_progress(), error = function(e) NULL))
     reporting_open <- reactive({
       labels <- comparison_labels()
-      labels[!has_confirmed(confirmed(), 2, labels)]
+      progress <- staged_progress()
+      if (is.null(progress)) return(labels)
+      labels[!is.na(match_robmen_rows(labels, progress$open_labels))]
     })
     # New missing-evidence answers can change every rating: ask for step 2 again.
     last_answers <- NULL
@@ -579,9 +580,8 @@ moduleB_server <- function(id, processed_data,
       !rule %in% rules_applied() && (is.null(value) || identical(value, "average"))
     }
     review_queue <- reactive({
-      state <- tryCatch(robmen_state(), error = function(e) NULL)
-      build_review_queue(counts_confirmed(),
-                         isTRUE(state$questions_answered) || questions_confirmed(),
+      is_answered <- isTRUE(staged_progress()$is_answers_confirmed)
+      build_review_queue(is_answered, is_answered,
                          reporting_open(), delta_applied(), unconfirmed(), comparison_labels(),
                          is_rule_pending("d1", input$d1_judgement),
                          is_rule_pending("d3", input$d3_agg_rule))
@@ -642,10 +642,6 @@ moduleB_server <- function(id, processed_data,
         open_target(queue$target[1])
       }
     })
-    observeEvent(input$confirm_reporting, {
-      counts_confirmed(TRUE)
-      questions_confirmed(TRUE)
-    })
     for (d in 1:6) local({
       domain <- d
       observeEvent(input[[paste0("apply_d", domain)]], {
@@ -677,23 +673,6 @@ moduleB_server <- function(id, processed_data,
       decision_log(accepted$log)
       notify_save()
       removeModal()
-    })
-
-    observeEvent(input$confirm_ratings, {
-      rows <- cinema_results()$merged
-      labels <- reporting_open()
-      req(length(labels) > 0)
-      i <- match(labels, rows$comparison)
-      item <- paste0("D2: ", review_names[2])
-      time <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-      accepted <- accept_suggestions(confirmed(), decision_log(), labels,
-                                     rows$reporting_bias[i], time, domain = 2, item = item)
-      save_id <<- save_id + 1L
-      last_save(list(token = save_id, store = overrides(), confirmed = confirmed(),
-                     d = 2, i = i, item = item))
-      confirmed(accepted$confirmed)
-      decision_log(accepted$log)
-      notify_save()
     })
 
     observeEvent(input$set_all, {
@@ -734,7 +713,25 @@ moduleB_server <- function(id, processed_data,
       domain <- d
       output[[paste0("delta_note_d", domain)]] <- renderUI(build_delta_note(delta_get(), sm_get()))
     })
+    domain_tabs <- reactive(get_domain_progress(review_queue(), staged_progress()))
+    next_domain <- function(from) {
+      d <- get_next_domain(domain_tabs(), from)
+      list(domain = d, label = domain_tab_labels[d], input = ns("open_domain"))
+    }
+    observeEvent(input$open_domain, {
+      d <- as.integer(input$open_domain)
+      req(d %in% 1:7)
+      origin("table")
+      if (d <= 6) return(show_view(paste0("d", d)))
+      queue <- review_queue()
+      if ("R5" %in% queue$kind) open_target(queue$target[queue$kind == "R5"][1])
+      else back_to_table()
+    })
     for (d in 1:6) local({
+      domain <- d
+      output[[paste0("tabs_d", domain)]] <- renderUI(build_domain_tabs(ns, domain_tabs(), domain))
+    })
+    for (d in c(1, 3:6)) local({
       domain <- d
       output[[paste0("ov", domain)]] <- renderUI({
         rows <- cinema_results()$merged
@@ -999,6 +996,7 @@ moduleB_server <- function(id, processed_data,
       set_robmen     = set_robmen,
       go_to_domain1  = go_to_domain1,
       go_to_domain2  = go_to_domain2,
+      next_domain    = next_domain,
       go_to_domain3  = go_to_domain3
     ))
   })

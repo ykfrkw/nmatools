@@ -77,10 +77,9 @@ build_overview_ui <- function(id, d, conditions_ui = NULL) {
     tags$nav(class = "review-path", 'aria-label' = "Breadcrumb",
       tags$button(type = "button", class = "review-link", 'data-back' = ns("back"), "Review"),
       "/", review_names[d]),
+    uiOutput(ns(paste0("tabs_d", d))),
     if (d == 2) div(id = ns("reporting"), class = "overview-block",
-      h3("Missing evidence"), p(class = "overview-note", ROBMEN_AUTOMATION_LINE),
-      build_rule_ui(ns, d, conditions_ui),
-      uiOutput(ns("ov2")))
+      moduleC_staged_ui(ROBMEN_MODULE_ID))
     else tagList(build_rule_ui(ns, d, conditions_ui), uiOutput(ns(paste0("ov", d))))
   )
 }
