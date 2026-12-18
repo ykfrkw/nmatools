@@ -27,7 +27,11 @@ build_link_button <- function(label, onclick, ...) {
   tags$button(type = "button", class = "review-link", onclick = onclick, label, ...)
 }
 
-build_delta_note <- function(delta, measure) {
+build_delta_note <- function(delta, measure, domain = 4L) {
+  if (domain != 4L) {
+    return(p(class = "overview-note", "Clinically important effect size (δ) =",
+             if (length(delta) && is.finite(delta)) delta else "not set"))
+  }
   hint <- if (measure %in% c("OR", "RR")) "a ratio such as 1.2" else "an effect size"
   tagList(
     p(class = "delta-value", "Clinically important effect size (δ) = ", strong(delta)),
@@ -39,11 +43,11 @@ build_delta_note <- function(delta, measure) {
 
 # The rule question of domains 1 and 3; the input ids are the ones Module B reads.
 build_rule_inputs <- function(ns, d) {
-  if (d == 3) return(selectInput(ns("d3_agg_rule"), "Judgement rule", d3_rule_choices, "average"))
+  if (d == 3) return(selectInput(ns("d3_agg_rule"), "Judgement rule", d3_rule_choices, DEFAULT_DOMAIN_RULE))
   # The inflation threshold of the sensitivity-based rule is a setting, so it
   # lives in Advanced settings with δ.
   tagList(
-    selectInput(ns("d1_judgement"), "Judgement rule", d1_rule_choices, "average"),
+    selectInput(ns("d1_judgement"), "Judgement rule", d1_rule_choices, DEFAULT_DOMAIN_RULE),
     conditionalPanel(sprintf("input['%s'] == 'sens'", ns("d1_judgement")),
       p(class = "overview-note", "The inflation threshold is set in Advanced settings. ",
         build_link_button("Change in Advanced settings", "openDrawer(this)",
@@ -51,16 +55,11 @@ build_rule_inputs <- function(ns, d) {
 }
 
 # Facts shared by every row, shown above the rows: δ for domains 4-6, the
-# global incoherence test for domain 6, how confidence is counted for 7.
+# global incoherence test for domain 6.
 build_domain_context <- function(ns, d) {
   if (d %in% 4:6) {
-    return(div(class = "overview-rule", uiOutput(ns(paste0("delta_note_d", d))),
+    return(div(class = if (d == 4) "overview-rule", uiOutput(ns(paste0("delta_note_d", d))),
                if (d == 6) uiOutput(ns("global_incoherence"))))
-  }
-  if (d == 7) {
-    return(p(class = "rb-hint",
-      "Each comparison starts at High. Some concerns lower it by one level and major concerns",
-      "by two; for imprecision, heterogeneity and incoherence only the largest step counts."))
   }
   NULL
 }

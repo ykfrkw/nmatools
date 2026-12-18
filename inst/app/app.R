@@ -34,7 +34,6 @@ library(meta)
 library(shinycssloaders)
 library(bslib)
 
-
 # Theme values follow docs/5s/DESIGN.md (navy primary, Noto Sans, 6px corners)
 nma_theme <- bslib::bs_theme(
   version       = 5,
@@ -83,6 +82,7 @@ source("modules/_review_file.R",     encoding = "UTF-8")  # save / load the revi
 source("modules/_robmen_staged_ui.R", encoding = "UTF-8")  # staged screen skeleton
 source("modules/_robmen_staged_server.R", encoding = "UTF-8")  # staged screen server side
 source("modules/_domain_staged.R",   encoding = "UTF-8")  # staged review of the other domains: state
+source("modules/_judgement_choice.R", encoding = "UTF-8")
 source("modules/_domain_staged_ui.R", encoding = "UTF-8")  # their screen skeleton and file tools
 source("modules/_domain_staged_server.R", encoding = "UTF-8")  # their server side, rows and confirmations
 source("modules/_domain_staged_file.R", encoding = "UTF-8")  # one review file for every domain
@@ -92,7 +92,6 @@ source("modules/module_A_data_input.R", encoding = "UTF-8")
 source("modules/module_B_cinema.R",     encoding = "UTF-8")
 source("modules/module_C_robmen.R",     encoding = "UTF-8")
 source("modules/module_D_dashboard.R",  encoding = "UTF-8")
-
 source("modules/_stages.R", encoding = "UTF-8")
 
 ui <- fluidPage(
@@ -103,6 +102,8 @@ ui <- fluidPage(
     tags$link(rel = "stylesheet", href = versioned_asset("robmen.css")),
     tags$script(src = versioned_asset("staged_common.js")),
     tags$script(src = versioned_asset("robmen.js")),
+    tags$link(rel = "stylesheet", href = versioned_asset("judgement_choice.css")),
+    tags$script(src = versioned_asset("judgement_choice.js")),
     tags$script(src = versioned_asset("domain_staged_panel.js")),
     tags$script(src = versioned_asset("domain_staged.js"))
   ),
@@ -295,60 +296,5 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
   }
 }
 
-# =============================================================================
-# launch_nma_evaluator() — R-side data injection
-# =============================================================================
-# Usage (from RStudio):
-#   source("app.R")
-#   launch_nma_evaluator(data = my_df, format = "binary", effect_measure = "OR")
-#
-# Arguments:
-#   data           — data.frame. Must match column requirements for 'format'.
-#   format         — "continuous" | "binary" | "pairwise"
-#   effect_measure — "SMD" | "MD" | "OR" | "RR"
-#   launch         — if TRUE (default), starts the app immediately via runApp()
-#   robmen         — optional list of ROB-MEN defaults (bias_order,
-#                    novel_agents, no_grey_lit, prior_pub_bias, registration,
-#                    unpub_consistent, ...); see ?nmatools::cinema
-#
-# Returns invisibly: the shinyApp object (useful for shinyapps.io deployment).
-# =============================================================================
-launch_nma_evaluator <- function(
-  data,
-  format         = c("continuous", "binary", "pairwise"),
-  effect_measure = c("SMD", "MD", "OR", "RR"),
-  launch         = TRUE,
-  robmen         = NULL
-) {
-  format         <- match.arg(format)
-  effect_measure <- match.arg(effect_measure)
-
-  if (!is.data.frame(data)) stop("`data` must be a data.frame.")
-
-  # Normalize names + alias detection + ROB/indirectness auto-mapping
-  # (same as Module A's upload path)
-  data <- normalize_injected_data(data, format)
-
-  # Convert to pairwise format using Module A helpers
-  result <- switch(format,
-    continuous = convert_continuous(data, effect_measure),
-    binary     = convert_binary(data, effect_measure),
-    pairwise   = convert_pairwise(data)
-  )
-
-  if (!is.null(result$error)) {
-    stop("Data validation failed: ", result$error)
-  }
-
-  initial_data <- list(
-    result         = result,
-    format         = format,
-    effect_measure = effect_measure
-  )
-
-  app <- shinyApp(ui = ui, server = make_server(initial_data, robmen_defaults = robmen))
-  if (launch) shiny::runApp(app)
-  invisible(app)
-}
-
+source("modules/_launch.R", encoding = "UTF-8")
 shinyApp(ui = ui, server = make_server())

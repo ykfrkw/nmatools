@@ -1,0 +1,40 @@
+/* Purpose: Style the shared segmented judgement input.
+   Inputs: colour role, checked state and keyboard focus.
+   Outputs: one row with an outlined, checked selection.
+   Depends: shell.css and robmen.css tokens. */
+.judgement-choice {
+  --mod-bg: #CCCCE9;
+  display: flex;
+}
+.judgement-choice button {
+  --surface: var(--pale);
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  border: 2px solid transparent;
+  background: color-mix(in srgb, var(--surface) 45%, white);
+  color: var(--ink);
+  cursor: pointer;
+}
+.judgement-choice button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.judgement-choice button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.judgement-choice [data-tone=no] { --surface: var(--no-bg); color: var(--no-fg); }
+.judgement-choice [data-tone=mod] { --surface: var(--mod-bg); color: var(--mod-fg); }
+.judgement-choice [data-tone=some] { --surface: var(--some-bg); color: var(--some-fg); }
+.judgement-choice [data-tone=major] { --surface: var(--major-bg); color: var(--major-fg); }
+.judgement-choice [data-tone=na] { --surface: var(--na-bg); color: var(--na-fg); }
+.judgement-choice button:hover, .judgement-choice [aria-checked=true] {
+  background: var(--surface);
+  border-color: var(--primary);
+}
+.judgement-choice [aria-checked=true] { font-weight: 700; }
+.judgement-choice [aria-checked=true]::before { content: "✓ "; }
+.judgement-choice button:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

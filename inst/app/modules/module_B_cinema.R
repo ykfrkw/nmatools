@@ -245,7 +245,7 @@ moduleB_server <- function(id, processed_data,
       comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
 
       # Domain 1: Within-study bias — single dropdown selects the rule
-      d1_choice <- input$d1_judgement %||% "average"
+      d1_choice <- input$d1_judgement %||% DEFAULT_DOMAIN_RULE
       if (identical(d1_choice, "sens")) {
         inf_t <- inflation_threshold_get()
         d1 <- compute_domain1_wsb_sens(comps, contrib, df,
@@ -259,7 +259,7 @@ moduleB_server <- function(id, processed_data,
       # Domain 3: Indirectness (contribution-weighted)
       d3 <- if ("indirectness" %in% names(df)) {
         compute_domain3_indirectness(comps, contrib, df,
-                                     input$d3_agg_rule %||% "average", model_type)
+                                     input$d3_agg_rule %||% DEFAULT_DOMAIN_RULE, model_type)
       } else {
         data.frame(comparison = comp_labels,
                    domain3    = rep("Not assessed", nrow(comps)),
@@ -460,11 +460,11 @@ moduleB_server <- function(id, processed_data,
 
     rule_value <- function(d) {
       if (d == 1) {
-        value <- input$d1_judgement %||% "average"
+        value <- input$d1_judgement %||% DEFAULT_DOMAIN_RULE
         threshold <- if (identical(value, "sens")) inflation_threshold_get() else NA_real_
         return(list(value = value, threshold = threshold))
       }
-      if (d == 3) return(list(value = input$d3_agg_rule %||% "average", threshold = NA_real_))
+      if (d == 3) return(list(value = input$d3_agg_rule %||% DEFAULT_DOMAIN_RULE, threshold = NA_real_))
       list(value = "", threshold = NA_real_)
     }
     staged <- domain_staged_server(input, output, session, list(
@@ -566,7 +566,7 @@ moduleB_server <- function(id, processed_data,
 
     for (d in 4:6) local({
       domain <- d
-      output[[paste0("delta_note_d", domain)]] <- renderUI(build_delta_note(delta_get(), sm_get()))
+      output[[paste0("delta_note_d", domain)]] <- renderUI(build_delta_note(delta_get(), sm_get(), domain))
     })
     output$global_incoherence <- renderUI({
       p(class = "overview-note", "Overall incoherence test (design-by-treatment):",

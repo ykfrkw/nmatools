@@ -7,7 +7,7 @@ suppressPackageStartupMessages({
 for (file in c("utils.R", "_decisions.R", "_review.R", "_overview.R", "_reporting_ratings.R",
                "_queue.R", "_stages.R", "_robmen_staged.R", "_robmen_staged_rows.R",
                "_review_file.R", "_robmen_staged_ui.R", "_domain_staged.R",
-               "_domain_staged_ui.R", "module_A_data_input.R", "module_D_dashboard.R")) {
+               "_judgement_choice.R", "_domain_staged_ui.R", "module_A_data_input.R", "module_D_dashboard.R")) {
   source(file.path(app_dir, "modules", file), local = TRUE, encoding = "UTF-8")
 }
 
@@ -47,6 +47,12 @@ test_that("the threshold has one home: settings drawer, not data page or review"
     expect_no_match(html, "<input[^>]*delta")
     expect_match(html, paste0("m-delta_note_d", d))
     expect_no_match(html, "Apply to all comparisons")
+  }
+  expect_null(build_domain_context(identity, 7))
+  for (domain in 5:6) {
+    summary <- as.character(build_delta_note(0.2, "SMD", domain))
+    expect_match(summary, "0.2", fixed = TRUE)
+    expect_no_match(summary, "One value for")
   }
   note <- as.character(build_delta_note(0.2, "SMD"))
   expect_match(note, "Change in Advanced settings")

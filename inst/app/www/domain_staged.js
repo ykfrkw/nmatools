@@ -12,6 +12,7 @@
   var esc = common.esc, isDone = common.isDone;
   var Instance = common.DomainInstance, proto = Instance.prototype, pill = Instance.pill;
   var instances = {};
+  var selectedChoice = '.judgement-choice [aria-checked="true"]';
 
   // ---------- table ----------
   proto.rowHtml = function (row) {
@@ -65,7 +66,8 @@
     var showOpen = !rule.is_confirmed || this.editingRule;
     open.hidden = !showOpen;
     done.hidden = showOpen;
-    if (!showOpen) done.querySelector(".rb-s0-summary").textContent = "✓ Rule: " + rule.label + ". ";
+    open.querySelector(".rb-s0-confirm").hidden = rule.is_confirmed;
+    if (!showOpen) done.querySelector(".rb-s0-summary").textContent = "Rule: " + rule.label + ". ";
   };
 
   proto.renderNext = function () {
@@ -87,12 +89,12 @@
 
   proto.select = function (id, isAuto) {
     var row = this.find(id);
-    if (!row) return;
+    if (!row || !this.isRuleOpen()) return;
     this.current = id;
     if (!this.drafts[id] || isDone(row.status) || row.status === "recheck") this.drafts[id] = this.newDraft(row);
     this.root.querySelectorAll("tr[data-row]").forEach(function (tr) { tr.classList.toggle("sel", tr.dataset.row === id); });
     this.send("domain_select", { domain: this.data.domain, key: row.key, nonce: Date.now() });
-    this.renderPanel('.ds-ask input[type="radio"]:checked');
+    this.renderPanel(selectedChoice);
     if (isAuto) {
       var tr = this.root.querySelector('tr[data-row="' + id + '"]');
       if (tr) tr.scrollIntoView({ behavior: common.isReduced ? "auto" : "smooth", block: "nearest" });
@@ -107,7 +109,7 @@
   proto.isVisible = function () { return this.root && this.root.offsetParent !== null; };
   proto.focusEntry = function () {
     if (!this.isVisible()) return;
-    if (!this.isRuleOpen() || this.editingRule) {
+    if (!this.isRuleOpen()) {
       this.root.querySelector(".rb-s0-confirm").focus({ preventScroll: true });
       return;
     }
@@ -132,6 +134,12 @@
     this.setOpen(this.isRuleOpen(), this.opened);
     this.opened = true;
     this.renderNext();
+    if (!this.isRuleOpen()) {
+      this.current = null;
+      this.drafts = {};
+      this.renderPanel();
+      return;
+    }
     if (this.current && !this.find(this.current)) this.current = null;
     if (this.wantedKey) { var key = this.wantedKey; this.wantedKey = null; this.selectKey(key); return; }
     if (this.pending) {
@@ -156,7 +164,7 @@
     var hadFocus = active === document.body || side.contains(active);
     var selected = this.current && this.find(this.current);
     if (selected && (isDone(selected.status) || selected.status === "recheck")) this.drafts[selected.id] = this.newDraft(selected);
-    this.renderPanel(hadFocus && selected && this.isVisible() ? '.ds-ask input[type="radio"]:checked' : null);
+    this.renderPanel(hadFocus && selected && this.isVisible() ? selectedChoice : null);
     if (this.data.progress.is_done && hadFocus && !selected && this.isVisible()) {
       this.root.querySelector(".rb-next").focus({ preventScroll: true });
     }
@@ -175,7 +183,7 @@
       self.editingRule = true;
       self.renderRule();
       common.reveal(root.querySelector(".rb-s0-open"));
-      root.querySelector(".rb-s0-confirm").focus();
+      root.querySelector(".rb-s0-open input, .rb-s0-open select:not(.selectized)")?.focus();
     });
     root.querySelector(".rb-next").addEventListener("click", function () {
       var next = self.data.next_domain;

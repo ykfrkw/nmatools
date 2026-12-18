@@ -12,6 +12,7 @@
 
 STAGED_DOMAINS <- c(1L, 3L, 4L, 5L, 6L, 7L)
 RULE_DOMAINS <- c(1L, 3L)
+DEFAULT_DOMAIN_RULE <- "average"
 DOMAIN_RECORD_FIELDS <- c("domain", "key", "value", "suggested", "basis", "reason", "status",
                           "time")
 DOMAIN_REASON_NEEDED <- "Add a reason for the change."
@@ -71,6 +72,7 @@ get_domain_status <- function(review, domain, keys, basis_now) {
 
 is_rule_pending <- function(review, domain, value, threshold = NA_real_) {
   if (!domain %in% RULE_DOMAINS) return(FALSE)
+  if (identical(value, DEFAULT_DOMAIN_RULE) && is.na(threshold %|na|% NA_real_)) return(FALSE)
   rule <- review$rules[[as.character(domain)]]
   is_same_threshold <- identical(as.numeric(rule$threshold) %|na|% NA_real_,
                                  as.numeric(threshold) %|na|% NA_real_)

@@ -4,7 +4,7 @@ if (!dir.exists(app_dir)) app_dir <- system.file("app", package = "nmatools")
 for (file in c("utils.R", "_decisions.R", "_review.R", "_overview.R", "_reporting_ratings.R",
                "_queue.R", "_stages.R", "_robmen_staged.R", "_robmen_staged_rows.R",
                "_review_file.R", "_robmen_staged_ui.R", "_domain_staged.R",
-               "_domain_staged_ui.R", "_domain_tabs.R")) {
+               "_judgement_choice.R", "_domain_staged_ui.R", "_domain_tabs.R")) {
   source(file.path(app_dir, "modules", file), local = TRUE, encoding = "UTF-8")
 }
 
@@ -128,7 +128,7 @@ test_that("the first Run builds the queue, and every domain is confirmed row by 
     queue <- cinema_b$review_queue()
     expect_equal(queue$kind, c("R1", "R3", "R6", "R7", "R4", "R8", "R9", "R5"))
     expect_equal(queue$n[queue$kind == "R5"], 3)
-    expect_equal(queue$n[queue$kind == "R6"], 4)
+    expect_equal(queue$n[queue$kind == "R6"], 3)
     expect_match(paste(output$steps$html, collapse = ""), sprintf("Review · %d left", nrow(queue)))
     expect_match(output[["module_b-queue"]]$html, "Needs your judgement")
     expect_match(output[["module_b-queue"]]$html, "Next: Missing-evidence answers")
@@ -139,15 +139,13 @@ test_that("the first Run builds the queue, and every domain is confirmed row by 
     expect_match(paste(output[["module_b-global_incoherence"]]$html, collapse = ""),
                  "Overall incoherence test")
 
-    # Rows wait for the rule; then each confirmation lowers the count by one.
+    # Average opens rows immediately in both rule domains.
     rows <- cinema_b$cinema_results()$merged
     confirm <- function(d, key, value, reason = "") {
       session$setInputs(`module_b-domain_confirm` = list(domain = d, key = key, value = value,
                                                          reason = reason, nonce = runif(1)))
     }
-    confirm(1, rows$comparison[1], rows$within_study_bias[1])
-    expect_equal(cinema_b$domain_summaries()[["1"]]$done, 0)
-    session$setInputs(`module_b-domain_rule` = list(domain = 1, nonce = 1))
+    expect_equal(cinema_b$domain_summaries()[["3"]]$left, nrow(rows))
     confirm(1, rows$comparison[1], rows$within_study_bias[1])
     expect_equal(cinema_b$review_queue()$n[cinema_b$review_queue()$kind == "R6"], 2)
     expect_equal(tail(cinema_b$decision_log()$action, 1), "Confirmed")
