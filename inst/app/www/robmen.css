@@ -107,6 +107,9 @@
   border-radius: var(--radius); }
 .robmen-staged .bigconfirm { width: 100%; min-height: 44px; margin-top: 12px; font-size: 15px;
   position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -8px 0 4px #fff; }
+/* Nothing left to confirm: keep one filled primary button on the screen (Next). */
+.robmen-staged .bigconfirm.is-confirmed, .robmen-staged .bigconfirm.is-confirmed:hover {
+  background: #fff; border-color: var(--line); color: var(--ink); }
 .robmen-staged details.help { display: inline-block; vertical-align: middle; margin-left: 4px; font-weight: 400; }
 .robmen-staged details.help > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent);

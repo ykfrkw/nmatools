@@ -135,7 +135,7 @@ moduleD_ui <- function(id) {
           uiOutput(ns("league_table_ui"))),
         show_when_figure(ns, "forest", uiOutput(ns("forest_plot_ui"))),
         show_when_figure(ns, "netgraph", uiOutput(ns("netgraph_plot_ui"))),
-        h3("Settings"),
+        h3("Settings", class = "export-settings-title"),
         moduleD_settings_ui(id)
       ),
       tags$aside(class = "export-bundle",

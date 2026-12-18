@@ -374,6 +374,7 @@ html.nma-busy .recalculating { opacity: 0.35; }
 .export-centre .shiny-plot-output, .export-centre img { max-width: 100%; }
 .export-centre #module_d-league_table_ui { overflow-x: auto; max-height: 440px; overflow-y: auto; }
 .export-centre #module_d-forest_plot_ui { max-height: 440px; overflow: auto; }
+.export-centre .export-settings-title { margin-top: 24px; }
 .export-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .export-settings label { color: var(--sub); font-weight: 400; }
 .export-bundle { background: var(--panel); border-radius: var(--radius); padding: 16px; }
@@ -432,7 +433,7 @@ html.nma-busy .recalculating { opacity: 0.35; }
 #drawer .selectize-control.single .selectize-input { padding-right: 32px; height: auto; }
 #drawer .selectize-input .item { white-space: normal; overflow-wrap: anywhere; }
 
-.robmen-staged:has(.bigconfirm, .rb-s0-open:not([hidden])) .rb-next,
+.robmen-staged:has(.bigconfirm:not(.is-confirmed), .rb-s0-open:not([hidden])) .rb-next,
 .robmen-staged .rb-next.btn-primary:disabled {
   background: white; border-color: var(--line); color: var(--ink);
 }

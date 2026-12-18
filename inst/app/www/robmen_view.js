@@ -75,12 +75,20 @@ window.robmenView = function (root, data, current, funnels, openHelp, select, st
     });
   }
 
+  // A confirmed row whose answers still match its record has nothing left to confirm: Confirm drops to an outline.
+  var isUnchangedConfirmed = function (row, d) {
+    var record = row.record;
+    if (!record || !isDone(row.status)) return false;
+    var keys = stepOf(row) === 1 ? ["q1", "q2", "across", "overall"] : ["contrib", "sse", "final"];
+    return keys.every(function (key) { return d[key] === record[key]; }) && (d.reason || "") === (record.reason || "");
+  };
   var confirmBlock = function (row, d) {
     var changed = isChanged(row, d);
     return (changed ? '<div class="reason"><label for="rb-f-reason">Reason for the change (required)</label>' +
             '<input type="text" id="rb-f-reason" value="' + esc(d.reason) + '" placeholder="Why you changed the suggestion"></div>' : "") +
       '<p class="needreason" id="rb-f-warn" hidden>Add a reason first.</p>' +
-      '<button class="btn btn-primary bigconfirm" type="button" id="rb-f-confirm">Confirm' +
+      '<button class="btn btn-primary bigconfirm' + (isUnchangedConfirmed(row, d) ? " is-confirmed" : "") +
+      '" type="button" id="rb-f-confirm">Confirm' +
       (changed ? " with change" : "") + "</button>" +
       '<p class="hint">Enter confirms. The next unconfirmed row opens.</p>';
   };

@@ -70,6 +70,11 @@
     return this.drafts[row.id];
   };
   var isChanged = function (row, d) { return d.value !== row.suggest; };
+  // An open row that is confirmed and untouched has nothing left to confirm, so Confirm drops to an outline.
+  var isUnchangedConfirmed = function (row, d) {
+    var record = row.record;
+    return !!record && isDone(row.status) && d.value === record.value && (d.reason || "") === (record.reason || "");
+  };
 
   // ---------- panel ----------
   proto.side = function () { return this.root.querySelector(".rb-side"); };
@@ -83,7 +88,8 @@
         '<input type="text" class="ds-reason" id="ds-reason-' + this.data.domain + '" value="' + esc(draft.reason) +
         '" placeholder="Why you changed the suggestion"></div>' : "") +
       '<p class="needreason" hidden>Add a reason first.</p>' +
-      '<button class="btn btn-primary bigconfirm ds-confirm" type="button">Confirm' + (changed ? " with change" : "") +
+      '<button class="btn btn-primary bigconfirm ds-confirm' +
+        (isUnchangedConfirmed(row, draft) ? " is-confirmed" : "") + '" type="button">Confirm' + (changed ? " with change" : "") +
       "</button>" + '<p class="hint">Press 1–' + row.choices.length + ' to choose. Enter confirms and opens the next row.</p>';
     var self = this;
     var confirm = actions.querySelector(".ds-confirm");

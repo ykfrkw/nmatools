@@ -36,20 +36,35 @@
 /* Keep wide evidence within its own scroll area, including the ROB-MEN
    sections whose content wrapper otherwise clips overflowing columns. */
 .robmen-staged .rb-content { overflow-x: auto; }
-.robmen-staged .rb-side { isolation: isolate; scroll-padding-bottom: 64px; }
 .robmen-staged .rb-grid th { overflow-wrap: anywhere; }
+
+/* The panel beside the table is its own scroll area, so the sticky Confirm
+   sits at the end of the panel's content instead of floating over the page.
+   The bar's height is reserved through the scroll padding, so a focused
+   judgement button is never left underneath it. */
+.robmen-staged .rb-side {
+  --confirm-bar-height: 72px;
+  isolation: isolate;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  scroll-padding-bottom: var(--confirm-bar-height);
+}
+.robmen-staged .rb-side [role="radio"], .robmen-staged .rb-side :is(input, select) {
+  scroll-margin-bottom: var(--confirm-bar-height);
+}
 
 @media (max-width: 1100px) {
   .domain-tabs .dom { padding-inline: 6px; }
   .robmen-staged .rb-cols { gap: 16px; }
-  .robmen-staged .rb-main { flex: none; }
-  /* Limit the two scroll areas only while a row needs confirmation.
-     The sticky action belongs to the panel's scrollport, never the table. */
-  .robmen-staged .rb-cols:has(.bigconfirm) .rb-main { max-height: 30vh; }
-  .robmen-staged .rb-side:has(.bigconfirm) {
-    max-height: 34vh;
-    overflow: auto;
-  }
+  /* Stacked layout: the table keeps its own box and the panel follows it in
+     normal flow with a gap, so neither can cover the other. */
+  .robmen-staged .rb-main { flex: none; position: relative; isolation: isolate; margin-bottom: 8px; }
+  .robmen-staged .rb-side { position: relative; max-height: none; overflow: visible; margin-top: 8px; }
+  /* Only the table scrolls on its own while a row needs confirmation. The
+     Confirm bar sticks to the bottom of the window and the page keeps room
+     for it, so the buttons above stay reachable. */
+  .robmen-staged .rb-cols:has(.bigconfirm) .rb-main { max-height: 40vh; }
+  html:has(.bigconfirm) { scroll-padding-bottom: 88px; }
   .domain-staged .ds-ask:not([hidden]), .domain-staged .ds-actions { display: contents; }
 }
 
