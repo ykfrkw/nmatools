@@ -216,7 +216,10 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                                domains_ready  = domains_ready,
                                reporting_pending = function(ratings) {
                                  if (isFALSE(input[["module_c-auto_sync_d2"]])) return(FALSE)
-                                 reporting_pending(ratings, robmen_c$robmen_results())
+                                 # ROB-MEN results call req(); not-ready must read as "still calculating"
+                                 # rather than blank the whole signal table.
+                                 tryCatch(reporting_pending(ratings, robmen_c$robmen_results()),
+                                          error = function(error) TRUE)
                                },
                                robmen_state   = function() robmen_c$review_state(),
                                robmen_study_counts = function() robmen_c$study_counts(),

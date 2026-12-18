@@ -128,7 +128,11 @@
     if (isFirst) this.bindStatic();
     var confirmedNow = this.data.rule.is_confirmed && this.wasConfirmed === false;
     this.wasConfirmed = this.data.rule.is_confirmed;
-    if (confirmedNow) this.editingRule = false;
+    // Switching back to the default rule confirms it without a click, so the
+    // editor must close on any change of a confirmed rule, too.
+    var ruleChanged = this.prevRuleLabel !== undefined && this.prevRuleLabel !== this.data.rule.label;
+    this.prevRuleLabel = this.data.rule.label;
+    if (confirmedNow || (this.data.rule.is_confirmed && ruleChanged)) this.editingRule = false;
     this.renderRule();
     this.renderTable();
     this.setOpen(this.isRuleOpen(), this.opened);

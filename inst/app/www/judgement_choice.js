@@ -37,7 +37,7 @@
         event.metaKey || event.shiftKey || event.target.isContentEditable ||
         event.target.closest("input, textarea, select, [role=textbox]")) return;
     const focused = event.target.closest(selector);
-    const number = /^[1-4]$/.test(event.key);
+    const number = /^[1-9]$/.test(event.key);
     const group = focused || (number && event.target.closest("[data-judgement-area]")?.querySelector(selector));
     if (!group || !group.getClientRects().length) return;
     const options = buttons(group);

@@ -11,7 +11,6 @@ read_upload <- function(upload) {
     extension <- tolower(tools::file_ext(upload$name))
     if (extension == "csv") {
       data <- readr::read_csv(path, show_col_types = FALSE)
-      if (nrow(readr::problems(data))) stop("Wrong format")
     } else if (extension %in% c("xlsx", "xls")) {
       data <- readxl::read_excel(path)
     } else stop("Unsupported file type")

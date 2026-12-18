@@ -218,12 +218,14 @@ accept_suggestions <- function(review, log, candidates, time) {
     log <- rbind(log, data.frame(
       time = time, comparison = candidates$key, item = "Confidence",
       automatic = candidates$suggestion, final = candidates$suggestion,
-      reason = "", action = "accepted-suggestion"))
+      reason = "", action = "Accepted suggestion"))
   }
   list(review = review, log = log)
 }
 
 # Module C debounces synchronisation. A previous run may already have ratings.
+REPORTING_NOTICE_MIN_SECONDS <- 2
+
 reporting_pending <- function(ratings, expected) {
   !identical(ratings$comparison, expected$comparison) ||
     !identical(ratings$robmen_rating, expected$robmen_rating)
@@ -238,11 +240,17 @@ signal_server <- function(input, output, session, review, results, algorithm, de
     build_signals(session$ns, rows, evidence(), filter(), sorted(), open, pending(),
                   !pending() && nrow(candidates()) > 0)
   })
-  was_pending <- FALSE
+  # Every ROB-MEN edit is pending for one short debounce; only a real calculation
+  # (as after Run) deserves a notice.
+  pending_since <- NULL
   observe({
     calculating <- pending()
-    if (was_pending && !calculating) showNotification("Reporting bias results are ready.")
-    was_pending <<- calculating
+    if (calculating && is.null(pending_since)) pending_since <<- Sys.time()
+    if (!calculating && !is.null(pending_since)) {
+      waited <- as.numeric(difftime(Sys.time(), pending_since, units = "secs"))
+      if (waited >= REPORTING_NOTICE_MIN_SECONDS) showNotification("Reporting bias results are ready.")
+      pending_since <<- NULL
+    }
   })
 
   proposed <- reactiveVal(NULL)

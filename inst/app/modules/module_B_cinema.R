@@ -774,11 +774,11 @@ moduleB_server <- function(id, processed_data,
         tagList(
           path_text,
           p(style = "margin:2px 0;",
-            "NMA 95% CI", ci_unit_6, ":", format_interval(fv6(nma_lo), fv6(nma_hi))),
+            paste0("NMA 95% CI", ci_unit_6, ": "), format_interval(fv6(nma_lo), fv6(nma_hi))),
           if (!is.na(d_lo)) p(style = "margin:2px 0;",
-            "Direct 95% CI", ci_unit_6, ":", format_interval(fv6(d_lo), fv6(d_hi))),
+            paste0("Direct 95% CI", ci_unit_6, ": "), format_interval(fv6(d_lo), fv6(d_hi))),
           if (!is.na(i_lo)) p(style = "margin:2px 0;",
-            "Indirect 95% CI", ci_unit_6, ":", format_interval(fv6(i_lo), fv6(i_hi))),
+            paste0("Indirect 95% CI", ci_unit_6, ": "), format_interval(fv6(i_lo), fv6(i_hi))),
           if (!is.na(p_val)) p(style = "margin:2px 0;",
             "SIDE p-value: ", strong(round(p_val, 3)))
         )

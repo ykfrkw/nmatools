@@ -27,7 +27,7 @@ build_stage_buttons <- function(states, review_count = NULL) {
       disabled = if (state == "locked") NA,
       `aria-current` = if (state == "current") "step",
       onclick = "Shiny.setInputValue('navigate', this.value, {priority: 'event'})",
-      if (state == "done" && id != "review") "✓", labels[[id]]
+      if (state == "done" && !(id == "review" && isTRUE(review_count == 0))) "✓", labels[[id]]
     )
   })
 }
