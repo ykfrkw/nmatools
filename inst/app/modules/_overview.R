@@ -33,12 +33,14 @@ build_delta_note <- function(delta, measure, domain = 4L) {
              if (length(delta) && is.finite(delta)) delta else "not set"))
   }
   hint <- if (measure %in% c("OR", "RR")) "a ratio such as 1.2" else "an effect size"
-  tagList(
-    p(class = "delta-value", "Clinically important effect size (δ) = ", strong(delta)),
-    p(class = "overview-note",
-      paste0("One value for imprecision, heterogeneity and incoherence (", hint, "). "),
-      build_link_button("Change in Advanced settings", "openDrawer(this)",
-                        `data-opens-drawer` = NA)))
+  div(class = "delta-value", "Clinically important effect size (δ) = ", strong(delta),
+    tags$details(class = "help", `data-help` = "delta",
+      tags$summary(`aria-label` = "About the clinically important effect size", "?"),
+      div(class = "helpbody",
+        p(paste0("One value for imprecision, heterogeneity and incoherence (", hint, "). "),
+          "Estimates and intervals are compared with the zones this value draws around no effect. ",
+          build_link_button("Change in Advanced settings", "openDrawer(this)",
+                            `data-opens-drawer` = NA)))))
 }
 
 # The rule question of domains 1 and 3; the input ids are the ones Module B reads.

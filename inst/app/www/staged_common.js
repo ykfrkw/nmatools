@@ -33,6 +33,32 @@
       "</p></div></details>";
   };
 
-  window.NmaStaged = { DONE: DONE, STATUS: STATUS, isReduced: isReduced, esc: esc, isDone: isDone,
+  // While the server answers a Confirm, the panel shows "Calculating…" and the
+  // row's Confirm and judgement buttons stay off, so a click is never lost silently.
+  var setCalculating = function (side, isOn) {
+    if (!side) return;
+    side.classList.toggle("is-calculating", isOn);
+    side.querySelectorAll(".bigconfirm, .judgement-choice button").forEach(function (button) {
+      button.disabled = isOn;
+    });
+    var note = side.querySelector(".calc");
+    if (!isOn) { if (note) note.remove(); return; }
+    if (note) return;
+    var confirm = side.querySelector(".bigconfirm");
+    if (!confirm) return;
+    note = document.createElement("p");
+    note.className = "calc";
+    note.setAttribute("role", "status");
+    note.textContent = "Calculating…";
+    confirm.insertAdjacentElement("afterend", note);
+  };
+
+  // Same "?" help, with markup the caller has already escaped (a list of steps).
+  var helpHtml = function (key, label, html, isOpen) {
+    return '<details class="help" data-help="' + key + '"' + (isOpen ? " open" : "") + ">" +
+      '<summary aria-label="About ' + esc(label) + '">?</summary><div class="helpbody">' + html + "</div></details>";
+  };
+
+  window.NmaStaged = { helpHtml: helpHtml, setCalculating: setCalculating, DONE: DONE, STATUS: STATUS, isReduced: isReduced, esc: esc, isDone: isDone,
                        statusCell: statusCell, reveal: reveal, help: help };
 })();

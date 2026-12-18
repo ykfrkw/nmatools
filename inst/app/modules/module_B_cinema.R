@@ -11,7 +11,7 @@
 #   D3 Indirectness           (contribution-weighted indirectness)
 #   D4 Imprecision            (zone-based CI analysis)
 #   D5 Heterogeneity          (CI vs prediction interval)
-#   D6 Incoherence            (SIDE test + zone overlap)
+#   D6 Incoherence            (side-splitting test + zone overlap)
 # =============================================================================
 
 library(shiny)
@@ -447,13 +447,14 @@ moduleB_server <- function(id, processed_data,
       }
     })
 
+    # Depends on the fit only, so confirming a judgement keeps the shares.
+    share_calculator <- reactive(build_share_calculator(auto_domains()))
     evidence <- reactive({
       ad <- auto_domains()
       cr <- cinema_results()
-      cm <- get_contrib_matrix(ad$contrib, ad$model_type)
-      studies <- build_study_iv_table(ad$df)
+      shares <- share_calculator()
       lapply(seq_len(nrow(cr$merged)), function(i) {
-        get_evidence(ad, cr, robmen_ratings(), delta_get(), sm_get(), i, studies, cm)
+        get_evidence(ad, cr, robmen_ratings(), delta_get(), sm_get(), i, shares)
       })
     })
     comparison_labels <- reactive(cinema_results()$merged$comparison)
@@ -730,7 +731,7 @@ moduleB_server <- function(id, processed_data,
       em_d6      <- sm_get()
       is_ratio_6 <- em_d6 %in% c("OR", "RR")
       fv6        <- function(x) if (is_ratio_6) exp(x) else x
-      ci_unit_6  <- if (is_ratio_6) paste0(" (", em_d6, ")") else ""
+      ci_unit_6  <- if (is_ratio_6) paste0(" (", if (em_d6 == "OR") "odds ratio" else "risk ratio", ")") else ""
 
       cache_comparisons(function(i) {
         path_str  <- ad$d6$d6_path[i] %||% ""
@@ -774,13 +775,13 @@ moduleB_server <- function(id, processed_data,
         tagList(
           path_text,
           p(style = "margin:2px 0;",
-            paste0("NMA 95% CI", ci_unit_6, ": "), format_interval(fv6(nma_lo), fv6(nma_hi))),
+            paste0("Network estimate, 95% CI", ci_unit_6, ": "), format_interval(fv6(nma_lo), fv6(nma_hi))),
           if (!is.na(d_lo)) p(style = "margin:2px 0;",
             paste0("Direct 95% CI", ci_unit_6, ": "), format_interval(fv6(d_lo), fv6(d_hi))),
           if (!is.na(i_lo)) p(style = "margin:2px 0;",
             paste0("Indirect 95% CI", ci_unit_6, ": "), format_interval(fv6(i_lo), fv6(i_hi))),
           if (!is.na(p_val)) p(style = "margin:2px 0;",
-            "SIDE p-value: ", strong(round(p_val, 3)))
+            "Side-splitting p-value: ", strong(round(p_val, 3)))
         )
       })
     })
@@ -1239,7 +1240,7 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta) {
     if (is.na(p_side))
       return(global_row())
     if (p_side > 0.10)
-      return(list(rating = "No concerns", p = p_side, path = "SIDE test"))
+      return(list(rating = "No concerns", p = p_side, path = "side-splitting test"))
 
     d_lo <- safe_val(nsplit$direct.random$lower[idx[1]])
     d_hi <- safe_val(nsplit$direct.random$upper[idx[1]])
@@ -1252,7 +1253,7 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta) {
               else if (n_common >= 3) "No concerns"
               else if (n_common == 2) "Some concerns"
               else                    "Major concerns"
-    list(rating = rating, p = p_side, path = "SIDE test")
+    list(rating = rating, p = p_side, path = "side-splitting test")
   })
 
   data.frame(

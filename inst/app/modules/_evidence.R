@@ -6,12 +6,22 @@ get_shares <- function(sc, column) {
   }, numeric(1))
 }
 
-get_evidence <- function(ad, cr, rr, delta, sm, i, studies, cm) {
+# Contribution shares of one comparison; `shares` is built once per fit by
+# build_share_calculator(), so a judgement change does not redo them.
+build_share_calculator <- function(ad) {
+  cm <- get_contrib_matrix(ad$contrib, ad$model_type)
+  studies <- build_study_iv_table(ad$df)
+  cache_comparisons(function(i) {
+    sc <- if (!is.null(cm)) study_contrib_per_target(studies, cm, ad$comps$t1[i], ad$comps$t2[i])
+    list(rob = get_shares(sc, "rob"), indir = get_shares(sc, "indirectness"))
+  })
+}
+
+get_evidence <- function(ad, cr, rr, delta, sm, i, shares) {
   t1 <- ad$comps$t1[i]
   t2 <- ad$comps$t2[i]
-  sc <- if (!is.null(cm)) study_contrib_per_target(studies, cm, t1, t2)
-  rob <- get_shares(sc, "rob")
-  indir <- get_shares(sc, "indirectness")
+  rob <- shares(i)$rob
+  indir <- shares(i)$indir
   row <- cr$merged[i, ]
   keys <- c(row$comparison, paste(t2, "vs", t1))
   rb <- if (!is.null(rr)) rr[match(TRUE, rr$comparison %in% keys), , drop = FALSE]
@@ -137,7 +147,7 @@ build_evidence <- function(e, d, row, extra, algorithm) {
     tagList(h3("Confidence calculation"),
       if (algorithm == "standard")
         p("Count 1 level for some concerns and 2 for major concerns.",
-          "For domains 4–6 count only the largest downgrade.")
+          "For imprecision, heterogeneity and incoherence count only the largest downgrade.")
       else p("Count one third for some concerns and one level for major concerns."),
       lapply(1:6, function(j) p(review_names[j], "·", row[[review_cols[j]]])))
   )

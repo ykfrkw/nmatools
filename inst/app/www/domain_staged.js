@@ -31,7 +31,7 @@
     var render = function (r) { return self.rowHtml(r); };
     var body = (closer.length ? '<tr class="group"><td colspan="' + span + '">Needs a closer look · ' + closer.length +
                 "</td></tr>" + closer.map(render).join("") : "") +
-      (rule.length ? '<tr class="group"><td colspan="' + span + '">Decided by the rule · ' + rule.length +
+      (rule.length ? '<tr class="group"><td colspan="' + span + '">Judged by the rule you chose · ' + rule.length +
                 "</td></tr>" + rule.map(render).join("") : "");
     var section = this.root.querySelector('.rb-stage[data-step="1"]');
     section.querySelector(".rb-content").innerHTML =
@@ -225,8 +225,9 @@
       var inst = instanceFor(message.id);
       inst.pending = null;
       var side = inst.root && inst.side();
+      common.setCalculating(side, false);
       var button = side && side.querySelector(".ds-confirm");
-      if (button) { button.disabled = false; button.focus(); }
+      if (button) button.focus();
     });
     Shiny.addCustomMessageHandler("domainStagedSelect", function (message) {
       var inst = instanceFor(message.id);

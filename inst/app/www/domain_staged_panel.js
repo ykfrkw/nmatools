@@ -106,11 +106,12 @@
   proto.guidePanel = function () {
     var p = this.data.progress;
     if (p.is_done) return "<h3>All rows confirmed</h3><p>Every comparison is confirmed. Go on with Next below.</p>";
-    return '<h3>How this page works</h3><ol class="guide">' +
-      (!this.isRuleOpen() ? "<li>Confirm the rule for all comparisons.</li>" : "") +
-      "<li>Each comparison opens here. Look at the evidence, keep or change the judgement, then Confirm.</li>" +
-      "<li>Confirm opens the next comparison that is not confirmed yet.</li></ol>" +
-      '<p class="hint">Enter accepts what is selected and moves on.</p>';
+    return "<h3>" + esc(this.data.title) + "</h3>" +
+      '<div class="sub">Select a row to review it here. ' + common.helpHtml("guide", "how this page works",
+        '<ol class="guide">' + (!this.isRuleOpen() ? "<li>Confirm the rule for all comparisons.</li>" : "") +
+        "<li>Each comparison opens here. Look at the evidence, keep or change the judgement, then Confirm.</li>" +
+        "<li>Confirm opens the next comparison that is not confirmed yet.</li></ol>" +
+        '<p class="hint">Enter accepts what is selected and moves on.</p>', this.openHelp.guide) + "</div>";
   };
 
   proto.renderPanel = function (focusSelector) {
@@ -119,6 +120,7 @@
     var row = this.current && this.find(this.current);
     ask.hidden = !row || !this.isRuleOpen();
     if (ask.hidden) {
+      common.setCalculating(side, false);
       head.innerHTML = this.guidePanel();
       evidence.hidden = true;
       return;
@@ -160,6 +162,7 @@
     head.querySelectorAll("details.help").forEach(function (el) {
       el.addEventListener("toggle", function () { self.openHelp[el.dataset.help] = el.open; });
     });
+    common.setCalculating(side, this.pending === row.id);
     var target = focusSelector && side.querySelector(focusSelector);
     if (target) target.focus({ preventScroll: true });
   };
@@ -173,8 +176,8 @@
       if (reason) reason.focus();
       return;
     }
-    side.querySelector(".ds-confirm").disabled = true;
     this.pending = row.id;
+    common.setCalculating(side, true);
     this.send("domain_confirm", { domain: this.data.domain, key: row.key, value: d.value,
                                   reason: isChanged(row, d) ? d.reason : "", nonce: Date.now() });
   };

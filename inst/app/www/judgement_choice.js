@@ -43,7 +43,7 @@
     // otherwise it would silently change the first question.
     const areaGroups = number ? event.target.closest("[data-judgement-area]")?.querySelectorAll(selector) : null;
     const group = focused || (areaGroups && areaGroups.length === 1 ? areaGroups[0] : null);
-    if (!group || !group.getClientRects().length) return;
+    if (!group || !group.getClientRects().length || group.closest(".is-calculating")) return;
     const options = buttons(group);
     let index = options.indexOf(event.target);
     if (number) index = Number(event.key) - 1;

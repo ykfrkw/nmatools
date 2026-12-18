@@ -65,6 +65,7 @@ build_review_ui <- function(id) {
     tags$dialog(class = "shortcut-list", 'aria-label' = "Keyboard shortcuts",
       h3("Keyboard shortcuts"),
       p("Table · Arrow keys to move, Enter to open the domain"),
+      p("Domain screens · 1–3 (1–4 for Confidence) choose a judgement; arrow keys also move"),
       p("Domain screens · Enter accepts the selected answer, then confirms"),
       p("After Confirm the next unconfirmed comparison opens on the right"),
       p("? for shortcuts"),

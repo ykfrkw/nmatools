@@ -134,3 +134,11 @@
   .robmen-staged .rb-main { width: 100%; }
   .robmen-staged .rb-side { width: 100%; position: static; }
 }
+
+/* Busy state of one Confirm: the panel says so; the table stays readable. */
+.robmen-staged .calc { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--primary); }
+.robmen-staged .calc::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: 8px;
+  vertical-align: -0.15em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin-step .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .robmen-staged .calc::before { animation: none; } }
+.robmen-staged .is-calculating .judgement-choice button:disabled { opacity: .55; cursor: not-allowed; }
