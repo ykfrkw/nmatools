@@ -427,3 +427,17 @@ html.nma-busy .recalculating { opacity: 0.35; }
   border-radius: var(--radius); padding: 8px 16px; margin-bottom: 16px;
 }
 .walk-hint { margin-left: auto; color: var(--sub); font-size: 13px; }
+
+#drawer .shiny-input-container, #drawer .selectize-control { width: 100%; min-width: 0; }
+#drawer .selectize-control.single .selectize-input { padding-right: 32px; height: auto; }
+#drawer .selectize-input .item { white-space: normal; overflow-wrap: anywhere; }
+
+.robmen-staged:has(.bigconfirm, .rb-s0-open:not([hidden])) .rb-next,
+.robmen-staged .rb-next.btn-primary:disabled {
+  background: white; border-color: var(--line); color: var(--ink);
+}
+.signals thead .accept-suggestions {
+  display: block; min-height: var(--target-min); color: var(--bs-link-color); font-weight: 400;
+}
+.edge-legend { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.edge-legend i { display: inline-block; width: 24px; border-top: 4px solid; margin: 0 4px 4px 0; }

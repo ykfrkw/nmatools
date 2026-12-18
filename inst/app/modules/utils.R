@@ -117,21 +117,21 @@ ROBMEN_COLOURS <- c(
   )
 )
 
-# ----------------------------------------------------------------------------
-# format_te_ci: render "TE [lo, hi]" with sm-aware back-transformation.
-# OR/RR/HR are stored on log scale internally by netmeta; exp() to display.
-# ----------------------------------------------------------------------------
+# netmeta stores OR/RR/HR on the log scale.
 format_te_ci <- function(te, lo, hi, sm, digits = 2) {
   if (length(sm) != 1L || is.null(sm) || is.na(sm)) sm <- ""
   if (toupper(sm) %in% c("OR", "RR", "HR")) {
     te <- exp(te); lo <- exp(lo); hi <- exp(hi)
   }
   if (is.na(te)) return("\u2014")
-  ci_part <- if (!is.na(lo) && !is.na(hi))
-    paste0(" [", format(round(lo, digits), nsmall = digits), ", ",
-           format(round(hi, digits), nsmall = digits), "]")
-  else ""
-  paste0(format(round(te, digits), nsmall = digits), ci_part)
+  estimate <- sprintf("%.*f", digits, te)
+  if (is.na(lo) || is.na(hi)) return(estimate)
+  paste(estimate, format_interval(lo, hi, digits))
+}
+
+format_interval <- function(lower, upper, digits = 2) {
+  if (anyNA(c(lower, upper))) return("—")
+  sprintf("[%.*f, %.*f]", digits, lower, digits, upper)
 }
 
 # Header label for a TE column given the summary measure.

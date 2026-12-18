@@ -127,7 +127,9 @@ moduleD_ui <- function(id) {
       ),
       tags$section(class = "export-centre",
         h3("Preview"),
-        show_when_figure(ns, "league", uiOutput(ns("league_table_ui"))),
+        show_when_figure(ns, "league",
+          p("Each cell compares the column treatment with the row treatment."),
+          uiOutput(ns("league_table_ui"))),
         show_when_figure(ns, "forest", uiOutput(ns("forest_plot_ui"))),
         show_when_figure(ns, "netgraph", uiOutput(ns("netgraph_plot_ui"))),
         h3("Settings"),
@@ -435,8 +437,15 @@ moduleD_server <- function(id, cinema_module, robmen_module,
     # ------------------------------------------------------------------
     # OUTPUT: Network graph (base R plot via netmeta::netgraph)
     # ------------------------------------------------------------------
+    confidence_edges <- reactive({
+      palette <- current_palette()
+      if (identical(input$palette, "classic")) palette$conf
+      else blend_colours(palette$conf, palette$conf_txt, weight = 0.4)
+    })
     output$netgraph_plot_ui <- renderUI({
-      plotOutput(ns("netgraph_plot"), height = paste0(NETGRAPH_PREVIEW_HEIGHT_PX, "px"))
+      tagList(plotOutput(ns("netgraph_plot"), height = paste0(NETGRAPH_PREVIEW_HEIGHT_PX, "px")),
+        if ((input$netgraph_edge_color %||% "cinema") == "cinema")
+          build_edge_legend(confidence_edges()))
     })
 
     # ------------------------------------------------------------------
@@ -527,8 +536,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         # CINeMA confidence (default).
         # Pastel fills vanish as thin lines on white; the text colours read as a
         # different palette. A 60:40 blend stays pastel and remains visible.
-        conf_col_map <- if ((input$palette %||% "pastel") == "classic") pal$conf
-                        else blend_colours(pal$conf, pal$conf_txt, weight = 0.4)
+        conf_col_map <- confidence_edges()
         conf_final <- ifelse(nzchar(merged$confidence),
                              merged$confidence, merged$suggested_confidence)
         conf_final[!nzchar(conf_final)] <- "Not set"
@@ -831,8 +839,6 @@ moduleD_server <- function(id, cinema_module, robmen_module,
                 tryCatch(net$sm, error = function(e) "")
             else
               tryCatch(net$sm, error = function(e) "")
-      is_ratio <- !is.null(sm) && sm %in% c("OR", "RR")
-
       trts <- league_order_r()
       k    <- length(trts)
 
@@ -880,20 +886,11 @@ moduleD_server <- function(id, cinema_module, robmen_module,
         txt <- if (!is.na(conf) && conf %in% names(conf_txt))
                  conf_txt[conf] else "white"
 
-        # Convert log scale → ratio scale for OR/RR
-        if (is_ratio) {
-          te_show <- exp(te_show)
-          lo_show <- exp(lo_show)
-          hi_show <- exp(hi_show)
-        }
-
         tags$td(
           style = paste0("background:", bg, "; color:", txt, ";",
                          " text-align:center; padding:5px 8px;",
                          " min-width:90px; font-size:0.85em;"),
-          div(strong(sprintf("%.2f", te_show))),
-          div(style = "font-size:0.9em;",
-              paste0("[", sprintf("%.2f", lo_show), ", ", sprintf("%.2f", hi_show), "]"))
+          format_te_ci(te_show, lo_show, hi_show, sm)
         )
       }
 

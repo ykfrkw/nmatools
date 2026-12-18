@@ -111,9 +111,9 @@ test_that("the Review stage shows the open count only once it is unlocked", {
   expect_no_match(paste(as.character(build_stage_buttons(open, 0)), collapse = ""), "·")
   left_review <- get_stage_states("export", c("data", "review"))
   expect_no_match(as.character(tagList(build_stage_buttons(left_review, 5))),
-                  "✓\\s*Review")
+                  "Review ✓")
   expect_match(as.character(tagList(build_stage_buttons(left_review, 0))),
-               "done\"[^>]*>\\s*✓\\s*Review")
+               "done\"[^>]*>\\s*Review ✓")
 })
 
 test_that("the first Run builds the queue, and every domain is confirmed row by row", {
@@ -132,7 +132,7 @@ test_that("the first Run builds the queue, and every domain is confirmed row by 
     expect_match(paste(output$steps$html, collapse = ""), sprintf("Review · %d left", nrow(queue)))
     expect_match(output[["module_b-queue"]]$html, "Needs your judgement")
     expect_match(output[["module_b-queue"]]$html, "Next: Missing-evidence answers")
-    expect_no_match(output[["module_b-signals"]]$html, "Accept all")
+    expect_match(output[["module_b-signals"]]$html, "Accept all suggested")
     expect_match(output[["module_b-signals"]]$html, "Needs your judgement")
     expect_match(output[["module_b-tabs_d2"]]$html, "0 of 6 confirmed")
     expect_match(output[["module_b-tabs_d1"]]$html, "0 of 3 confirmed")
