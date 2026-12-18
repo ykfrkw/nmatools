@@ -49,6 +49,15 @@ build_domain_cells <- function(d, input) {
     "6" = text(input), "7" = text(input))
 }
 
+# What the bulk button needs: whether the domain has one, how many rows it would confirm, and
+# how many open rows need a human decision.
+get_bulk_summary <- function(review, domain, rows) {
+  ready <- nrow(get_bulk_candidates(review, domain, rows))
+  status <- get_domain_status(review, domain, rows$comparison, rows$basis)
+  list(is_available = domain %in% BULK_DOMAINS, n_ready = ready,
+       n_manual = sum(!status %in% ROBMEN_DONE) - ready)
+}
+
 domain_staged_server <- function(input, output, session, ctx) {
   review <- reactiveVal(new_domain_review())
   selected <- reactiveValues()
@@ -146,7 +155,8 @@ domain_staged_server <- function(input, output, session, ctx) {
         rule = list(has_rule = domain %in% RULE_DOMAINS,
                     is_confirmed = !summary$is_rule_pending,
                     label = if (domain %in% RULE_DOMAINS) rule_label(domain) else ""),
-        progress = summary[c("n", "done", "left", "is_done")], next_domain = next_domain)
+        progress = summary[c("n", "done", "left", "is_done")], next_domain = next_domain,
+        bulk = get_bulk_summary(state, domain, values))
       head <- sent_rows[[paste0("head_", domain)]]
       rows <- pick_changed_rows(domain, build_domain_rows(domain, values, state))
       is_same <- identical(head, payload) && rows$is_partial && !length(rows$rows)
@@ -220,6 +230,30 @@ domain_staged_server <- function(input, output, session, ctx) {
     item <- if (domain == 7) "Confidence" else paste0("D", domain, ": ", review_names[domain])
     log_staged(ctx$decision_log, saved$key, item, rows$suggestion[i], saved$value,
                saved$reason, saved$status)
+  })
+
+  observeEvent(input$domain_accept_all, {
+    domain <- as.integer(input$domain_accept_all$domain)
+    req(domain %in% BULK_DOMAINS)
+    rule <- ctx$rule_value(domain)
+    if (is_rule_pending(review(), domain, rule$value, rule$threshold)) {
+      return(reject(domain, "Confirm the rule first."))
+    }
+    rows <- get_values(domain)
+    result <- accept_domain_suggestions(review(), domain, rows, robmen_now())
+    accepted <- result$accepted
+    if (!nrow(accepted)) return(reject(domain, NULL))
+    sent <- sent_rows[[as.character(domain)]]
+    item <- paste0("D", domain, ": ", review_names[domain])
+    for (i in seq_len(nrow(accepted))) {
+      ctx$set_override(domain, accepted$comparison[i], accepted$suggestion[i],
+                       accepted$suggestion[i], "")
+      if (!is.null(sent)) sent[[accepted$comparison[i]]] <- NULL
+      log_staged(ctx$decision_log, accepted$comparison[i], item, accepted$suggestion[i],
+                 accepted$suggestion[i], "", "ok", action = ACCEPT_ACTION)
+    }
+    sent_rows[[as.character(domain)]] <- sent
+    review(result$review)
   })
 
   file <- domain_review_file_server(input, output, session, ctx, review)
