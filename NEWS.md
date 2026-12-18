@@ -1,5 +1,17 @@
 # nmatools 0.3.0 (development)
 
+* The `cinema()` app, UI audit fixes (2026-12-18). Pressing Run when judgements exist now asks first, with
+  Cancel, "Save judgements first" and "Run and clear"; the text says which judgements are cleared
+  (CINeMA domains and rules) and which stay (Reporting bias, marked to recheck, when the treatments
+  and comparisons are the same). It used to ask after they were gone. The Load judgements button
+  no longer hides the text next to it, the Close button of the keyboard shortcuts window works
+  with the mouse, and the page has `lang` and a title. Progress is shown in two places only (the
+  stage bar and the domain tabs): "n of N done", "Step n of N" and the counts in table headings
+  are gone, and the ROB-MEN screen uses "Part A" and "Part B" instead of "Step 1" and "Step 2".
+  Labels such as `TE_all`, `TE excl. high-RoB` and "D4/D5/D6" are written out. The Confirm button
+  stays visible in the right panel on a 1300 x 800 screen, and below 1100 px wide the panel moves
+  below the table instead of covering it. README rewritten for the current screens; the Bayesian
+  functions are marked experimental there.
 * The `cinema()` app, every Review tab now works like the staged Reporting bias screen: Within-study
   bias, Indirectness, Imprecision, Heterogeneity, Incoherence and Confidence show their results and
   a status in a read-only table, and each comparison is confirmed in the right panel (evidence,

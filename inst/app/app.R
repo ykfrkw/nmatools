@@ -96,7 +96,7 @@ source("modules/module_D_dashboard.R",  encoding = "UTF-8")
 source("modules/_stages.R", encoding = "UTF-8")
 
 ui <- fluidPage(
-  theme = nma_theme,
+  theme = nma_theme, lang = "en", title = "nmatools",
   tags$head(
     tags$link(rel = "stylesheet", href = versioned_asset("shell.css")),
     tags$script(src = versioned_asset("shell.js")),
@@ -196,7 +196,8 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
     }
     observeEvent(input$navigate, go_to_stage(input$navigate))
 
-    data_a <- moduleA_server("module_a", initial_data = initial_data)
+    data_a <- moduleA_server("module_a", initial_data = initial_data,
+                             confirm_run = function(proceed) cinema_b$confirm_run(proceed))
     # A replacement file must not unlock results from the previous network.
     observeEvent(data_a$read_result(), {
       completed(character())

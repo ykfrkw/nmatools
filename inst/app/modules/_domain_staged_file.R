@@ -3,11 +3,11 @@
 # =============================================================================
 # Purpose: save every domain's judgements (Reporting bias included) to one
 #          file, load such a file back only when every part of it can be
-#          applied, and offer to save the judgements before a new run clears
-#          them.
+#          applied, and ask before a new run clears the judgements (with the
+#          choice to save them first or cancel).
 # Inputs:  `ctx` (see domain_staged_server), the domain review reactiveVal,
 #          and the browser events review_load / the save buttons.
-# Outputs: output$review_save, output$review_save_previous, notifications.
+# Outputs: output$review_save, output$review_save_before_run, notifications.
 # Depends: _domain_staged.R, _review_file.R, _robmen_staged_server.R
 #          (robmen_now, show_load_result, new_skipped).
 
@@ -32,40 +32,46 @@ domain_review_file_server <- function(input, output, session, ctx, review) {
     domains
   }
 
+  write_current_review <- function(file) {
+    json <- write_review_json(collect_domains(review()), ctx$treatments(), robmen_now())
+    writeLines(json, file, useBytes = TRUE)
+  }
   output$review_save <- downloadHandler(
     filename = function() paste0("nmatools-review-", format(Sys.Date()), ".json"),
-    content = function(file) {
-      json <- write_review_json(collect_domains(review()), ctx$treatments(), robmen_now())
-      writeLines(json, file, useBytes = TRUE)
-    },
+    content = write_current_review,
+    contentType = "application/json")
+  output$review_save_before_run <- downloadHandler(
+    filename = function() paste0("nmatools-review-", format(Sys.Date()), ".json"),
+    content = write_current_review,
     contentType = "application/json")
 
-  # A new run replaces the fit, so the treatments of the judgements are kept here.
-  known_treatments <- reactiveVal(character())
-  observe(known_treatments(tryCatch(ctx$treatments(), error = function(e) character())))
-
-  # Kept when a new run is about to clear the judgements.
-  previous <- reactiveVal(NULL)
-  output$review_save_previous <- downloadHandler(
-    filename = function() paste0("nmatools-review-", format(Sys.Date()), "-previous.json"),
-    content = function(file) {
-      kept <- previous()
-      writeLines(write_review_json(kept$domains, kept$treatments, robmen_now()), file,
-                 useBytes = TRUE)
-    },
-    contentType = "application/json")
-  offer_save <- function() {
-    state <- isolate(review())
-    if (!has_domain_judgements(state)) return(invisible())
-    previous(list(domains = isolate(collect_domains(state)),
-                  treatments = isolate(known_treatments())))
-    showModal(modalDialog(title = "A new run clears the judgements",
-      p("Running the analysis again starts every domain unconfirmed. Save the judgements",
-        "to a file first if you want to keep them; you can load the file after the run."),
-      footer = tagList(downloadButton(session$ns("review_save_previous"),
-                                      "Save previous judgements", class = "btn-primary"),
-                       modalButton("Continue without saving"))))
+  # Asks before a new run clears the judgements; `proceed` starts the run.
+  pending_run <- NULL
+  confirm_run <- function(proceed, has_reporting_judgements = FALSE) {
+    if (!has_domain_judgements(isolate(review())) && !has_reporting_judgements) {
+      return(proceed())
+    }
+    pending_run <<- proceed
+    showModal(modalDialog(title = "Run the analysis again?",
+      p("A new run clears your judgements for Within-study bias, Indirectness, Imprecision,",
+        "Heterogeneity, Incoherence and Confidence, and the rules you confirmed."),
+      p("Reporting bias (ROB-MEN) judgements stay when the data has the same treatments and",
+        "comparisons; they are marked to recheck. With different treatments or comparisons",
+        "they are cleared too."),
+      p("Save the judgements to a file first if you want to load them after the run."),
+      footer = tagList(modalButton("Cancel"),
+                       downloadButton(session$ns("review_save_before_run"),
+                                      "Save judgements first", class = "btn-default"),
+                       actionButton(session$ns("run_again"), "Run and clear",
+                                    class = "btn-primary")),
+      easyClose = TRUE))
   }
+  observeEvent(input$run_again, {
+    removeModal()
+    proceed <- pending_run
+    pending_run <<- NULL
+    if (is.function(proceed)) proceed()
+  })
 
   restore_rules <- function(state) {
     rule_1 <- state$rules[["1"]]
@@ -122,5 +128,5 @@ domain_review_file_server <- function(input, output, session, ctx, review) {
     if (restored$is_old) showNotification(DOMAIN_LOAD_OLD_FILE, type = "warning", duration = 10)
   })
 
-  list(offer_save = offer_save)
+  list(confirm_run = confirm_run)
 }

@@ -23,7 +23,7 @@ build_review_file_tools <- function(ns) {
       div(class = "rb-load", fileInput(ns("review_load"), NULL,
                                        accept = c(".json", "application/json"),
                                        buttonLabel = "Load judgements…",
-                                       placeholder = "Review file (.json)")),
+                                       placeholder = "")),
       span(class = "rb-tools-note",
            "One file keeps every domain: answers, reasons, status and time.")))
 }

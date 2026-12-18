@@ -116,7 +116,7 @@
     }
     var d = this.draftOf(row), p = this.data.progress;
     var before = row.record ? " Before: " + esc(row.record.value) + "." : "";
-    head.innerHTML = '<p class="rb-count">' + esc(p.done) + " of " + esc(p.n) + " confirmed</p><h3>" + esc(row.name) +
+    head.innerHTML = "<h3>" + esc(row.name) +
       '</h3><p class="sub">' + esc(this.data.title) + " " +
       this.helpFor("domain", this.data.title, HELP[this.data.domain]) + "</p>" +
       (row.status === "recheck" ? '<p class="recheck">! Something this judgement rests on changed (the rule, δ or ' +

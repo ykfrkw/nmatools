@@ -318,7 +318,7 @@ moduleA_advanced_ui <- function(id) {
 # ============================================================================
 # SERVER FUNCTION
 # ============================================================================
-moduleA_server <- function(id, initial_data = NULL) {
+moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proceed) proceed()) {
 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -1038,7 +1038,8 @@ moduleA_server <- function(id, initial_data = NULL) {
     run_trigger <- reactiveVal(0)
     observeEvent(input$run_analysis, {
       req(read_result()$data)
-      run_trigger(run_trigger() + 1)
+      # The review screen asks first when a run would clear judgements.
+      confirm_run(function() run_trigger(run_trigger() + 1))
     })
 
     return(list(

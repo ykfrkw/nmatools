@@ -25,14 +25,17 @@
 /* layout */
 .robmen-staged .rb-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 0 16px; }
 .robmen-staged .rb-load .form-group { margin: 0; }
-.robmen-staged .rb-load .input-group { width: 320px; }
+.robmen-staged .rb-load .input-group { width: auto; }
+.robmen-staged .rb-load .input-group > input.form-control { display: none; }
+.robmen-staged .rb-load .input-group > .input-group-btn > .btn { border-radius: var(--radius); }
 .robmen-staged .rb-load .progress { display: none; }
+.robmen-staged .rb-load .btn { font-size: 12px; padding: 4px 10px; }
 .robmen-staged .rb-tools-note { font-size: 12px; color: var(--sub); }
 .robmen-staged .rb-cols { display: flex; gap: 24px; align-items: flex-start; }
 .robmen-staged .rb-main { flex: 1; min-width: 0; overflow-x: auto; }
 .robmen-staged .rb-side { width: 400px; flex: none; border: 1px solid var(--line); border-radius: var(--radius);
-  padding: 16px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto;
-  overflow-x: hidden; overflow-wrap: anywhere; min-width: 0; background: #fff; }
+  padding: 16px; position: sticky; top: 16px; overflow-wrap: anywhere; min-width: 0;
+  background: #fff; }
 .robmen-staged .rb-stage { margin-bottom: 28px; }
 .robmen-staged .rb-stage h3 { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .robmen-staged .rb-stage h3:focus { outline: none; }
@@ -102,7 +105,8 @@
 .robmen-staged .needreason, .robmen-staged .warn { font-size: 12px; color: var(--major-fg); margin-top: 4px; }
 .robmen-staged .recheck { font-size: 12px; color: var(--major-fg); background: var(--major-bg); padding: 4px 8px;
   border-radius: var(--radius); }
-.robmen-staged .bigconfirm { width: 100%; min-height: 44px; margin-top: 12px; font-size: 15px; }
+.robmen-staged .bigconfirm { width: 100%; min-height: 44px; margin-top: 12px; font-size: 15px;
+  position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -8px 0 4px #fff; }
 .robmen-staged details.help { display: inline-block; vertical-align: middle; margin-left: 4px; font-weight: 400; }
 .robmen-staged details.help > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent);
@@ -128,6 +132,5 @@
 @media (max-width: 1100px) {
   .robmen-staged .rb-cols { flex-direction: column; }
   .robmen-staged .rb-main { width: 100%; }
-  .robmen-staged .rb-side { width: 100%; position: sticky; top: auto; bottom: 0; max-height: 38vh;
-    box-shadow: 0 -2px 8px rgba(21, 35, 58, .12); }
+  .robmen-staged .rb-side { width: 100%; position: static; }
 }
