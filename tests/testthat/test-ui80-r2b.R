@@ -42,7 +42,10 @@ test_that("the shortcut list names the number keys", {
 test_that("Confirm shows Calculating in the panel and locks the row's buttons", {
   common <- read_app_file("www", "staged_common.js")
   expect_match(common, "Calculating…", fixed = TRUE)
-  expect_match(common, ".bigconfirm, .judgement-choice button", fixed = TRUE)
+  expect_match(common, ".bigconfirm:not(:disabled), .judgement-choice button:not(:disabled)", fixed = TRUE)
+  # Only buttons it turned off come back, so a Confirm waiting for a reason stays off.
+  expect_match(common, "data-calc-off", fixed = TRUE)
+  expect_match(common, "CONFIRM_RETRY_MS", fixed = TRUE)
   for (file in c("domain_staged_panel.js", "robmen.js")) {
     expect_match(read_app_file("www", file), "setCalculating(", fixed = TRUE, info = file)
   }
