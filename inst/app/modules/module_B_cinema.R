@@ -48,7 +48,7 @@ moduleB_server <- function(id, processed_data,
                            robmen_ratings_review = function() NULL,
                            robmen_progress = function() NULL,
                            robmen_file = function() NULL,
-                           go_to_export = NULL) {
+                           go_to_export = NULL, reporting_pending = function(ratings) FALSE) {
 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -532,10 +532,8 @@ moduleB_server <- function(id, processed_data,
         open_target(step$target)
       }
     }, ignoreInit = TRUE, priority = -5)
-    output$signals <- renderUI({
-      open <- get_open_marks(comparison_labels(), open_by_domain())
-      build_signals(ns, cinema_results()$merged, evidence(), filter(), sorted(), open)
-    })
+    signal_server(input, output, session, staged$review, cinema_results, algorithm, decision_log,
+                  evidence, filter, sorted, open_by_domain, reactive(reporting_pending(robmen_ratings())))
 
     open_target <- function(target) {
       x <- parse_target(target)
@@ -731,7 +729,7 @@ moduleB_server <- function(id, processed_data,
       nsplit <- ad$nsplit
       em_d6      <- sm_get()
       is_ratio_6 <- em_d6 %in% c("OR", "RR")
-      fv6        <- function(x) if (is_ratio_6 && !is.na(x)) round(exp(x), 3) else round(x, 3)
+      fv6        <- function(x) if (is_ratio_6) exp(x) else x
       ci_unit_6  <- if (is_ratio_6) paste0(" (", em_d6, ")") else ""
 
       cache_comparisons(function(i) {
@@ -776,11 +774,11 @@ moduleB_server <- function(id, processed_data,
         tagList(
           path_text,
           p(style = "margin:2px 0;",
-            "NMA 95% CI", ci_unit_6, ": [", fv6(nma_lo), ", ", fv6(nma_hi), "]"),
+            "NMA 95% CI", ci_unit_6, ":", format_interval(fv6(nma_lo), fv6(nma_hi))),
           if (!is.na(d_lo)) p(style = "margin:2px 0;",
-            "Direct 95% CI", ci_unit_6, ": [", fv6(d_lo), ", ", fv6(d_hi), "]"),
+            "Direct 95% CI", ci_unit_6, ":", format_interval(fv6(d_lo), fv6(d_hi))),
           if (!is.na(i_lo)) p(style = "margin:2px 0;",
-            "Indirect 95% CI", ci_unit_6, ": [", fv6(i_lo), ", ", fv6(i_hi), "]"),
+            "Indirect 95% CI", ci_unit_6, ":", format_interval(fv6(i_lo), fv6(i_hi))),
           if (!is.na(p_val)) p(style = "margin:2px 0;",
             "SIDE p-value: ", strong(round(p_val, 3)))
         )

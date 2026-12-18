@@ -349,20 +349,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
     # ------------------------------------------------------------------
     raw_data <- reactive({
       req(input$file_upload)
-      path <- input$file_upload$datapath
-      ext  <- tools::file_ext(input$file_upload$name)
-      tryCatch({
-        df <- if (tolower(ext) == "csv") {
-          read_csv(path, col_types = cols(), show_col_types = FALSE,
-                   locale = locale(decimal_mark = "."))
-        } else if (tolower(ext) %in% c("xlsx", "xls")) {
-          read_excel(path)
-        } else {
-          stop("Unsupported file type: ", ext)
-        }
-        names(df) <- str_to_lower(str_trim(names(df)))
-        df
-      }, error = function(e) list(error = conditionMessage(e)))
+      read_upload(input$file_upload)
     })
 
     observeEvent(input$file_upload, {
@@ -399,7 +386,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
       if (identical(src, "demo")) return(demo_raw_df())
       if (identical(src, "file")) {
         raw <- raw_data()
-        if (is.list(raw) && !is.null(raw$error)) return(NULL)
+        if (!is.data.frame(raw)) return(NULL)
         return(raw)
       }
       NULL
@@ -800,9 +787,10 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
         } else {
           c(studlab_col, treat_col, n_col, input$col_event %||% "(none)")
         }
+        fields <- c("studlab", "treat", "n", if (ot == "continuous") c("mean", "sd") else "event")
         if (any(req_cols == "(none)")) {
           return(list(data = NULL,
-                      error = "Please map all required columns (*) in the Column Mapping section.",
+                      error = paste("Missing columns:", paste(fields[req_cols == "(none)"], collapse = ", ")),
                       warning = NULL))
         }
 
@@ -816,6 +804,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
         if (!is.null(rob_col)   && rob_col   != "(none)") col_map$rob          <- rob_col
         if (!is.null(indir_col) && indir_col != "(none)") col_map$indirectness <- indir_col
 
+        check_numeric_columns(df, col_map)
         df2 <- apply_col_mapping(df, col_map)
         df2 <- apply_rob_indir_map(df2, rob_vals, indir_vals)
 
@@ -828,9 +817,11 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
         y_col       <- input$col_y       %||% "(none)"
         se_col      <- input$col_se      %||% "(none)"
 
-        if (any(c(studlab_col, t1_col, t2_col, y_col, se_col) == "(none)")) {
+        fields <- c("studlab", "t1", "t2", "y", "se")
+        missing <- c(studlab_col, t1_col, t2_col, y_col, se_col) == "(none)"
+        if (any(missing)) {
           return(list(data = NULL,
-                      error = "Please map all required columns (*) in the Column Mapping section.",
+                      error = paste("Missing columns:", paste(fields[missing], collapse = ", ")),
                       warning = NULL))
         }
 
@@ -839,6 +830,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
         if (!is.null(rob_col)   && rob_col   != "(none)") col_map$rob          <- rob_col
         if (!is.null(indir_col) && indir_col != "(none)") col_map$indirectness <- indir_col
 
+        check_numeric_columns(df, col_map)
         df2 <- apply_col_mapping(df, col_map)
         df2 <- apply_rob_indir_map(df2, rob_vals, indir_vals)
         convert_pairwise(df2)
@@ -869,6 +861,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
           }
         })
 
+        for (arm in arm_maps) check_numeric_columns(df, arm)
         convert_wide(df, ot, em, studlab_col, arm_maps,
                      rob_col, indir_col, rob_vals, indir_vals,
                      get_rob_value_map(rob_vals), get_indir_value_map(indir_vals))
@@ -924,7 +917,10 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
     output$validation_msg <- renderUI({
       req(data_source())
       res <- read_result()
-      if (!is.null(res$error)) return(div(class = "data-error", res$error))
+      if (!is.null(res$error)) {
+        message <- if (data_source() == "file") file_error_message(res$error) else res$error
+        return(div(class = "data-error", role = "alert", message))
+      }
       res$warning
     })
 

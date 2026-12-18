@@ -33,7 +33,7 @@ get_evidence <- function(ad, cr, rr, delta, sm, i, studies, cm) {
       extra <- max(0, count_zone_crossings(lo, hi, threshold) - crossings)
       pi_bounds <- c(lo, hi)
       bounds <- if (ratio) exp(c(lo, hi)) else c(lo, hi)
-      prediction <- sprintf("[%.3g, %.3g]", bounds[1], bounds[2])
+      prediction <- format_interval(bounds[1], bounds[2])
     }
   }
   levels <- match(row$suggested_confidence, get_choices(7)) - 1L

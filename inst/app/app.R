@@ -88,6 +88,7 @@ source("modules/_domain_staged_server.R", encoding = "UTF-8")  # their server si
 source("modules/_domain_staged_file.R", encoding = "UTF-8")  # one review file for every domain
 source("modules/_export_helpers.R",  encoding = "UTF-8")  # Word/Excel writers + table builders (Bundle Export Phase B+)
 source("modules/_export_bundles.R",  encoding = "UTF-8")  # export bundles, file names, stuck-link, league PNG
+source("modules/_data_errors.R", encoding = "UTF-8")
 source("modules/module_A_data_input.R", encoding = "UTF-8")
 source("modules/module_B_cinema.R",     encoding = "UTF-8")
 source("modules/module_C_robmen.R",     encoding = "UTF-8")
@@ -213,6 +214,10 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                                nma_settings   = data_a$nma_settings,
                                run_trigger    = fit_trigger,
                                domains_ready  = domains_ready,
+                               reporting_pending = function(ratings) {
+                                 if (isFALSE(input[["module_c-auto_sync_d2"]])) return(FALSE)
+                                 reporting_pending(ratings, robmen_c$robmen_results())
+                               },
                                robmen_state   = function() robmen_c$review_state(),
                                robmen_study_counts = function() robmen_c$study_counts(),
                                robmen_ratings_review = function() robmen_c$ratings_review(),

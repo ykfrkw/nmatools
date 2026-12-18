@@ -132,6 +132,13 @@ draw_league_table_png <- function(pack, file) {
   invisible(file)
 }
 
+build_edge_legend <- function(colours) {
+  div(class = "edge-legend", "CINeMA confidence",
+      lapply(get_choices(7), function(level) {
+        span(tags$i(style = paste0("border-color:", colours[[level]])), level)
+      }))
+}
+
 # Mix two named colour vectors; `weight` is the share of `to`.
 blend_colours <- function(from, to, weight = 0.4) {
   rgb_from <- grDevices::col2rgb(from)
