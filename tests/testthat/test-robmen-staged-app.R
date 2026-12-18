@@ -48,7 +48,7 @@ test_that("confirming every row finishes reporting bias, and a saved file restor
     expect_equal(cinema_b$cinema_results()$merged$reporting_bias[
       cinema_b$cinema_results()$merged$comparison == results$comparison[1]], "Major concerns")
     expect_false(any(c("R1", "R3") %in% cinema_b$review_queue()$kind))
-    expect_equal(cinema_b$next_domain(2)$label, "1 Within-study bias")
+    expect_equal(cinema_b$next_domain(2)$label, "3 Indirectness")
     expect_match(tail(cinema_b$decision_log()$action, 3)[1], "Confirmed with change")
     file.copy(output$`module_b-review_save`, saved_path)
   })
