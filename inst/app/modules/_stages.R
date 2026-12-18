@@ -8,15 +8,15 @@ get_stage_states <- function(current, completed) {
 
 build_stage_buttons <- function(states, review_count = NULL) {
   # No step numbers: they invite reading the bar as commands and gaps look broken.
-  labels <- c(data = "Data", review = "Review", export = "Figures & export")
+  labels <- c(data = "Data", review = "CINeMA / ROB-MEN", export = "Figures & export")
   if (isTRUE(review_count > 0) && states[["review"]] != "locked") {
     labels[["review"]] <- paste0(labels[["review"]], " · ", review_count, " left")
   }
   if (isTRUE(review_count == 0) && states[["review"]] != "locked") {
-    labels[["review"]] <- "Review ✓"
+    labels[["review"]] <- "CINeMA / ROB-MEN ✓"
     if (states[["review"]] != "current") states[["review"]] <- "done"
   }
-  # A tick next to Review with items still open would contradict the count.
+  # A tick next to CINeMA / ROB-MEN with items still open would contradict the count.
   if (isTRUE(review_count > 0) && states[["review"]] == "done") {
     states[["review"]] <- "available"
   }

@@ -111,13 +111,13 @@ test_that("the Review stage shows the open count only once it is unlocked", {
   expect_no_match(as.character(build_stage_buttons(locked, 4)), "·")
   open <- get_stage_states("review", "data")
   html <- paste(as.character(build_stage_buttons(open, 4)), collapse = "")
-  expect_match(html, "Review · 4 left")
+  expect_match(html, "CINeMA / ROB-MEN · 4 left")
   expect_no_match(paste(as.character(build_stage_buttons(open, 0)), collapse = ""), "·")
   left_review <- get_stage_states("export", c("data", "review"))
   expect_no_match(as.character(tagList(build_stage_buttons(left_review, 5))),
-                  "Review ✓")
+                  "CINeMA / ROB-MEN ✓")
   expect_match(as.character(tagList(build_stage_buttons(left_review, 0))),
-               "done\"[^>]*>\\s*Review ✓")
+               "done\"[^>]*>\\s*CINeMA / ROB-MEN ✓")
 })
 
 test_that("the first Run builds the queue, and every domain is confirmed row by row", {
@@ -133,7 +133,7 @@ test_that("the first Run builds the queue, and every domain is confirmed row by 
     expect_equal(queue$kind, c("R6", "R1", "R3", "R7", "R4", "R8", "R9", "R5"))
     expect_equal(queue$n[queue$kind == "R5"], 3)
     expect_equal(queue$n[queue$kind == "R6"], 4)  # three comparisons and the rule
-    expect_match(paste(output$steps$html, collapse = ""), sprintf("Review · %d left", nrow(queue)))
+    expect_match(paste(output$steps$html, collapse = ""), sprintf("CINeMA / ROB-MEN · %d left", nrow(queue)))
     expect_match(output[["module_b-queue"]]$html, "Needs your judgement")
     expect_match(output[["module_b-queue"]]$html, "Next: Within-study bias")
     # The table waits until every domain above is confirmed.

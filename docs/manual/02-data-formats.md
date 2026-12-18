@@ -65,7 +65,7 @@ for continuous outcomes) as a **quoted string**, for example `studlab = "id"`.
 > blank `n` is tolerated on those rows. Include each study that did not
 > report the outcome as rows with the outcome left blank: nmatools leaves them
 > out of the analysis and uses them for the reporting-bias study counts
-> ("Reported studies" and "Studies in review" on the Review screen), so
+> ("Reported studies" and "Studies in review" on the CINeMA / ROB-MEN screen), so
 > nothing needs typing. The Data screen's summary line says how many such
 > studies it found. The scripting interface (`netmetawrap()`) does not use this
 > information.
