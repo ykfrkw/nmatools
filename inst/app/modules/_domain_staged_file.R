@@ -22,6 +22,16 @@ DOMAIN_LOAD_OLD_FILE <- paste(
 domain_review_file_server <- function(input, output, session, ctx, review) {
   # Returns the domains part of a file, with a warning when ROB-MEN is missing.
   collect_domains <- function(state) {
+    # Switching back to Average needs no click, so a previous custom rule
+    # may still be in the log. Avoid recording a confirmation that never happened.
+    for (domain in RULE_DOMAINS) {
+      key <- as.character(domain)
+      if (identical(ctx$rule_value(domain)$value, DEFAULT_DOMAIN_RULE) &&
+          !identical(state$rules[[key]]$value, DEFAULT_DOMAIN_RULE)) {
+        state$rules[[key]] <- new_domain_rule()
+        state$rules[[key]]$value <- DEFAULT_DOMAIN_RULE
+      }
+    }
     domains <- domain_review_to_list(state)
     reporting <- tryCatch(ctx$robmen_file()$to_list(), error = function(e) NULL)
     if (is.null(reporting)) {
@@ -74,13 +84,13 @@ domain_review_file_server <- function(input, output, session, ctx, review) {
   })
 
   restore_rules <- function(state) {
-    rule_1 <- state$rules[["1"]]
-    if (isTRUE(rule_1$is_confirmed) && nzchar(rule_1$value)) {
-      updateSelectInput(session, "d1_judgement", selected = rule_1$value)
-    }
-    rule_3 <- state$rules[["3"]]
-    if (isTRUE(rule_3$is_confirmed) && nzchar(rule_3$value)) {
-      updateSelectInput(session, "d3_agg_rule", selected = rule_3$value)
+    inputs <- c(`1` = "d1_judgement", `3` = "d3_agg_rule")
+    for (key in names(inputs)) {
+      rule <- state$rules[[key]]
+      if (identical(rule$value, DEFAULT_DOMAIN_RULE) ||
+          (isTRUE(rule$is_confirmed) && nzchar(rule$value))) {
+        updateSelectInput(session, inputs[[key]], selected = rule$value)
+      }
     }
   }
 

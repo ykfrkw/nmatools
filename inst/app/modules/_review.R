@@ -65,6 +65,7 @@ build_review_ui <- function(id) {
     tags$dialog(class = "shortcut-list", 'aria-label' = "Keyboard shortcuts",
       h3("Keyboard shortcuts"),
       p("Table · Arrow keys to move, Enter to open the domain"),
+      p("Domain screens · 1–3 (1–4 for Confidence) choose a judgement; arrow keys also move"),
       p("Domain screens · Enter accepts the selected answer, then confirms"),
       p("After Confirm the next unconfirmed comparison opens on the right"),
       p("? for shortcuts"),
@@ -131,7 +132,8 @@ build_open_mark <- function() {
   span(class = "open-mark", role = "img", 'aria-label' = "Needs your judgement", "●")
 }
 
-build_signals <- function(ns, rows, evidence, filter = "All", sorted = FALSE, open = NULL) {
+build_signals <- function(ns, rows, evidence, filter = "All", sorted = FALSE, open = NULL,
+                          pending = FALSE, can_accept = TRUE) {
   changed <- vapply(seq_len(nrow(rows)), function(i) {
     any(unlist(rows[i, review_cols]) != evidence[[i]]$auto)
   }, logical(1))
@@ -143,6 +145,10 @@ build_signals <- function(ns, rows, evidence, filter = "All", sorted = FALSE, op
   body <- lapply(indices, function(i) {
     label <- tags$th(scope = "row", title = rows$comparison[i], rows$comparison[i])
     tags$tr(label, lapply(1:7, function(d) {
+      if (d == 2 && pending) {
+        return(tags$td(build_cell_button(ns, i, d, "Calculating...", class = "signal rating",
+                                         style = get_rating_style("Not assessed"))))
+      }
       value <- rows[[review_cols[d]]][i]
       if (d == 7 && !nzchar(value)) value <- rows$suggested_confidence[i]
       tip <- ns(paste("tip", i, d, sep = "-"))
@@ -178,11 +184,102 @@ build_signals <- function(ns, rows, evidence, filter = "All", sorted = FALSE, op
           tags$th('aria-sort' = if (sorted) "descending" else "none",
             confidence_head,
             tags$button(type = "button", 'data-sort' = ns("sort"),
-                        'aria-label' = "Sort by confidence", if (sorted) "↓" else "↕")))),
+                        'aria-label' = "Sort by confidence", if (sorted) "↓" else "↕"),
+            tags$button(type = "button", class = "review-link accept-suggestions",
+              disabled = if (!can_accept) NA,
+              onclick = sprintf("Shiny.setInputValue('%s',true,{priority:'event'})", ns("accept_all")),
+              "Accept all suggested")))),
         tags$tbody(body)),
       if (!length(indices)) p("No comparisons match this filter.")
     ),
     build_legend(flags$has_changed, flags$has_open),
     p("CINeMA (Nikolakopoulou et al. 2020) · ROB-MEN (Chiocchia et al. 2021)")
   )
+}
+
+confidence_candidates <- function(review, rows, algorithm) {
+  suggestion <- rows$suggested_confidence
+  # A recheck still belongs to the reviewer who made the original decision.
+  eligible <- suggestion %in% get_choices(7) &
+    !rows$comparison %in% get_domain_records(review, 7)$key &
+    (rows$confidence %in% c("", NA_character_) | rows$confidence == suggestion) &
+    (is.na(rows$downgrade_reason) | !nzchar(trimws(rows$downgrade_reason)))
+  context <- apply(rows[, review_cols[1:6], drop = FALSE], 1, paste, collapse = "/")
+  data.frame(key = rows$comparison, suggestion = suggestion,
+             basis = build_domain_basis(suggestion, paste(context, algorithm)))[eligible, ]
+}
+
+accept_suggestions <- function(review, log, candidates, time) {
+  for (index in seq_len(nrow(candidates))) {
+    suggestion <- candidates$suggestion[index]
+    review <- confirm_domain_row(review, 7, candidates$key[index], suggestion, suggestion,
+                                 candidates$basis[index], "", time)$review
+  }
+  if (nrow(candidates)) {
+    log <- rbind(log, data.frame(
+      time = time, comparison = candidates$key, item = "Confidence",
+      automatic = candidates$suggestion, final = candidates$suggestion,
+      reason = "", action = "Accepted suggestion"))
+  }
+  list(review = review, log = log)
+}
+
+# Module C debounces synchronisation. A previous run may already have ratings.
+REPORTING_NOTICE_MIN_SECONDS <- 2
+
+reporting_pending <- function(ratings, expected) {
+  !identical(ratings$comparison, expected$comparison) ||
+    !identical(ratings$robmen_rating, expected$robmen_rating)
+}
+
+signal_server <- function(input, output, session, review, results, algorithm, decision_log,
+                          evidence, filter, sorted, open_by_domain, pending, is_queue_done) {
+  candidates <- reactive(confidence_candidates(review(), results()$merged, algorithm()))
+  output$signals <- renderUI({
+    rows <- results()$merged
+    if (!is_queue_done()) return(build_signals_waiting())
+    open <- get_open_marks(rows$comparison, open_by_domain())
+    build_signals(session$ns, rows, evidence(), filter(), sorted(), open, pending(),
+                  !pending() && nrow(candidates()) > 0)
+  })
+  # Every ROB-MEN edit is pending for one short debounce; only a real calculation
+  # (as after Run) deserves a notice.
+  pending_since <- NULL
+  observe({
+    calculating <- pending()
+    if (calculating && is.null(pending_since)) pending_since <<- Sys.time()
+    if (!calculating && !is.null(pending_since)) {
+      waited <- as.numeric(difftime(Sys.time(), pending_since, units = "secs"))
+      if (waited >= REPORTING_NOTICE_MIN_SECONDS) showNotification("Reporting bias results are ready.")
+      pending_since <<- NULL
+    }
+  })
+
+  proposed <- reactiveVal(NULL)
+  observeEvent(input$accept_all, {
+    req(!pending(), nrow(candidates()) > 0)
+    proposed(candidates())
+    count <- nrow(proposed())
+    showModal(modalDialog(
+      title = "Accept suggested confidence?",
+      sprintf("This will confirm %s across all comparisons.", pluralise(count, "row")),
+      footer = tagList(actionButton(session$ns("cancel_all"), "Cancel"),
+                       actionButton(session$ns("confirm_all"), "Confirm", class = "btn-primary"))))
+  })
+  observeEvent(input$cancel_all, {
+    proposed(NULL)
+    removeModal()
+  }, ignoreInit = TRUE)
+  observeEvent(input$confirm_all, {
+    snapshot <- req(proposed())
+    proposed(NULL)
+    removeModal()
+    if (pending() || !identical(snapshot, candidates())) {
+      showNotification("Suggestions changed. Review them before confirming.", type = "warning")
+      return()
+    }
+    accepted <- accept_suggestions(review(), decision_log(), snapshot, robmen_now())
+    review(accepted$review)
+    decision_log(accepted$log)
+  }, ignoreInit = TRUE)
 }

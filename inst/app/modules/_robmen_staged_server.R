@@ -22,12 +22,19 @@ encode_png <- function(path) {
          jsonlite::base64_enc(readBin(path, "raw", file.info(path)$size)))
 }
 
-log_staged <- function(decision_log, comparison, item, suggested, chosen, reason, status) {
+log_staged <- function(decision_log, comparison, item, suggested, chosen, reason, status,
+                       action = NULL) {
   log <- shiny::isolate(decision_log())
   decision_log(rbind(log, data.frame(
     time = robmen_now(), comparison = comparison, item = item, automatic = suggested,
     final = chosen, reason = reason,
-    action = if (status == "changed") "Confirmed with change" else "Confirmed")))
+    action = action %||% if (status == "changed") "Confirmed with change" else "Confirmed")))
+}
+
+restore_answer_inputs <- function(session, values) {
+  for (field in ANSWER_FIELDS) {
+    session$sendInputMessage(paste0("q_", field), list(value = values[[field]]))
+  }
 }
 
 robmen_staged_server <- function(input, output, session, ctx) {
@@ -129,7 +136,8 @@ robmen_staged_server <- function(input, output, session, ctx) {
     sm <- tryCatch(ctx$core()$sm, error = function(e) "") %||% ""
     send_json("robmenStaged", list(
       id = session$ns("staged"), ns = session$ns(""),
-      answers = list(is_confirmed = isTRUE(state$answers$is_confirmed)),
+      answers = list(is_confirmed = isTRUE(state$answers$is_confirmed),
+                     can_confirm = answers_complete(ctx$answer_values()), hints = ctx$answer_hints),
       progress = progress()[c("pairs_done", "n_pairs", "estimates_done", "n_estimates",
                               "is_step1_done", "is_step2_open", "is_done")],
       pairs = build_pair_rows(pairs, state, ctx$bias_order(), dependants()),
@@ -149,6 +157,7 @@ robmen_staged_server <- function(input, output, session, ctx) {
 
   observeEvent(input$staged_answers, {
     values <- ctx$answer_values()
+    req(answers_complete(values))
     across <- pairs_table()
     across_now <- stats::setNames(across$across, across$comp_key)
     state <- isolate(review())
@@ -158,6 +167,7 @@ robmen_staged_server <- function(input, output, session, ctx) {
   observeEvent(input$staged_confirm, {
     event <- input$staged_confirm
     state <- isolate(review())
+    req(isTRUE(state$answers$is_confirmed))
     if (identical(as.integer(event$step), 1L)) {
       pairs <- pairs_table()
       p <- pairs[match(event$key, pairs$comp_key), ]

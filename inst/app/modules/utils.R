@@ -117,21 +117,21 @@ ROBMEN_COLOURS <- c(
   )
 )
 
-# ----------------------------------------------------------------------------
-# format_te_ci: render "TE [lo, hi]" with sm-aware back-transformation.
-# OR/RR/HR are stored on log scale internally by netmeta; exp() to display.
-# ----------------------------------------------------------------------------
+# netmeta stores OR/RR/HR on the log scale.
 format_te_ci <- function(te, lo, hi, sm, digits = 2) {
   if (length(sm) != 1L || is.null(sm) || is.na(sm)) sm <- ""
   if (toupper(sm) %in% c("OR", "RR", "HR")) {
     te <- exp(te); lo <- exp(lo); hi <- exp(hi)
   }
   if (is.na(te)) return("\u2014")
-  ci_part <- if (!is.na(lo) && !is.na(hi))
-    paste0(" [", format(round(lo, digits), nsmall = digits), ", ",
-           format(round(hi, digits), nsmall = digits), "]")
-  else ""
-  paste0(format(round(te, digits), nsmall = digits), ci_part)
+  estimate <- sprintf("%.*f", digits, te)
+  if (is.na(lo) || is.na(hi)) return(estimate)
+  paste(estimate, format_interval(lo, hi, digits))
+}
+
+format_interval <- function(lower, upper, digits = 2) {
+  if (anyNA(c(lower, upper))) return("—")
+  sprintf("[%.*f, %.*f]", digits, lower, digits, upper)
 }
 
 # Header label for a TE column given the summary measure.
@@ -218,42 +218,12 @@ build_netmeta_forest <- function(net, opts = list()) {
   if (is.numeric(sort_key) && length(sort_key) == length(net$trts)) {
     # Caller supplied a precomputed numeric vector (already in net$trts order)
     sortvar <- sort_key
-  } else if (identical(sort_key, "pscore")) {
-    ps <- get_pscore_vec()
-    if (!is.null(ps)) {
-      # forest.netmeta uses sortvar evaluated in net$trts order;
-      # higher P-score → top, so negate when desirable.
-      sortvar <- if (identical(small_v, "undesirable")) ps[net$trts]
-                 else                                    -ps[net$trts]
-    }
-  } else if (identical(sort_key, "pscore_reverse")) {
-    # Worst P-score first; mirror image of "pscore".
-    ps <- get_pscore_vec()
-    if (!is.null(ps)) {
-      sortvar <- if (identical(small_v, "undesirable")) -ps[net$trts]
-                 else                                    ps[net$trts]
-    }
-  } else if (identical(sort_key, "cinema_pscore")) {
-    # Three-tier sort: CINeMA confidence bucket first (High+Moderate above
-    # Low+Very low+Not set above the reference). Within each bucket order
-    # by P-score (best first). Reference is its own bucket pinned to the
-    # bottom because it has no CINeMA judgement.
-    conf_vec <- opts$confidence %||% character()
-    ref_trt_local <- opts$reference %||% net$reference.group %||% net$trts[1]
-    ps       <- get_pscore_vec()
-    bucket <- vapply(net$trts, function(t) {
-      if (identical(t, ref_trt_local)) return("ref")
-      cv <- conf_vec[t]
-      if (is.null(cv) || is.na(cv) || !nzchar(cv)) return("poor")
-      if (cv %in% c("High", "Moderate", "No concerns")) "good" else "poor"
-    }, character(1))
-    bucket_offset <- ifelse(bucket == "good",  0,
-                     ifelse(bucket == "poor", 1000, 2000))
-    pscore_part <- if (!is.null(ps)) {
-      if (identical(small_v, "undesirable"))  ps[net$trts]
-      else                                   -ps[net$trts]
-    } else 0
-    sortvar <- bucket_offset + pscore_part
+  } else if (grepl("pscore", sort_key)) {
+    # Pure ordering rules live in _forest_helpers.R (unit-tested).
+    sortvar <- forest_sort_values(
+      net$trts, get_pscore_vec(), sort_key,
+      confidence = opts$confidence %||% character(),
+      reference  = opts$reference %||% net$reference.group %||% net$trts[1])
   } else if (identical(sort_key, "estimate")) {
     # Use the random/common TE column from netmeta's league table.
     te_mat <- net$TE.random %||% net$TE.common
@@ -306,34 +276,17 @@ build_netmeta_forest <- function(net, opts = list()) {
   spacing    <- max(0.7, min(1.4, 0.65 + fs_base / 30))
 
   # ---- CINeMA confidence colouring (default ON) -------------------------
-  # Tri-tone palette: dark for axis label + square border (col.study /
-  # col.square.lines), light pastel for the square fill (col.square) so
+  # Dark colour for axis label + square border (col.study /
+  # col.square.lines), pastel for the square fill (col.square) so
   # the border + label still pop. Reference treatment is rendered in
   # neutral grey because it has no CINeMA judgement of its own.
   conf_vec  <- opts$confidence %||% character()
   ref_trt   <- opts$reference %||% net$reference.group %||% net$trts[1]
   drop_ref  <- isTRUE(opts$drop_reference %||% FALSE)
   use_cinema_color <- isTRUE(opts$cinema_color %||% TRUE)
-  cinema_pal_dark <- opts$cinema_palette %||% c(
-    "High"     = "#1e8449",
-    "Moderate" = "#2471a3",
-    "Low"      = "#e67e22",
-    "Very low" = "#c0392b",
-    "Not set"  = "#7f7f7f",
-    "No concerns"    = "#1e8449",
-    "Some concerns"  = "#e67e22",
-    "Major concerns" = "#c0392b",
-    "Not assessed"   = "#7f7f7f")
-  cinema_pal_light <- opts$cinema_palette_light %||% c(
-    "High"     = "#bce4cb",
-    "Moderate" = "#bcd5ec",
-    "Low"      = "#f5d6b3",
-    "Very low" = "#eec4bf",
-    "Not set"  = "#dcdcdc",
-    "No concerns"    = "#bce4cb",
-    "Some concerns"  = "#f5d6b3",
-    "Major concerns" = "#eec4bf",
-    "Not assessed"   = "#dcdcdc")
+  forest_palettes <- forest_confidence_palettes()
+  cinema_pal_dark  <- opts$cinema_palette       %||% forest_palettes$dark
+  cinema_pal_light <- opts$cinema_palette_light %||% forest_palettes$light
 
   # forest.netmeta internally calls `dat.i <- dat.i[order(sortvar), ]` which
   # reorders the rows but does NOT reorder col.square / col.square.lines /

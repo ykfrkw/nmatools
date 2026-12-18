@@ -16,7 +16,8 @@ new_queue <- function() {
 
 pluralise <- function(n, noun) paste(n, if (n == 1) noun else paste0(noun, "s"))
 
-# One kind per staged screen, in the order the domain tabs are visited.
+# One kind per staged screen, in the natural CINeMA order (reporting bias, domain 2,
+# sits between domains 1 and 3 and has its own two kinds, R1 and R3).
 DOMAIN_QUEUE_KINDS <- c(`1` = "R6", `3` = "R7", `4` = "R4", `5` = "R8", `6` = "R9", `7` = "R5")
 
 describe_domain_item <- function(domain, summary) {
@@ -29,9 +30,11 @@ describe_domain_item <- function(domain, summary) {
 }
 
 # Targets are "overview/<domain>[/<field>]".
-# Reporting bias follows the two confirmations of the ROB-MEN app: the missing-evidence
-# answers (R1), then the rating of every comparison (R3). Every other domain is
-# one item: its rule (domains 1 and 3) and its comparisons, confirmed one by one.
+# Items follow the natural CINeMA order: within-study bias, then reporting bias, then
+# the other domains and the final confidence. Reporting bias follows the two
+# confirmations of the ROB-MEN app: the missing-evidence answers (R1), then the rating
+# of every comparison (R3). Every other domain is one item: its rule (domains 1 and 3)
+# and its comparisons, confirmed one by one.
 # `summaries`: summarise_domain() results named by domain ("1", "3"-"7").
 build_review_queue <- function(questions_answered, reporting_open, summaries = list()) {
   items <- list()
@@ -39,6 +42,13 @@ build_review_queue <- function(questions_answered, reporting_open, summaries = l
     items[[length(items) + 1L]] <<- data.frame(id = paste0("item-", length(items) + 1L), kind,
       label, target, n = as.integer(n), stringsAsFactors = FALSE)
   }
+  add_domain <- function(domain) {
+    summary <- summaries[[domain]]
+    if (is.null(summary) || summary$is_done) return()
+    add(DOMAIN_QUEUE_KINDS[[domain]], describe_domain_item(as.integer(domain), summary),
+        paste0("overview/", domain), summary$left)
+  }
+  add_domain("1")
   if (!isTRUE(questions_answered)) {
     add("R1", "Answer 4 questions about missing evidence and check study counts.",
         "overview/2/reporting")
@@ -48,12 +58,7 @@ build_review_queue <- function(questions_answered, reporting_open, summaries = l
                       pluralise(length(reporting_open), "comparison")),
         "overview/2/ratings", length(reporting_open))
   }
-  for (domain in names(DOMAIN_QUEUE_KINDS)) {
-    summary <- summaries[[domain]]
-    if (is.null(summary) || summary$is_done) next
-    add(DOMAIN_QUEUE_KINDS[[domain]], describe_domain_item(as.integer(domain), summary),
-        paste0("overview/", domain), summary$left)
-  }
+  for (domain in setdiff(names(DOMAIN_QUEUE_KINDS), "1")) add_domain(domain)
   if (!length(items)) return(new_queue())
   do.call(rbind, items)
 }
@@ -80,8 +85,8 @@ get_open_marks <- function(comparisons, open) {
 }
 
 # Steps keep this order whatever the order in which they first appeared.
-queue_titles <- c(R1 = "Missing-evidence answers", R3 = "Reporting bias ratings",
-                  R6 = "Within-study bias", R7 = "Indirectness", R4 = "Imprecision",
+queue_titles <- c(R6 = "Within-study bias", R1 = "Missing-evidence answers",
+                  R3 = "Reporting bias ratings", R7 = "Indirectness", R4 = "Imprecision",
                   R8 = "Heterogeneity", R9 = "Incoherence", R5 = "Final confidence")
 
 # Every step seen since the run: pending ones come from the queue, the rest are done.
@@ -91,6 +96,8 @@ build_queue_steps <- function(queue, seen_kinds) {
              is_done = !kinds %in% queue$kind, stringsAsFactors = FALSE)
 }
 
+# The "Next" button sits at the left of the first open row and moves down as rows finish.
+# Once every row is done it becomes "Go to figures" under the list.
 build_queue_ui <- function(ns, queue, seen_kinds = character()) {
   steps <- build_queue_steps(queue, seen_kinds)
   is_done <- nrow(queue) == 0
@@ -98,6 +105,7 @@ build_queue_ui <- function(ns, queue, seen_kinds = character()) {
   open_item <- function(i) {
     if (steps$is_done[i]) {
       return(tags$li(class = "queue-done",
+        span(class = "queue-action"),
         span(class = "queue-mark", `aria-hidden` = "true", "✓"),
         span(steps$title[i]), span(class = "visually-hidden", " (done)")))
     }
@@ -106,18 +114,27 @@ build_queue_ui <- function(ns, queue, seen_kinds = character()) {
     is_current <- index == 1L
     tags$li(class = if (is_current) "queue-current",
       `aria-current` = if (is_current) "step",
-      span(class = "queue-mark", `aria-hidden` = "true", if (is_current) "▶" else "○"),
+      span(class = "queue-action",
+        if (is_current) actionButton(ns("next_item"), "Next →", class = "btn-primary",
+                                     `aria-label` = paste0("Next: ", steps$title[i]))),
+      span(class = "queue-mark", `aria-hidden` = "true", "○"),
       tags$button(type = "button", class = "review-link", queue$label[index],
         onclick = sprintf("Shiny.setInputValue('%s',%d,{priority:'event'})",
                           ns("queue_open"), index)))
   }
-  next_label <- if (is_done) "Go to figures →" else paste0("Next: ", steps$title[!steps$is_done][1], " →")
   div(class = "review-queue",
     div(class = "queue-head", h3("Needs your judgement")),
     tags$ol(class = "queue-steps", lapply(seq_len(nrow(steps)), open_item)),
-    if (is_done) p(class = "queue-complete", "All judgements made. Next, choose the figures to export."),
-    actionButton(ns("next_item"), next_label, class = "btn-primary")
+    if (is_done) tagList(
+      p(class = "queue-complete", "All judgements made. Next, choose the figures to export."),
+      actionButton(ns("next_item"), "Go to figures →", class = "btn-primary"))
   )
+}
+
+# Shown instead of the confidence table until every domain above is confirmed.
+build_signals_waiting <- function() {
+  p(class = "signals-waiting", role = "status",
+    "The confidence table appears here when every domain above is confirmed.")
 }
 
 # Shown above an item opened from the list, so the person knows where they are in the sequence.

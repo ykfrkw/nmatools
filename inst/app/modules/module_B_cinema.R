@@ -11,7 +11,7 @@
 #   D3 Indirectness           (contribution-weighted indirectness)
 #   D4 Imprecision            (zone-based CI analysis)
 #   D5 Heterogeneity          (CI vs prediction interval)
-#   D6 Incoherence            (SIDE test + zone overlap)
+#   D6 Incoherence            (side-splitting test + zone overlap)
 # =============================================================================
 
 library(shiny)
@@ -48,7 +48,7 @@ moduleB_server <- function(id, processed_data,
                            robmen_ratings_review = function() NULL,
                            robmen_progress = function() NULL,
                            robmen_file = function() NULL,
-                           go_to_export = NULL) {
+                           go_to_export = NULL, reporting_pending = function(ratings) FALSE) {
 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -245,7 +245,7 @@ moduleB_server <- function(id, processed_data,
       comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
 
       # Domain 1: Within-study bias — single dropdown selects the rule
-      d1_choice <- input$d1_judgement %||% "average"
+      d1_choice <- input$d1_judgement %||% DEFAULT_DOMAIN_RULE
       if (identical(d1_choice, "sens")) {
         inf_t <- inflation_threshold_get()
         d1 <- compute_domain1_wsb_sens(comps, contrib, df,
@@ -259,7 +259,7 @@ moduleB_server <- function(id, processed_data,
       # Domain 3: Indirectness (contribution-weighted)
       d3 <- if ("indirectness" %in% names(df)) {
         compute_domain3_indirectness(comps, contrib, df,
-                                     input$d3_agg_rule %||% "average", model_type)
+                                     input$d3_agg_rule %||% DEFAULT_DOMAIN_RULE, model_type)
       } else {
         data.frame(comparison = comp_labels,
                    domain3    = rep("Not assessed", nrow(comps)),
@@ -447,24 +447,25 @@ moduleB_server <- function(id, processed_data,
       }
     })
 
+    # Rebuilt with the automatic domains (fit, ROB-MEN ratings), not on each confirm.
+    share_calculator <- reactive(build_share_calculator(auto_domains()))
     evidence <- reactive({
       ad <- auto_domains()
       cr <- cinema_results()
-      cm <- get_contrib_matrix(ad$contrib, ad$model_type)
-      studies <- build_study_iv_table(ad$df)
+      shares <- share_calculator()
       lapply(seq_len(nrow(cr$merged)), function(i) {
-        get_evidence(ad, cr, robmen_ratings(), delta_get(), sm_get(), i, studies, cm)
+        get_evidence(ad, cr, robmen_ratings(), delta_get(), sm_get(), i, shares)
       })
     })
     comparison_labels <- reactive(cinema_results()$merged$comparison)
 
     rule_value <- function(d) {
       if (d == 1) {
-        value <- input$d1_judgement %||% "average"
+        value <- input$d1_judgement %||% DEFAULT_DOMAIN_RULE
         threshold <- if (identical(value, "sens")) inflation_threshold_get() else NA_real_
         return(list(value = value, threshold = threshold))
       }
-      if (d == 3) return(list(value = input$d3_agg_rule %||% "average", threshold = NA_real_))
+      if (d == 3) return(list(value = input$d3_agg_rule %||% DEFAULT_DOMAIN_RULE, threshold = NA_real_))
       list(value = "", threshold = NA_real_)
     }
     staged <- domain_staged_server(input, output, session, list(
@@ -532,10 +533,11 @@ moduleB_server <- function(id, processed_data,
         open_target(step$target)
       }
     }, ignoreInit = TRUE, priority = -5)
-    output$signals <- renderUI({
-      open <- get_open_marks(comparison_labels(), open_by_domain())
-      build_signals(ns, cinema_results()$merged, evidence(), filter(), sorted(), open)
-    })
+    signal_server(input, output, session, staged$review, cinema_results, algorithm, decision_log,
+                  evidence, filter, sorted, open_by_domain, reactive(reporting_pending(robmen_ratings())),
+                  # The table is where the final confidence is decided (Accept all
+                  # suggested), so it opens once only that last item is left.
+                  reactive(all(review_queue()$kind == DOMAIN_QUEUE_KINDS[["7"]])))
 
     open_target <- function(target) {
       x <- parse_target(target)
@@ -566,7 +568,7 @@ moduleB_server <- function(id, processed_data,
 
     for (d in 4:6) local({
       domain <- d
-      output[[paste0("delta_note_d", domain)]] <- renderUI(build_delta_note(delta_get(), sm_get()))
+      output[[paste0("delta_note_d", domain)]] <- renderUI(build_delta_note(delta_get(), sm_get(), domain))
     })
     output$global_incoherence <- renderUI({
       p(class = "overview-note", "Overall incoherence test (design-by-treatment):",
@@ -731,8 +733,8 @@ moduleB_server <- function(id, processed_data,
       nsplit <- ad$nsplit
       em_d6      <- sm_get()
       is_ratio_6 <- em_d6 %in% c("OR", "RR")
-      fv6        <- function(x) if (is_ratio_6 && !is.na(x)) round(exp(x), 3) else round(x, 3)
-      ci_unit_6  <- if (is_ratio_6) paste0(" (", em_d6, ")") else ""
+      fv6        <- function(x) if (is_ratio_6) exp(x) else x
+      ci_unit_6  <- if (is_ratio_6) paste0(" (", if (em_d6 == "OR") "odds ratio" else "risk ratio", ")") else ""
 
       cache_comparisons(function(i) {
         path_str  <- ad$d6$d6_path[i] %||% ""
@@ -776,13 +778,13 @@ moduleB_server <- function(id, processed_data,
         tagList(
           path_text,
           p(style = "margin:2px 0;",
-            "NMA 95% CI", ci_unit_6, ": [", fv6(nma_lo), ", ", fv6(nma_hi), "]"),
+            paste0("Network estimate, 95% CI", ci_unit_6, ": "), format_interval(fv6(nma_lo), fv6(nma_hi))),
           if (!is.na(d_lo)) p(style = "margin:2px 0;",
-            "Direct 95% CI", ci_unit_6, ": [", fv6(d_lo), ", ", fv6(d_hi), "]"),
+            paste0("Direct 95% CI", ci_unit_6, ": "), format_interval(fv6(d_lo), fv6(d_hi))),
           if (!is.na(i_lo)) p(style = "margin:2px 0;",
-            "Indirect 95% CI", ci_unit_6, ": [", fv6(i_lo), ", ", fv6(i_hi), "]"),
+            paste0("Indirect 95% CI", ci_unit_6, ": "), format_interval(fv6(i_lo), fv6(i_hi))),
           if (!is.na(p_val)) p(style = "margin:2px 0;",
-            "SIDE p-value: ", strong(round(p_val, 3)))
+            "Side-splitting p-value: ", strong(round(p_val, 3)))
         )
       })
     })
@@ -1241,7 +1243,7 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta) {
     if (is.na(p_side))
       return(global_row())
     if (p_side > 0.10)
-      return(list(rating = "No concerns", p = p_side, path = "SIDE test"))
+      return(list(rating = "No concerns", p = p_side, path = "side-splitting test"))
 
     d_lo <- safe_val(nsplit$direct.random$lower[idx[1]])
     d_hi <- safe_val(nsplit$direct.random$upper[idx[1]])
@@ -1254,7 +1256,7 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta) {
               else if (n_common >= 3) "No concerns"
               else if (n_common == 2) "Some concerns"
               else                    "Major concerns"
-    list(rating = rating, p = p_side, path = "SIDE test")
+    list(rating = rating, p = p_side, path = "side-splitting test")
   })
 
   data.frame(

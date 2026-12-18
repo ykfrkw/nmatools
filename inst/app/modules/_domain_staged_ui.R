@@ -8,7 +8,7 @@
 # Inputs:  Module B namespace function, domain number, the rule inputs.
 # Outputs: Shiny tags.
 # Depends: _robmen_staged_ui.R (build_stage_section), robmen.css,
-#          www/domain_staged.js.
+#          _judgement_choice.R, www/domain_staged.js.
 
 DOMAIN_ROW_TITLES <- c(
   `1` = "Within-study bias in each comparison", `3` = "Indirectness in each comparison",
@@ -28,7 +28,7 @@ build_review_file_tools <- function(ns) {
            "One file keeps every domain: answers, reasons, status and time.")))
 }
 
-# Step 0 of domains 1 and 3: the rule, confirmed once for all comparisons.
+# Step 0 of domains 1 and 3: a custom rule is confirmed once for all comparisons.
 build_rule_stage <- function(rule_ui) {
   tags$section(class = "rb-stage", `data-step` = "0",
     h3("Rule for all comparisons",
@@ -38,15 +38,16 @@ build_rule_stage <- function(rule_ui) {
            "The rule turns the contributions of each comparison into one suggestion.",
            "Average weights the study ratings by contribution, Majority takes the largest",
            "share, Highest takes the most severe contributing study.")))),
-    div(class = "rb-s0-open", rule_ui,
+    div(class = "rb-s0-open", hidden = NA, rule_ui,
       tags$button(type = "button", class = "btn btn-primary rb-s0-confirm",
                   "Confirm the rule and start")),
-    p(class = "rb-s0-done", hidden = NA, span(class = "rb-s0-summary"),
+    p(class = "rb-s0-done", span(class = "rb-s0-summary"),
       tags$button(type = "button", class = "review-link rb-s0-edit", "Edit rule")))
 }
 
 domain_staged_ui <- function(ns, d, context_ui = NULL, rule_ui = NULL) {
-  has_rule <- d %in% c(1, 3)
+  has_rule <- d %in% RULE_DOMAINS
+  tones <- if (d == 7) c("no", "mod", "some", "major") else c("no", "some", "major")
   div(class = "robmen-staged domain-staged", id = ns(paste0("staged_d", d)), `data-domain` = d,
     div(class = "rb-cols",
       div(class = "rb-main",
@@ -57,10 +58,16 @@ domain_staged_ui <- function(ns, d, context_ui = NULL, rule_ui = NULL) {
         div(class = "rb-nextbar",
           tags$button(type = "button", class = "btn btn-primary rb-next", disabled = NA, "Next →"),
           span(class = "rb-next-hint", `aria-live` = "polite"))),
-      tags$aside(class = "rb-side", `aria-live` = "polite",
+      tags$aside(class = "rb-side", `data-judgement-area` = NA, `aria-live` = "polite",
                  `aria-label` = "Questions for the selected row",
         div(class = "ds-head"),
         div(class = "ds-evidence", hidden = NA,
             uiOutput(ns(paste0("staged_evidence_d", d)))),
-        div(class = "ds-ask"))))
+        div(class = "ds-ask", hidden = NA,
+          tags$fieldset(class = "ask",
+            tags$legend("Your judgement ·", review_names[d]),
+            p(class = "hint ds-suggestion"),
+            judgement_choice(ns(paste0("judgement_d", d)), review_names[d],
+                             get_choices(d), tones = tones)),
+          div(class = "ds-actions")))))
 }

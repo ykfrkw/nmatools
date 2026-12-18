@@ -55,15 +55,20 @@ test_that("a moved basis shows the row as check again, and the summary counts it
   expect_true(summarise_domain(c("ok", "changed"))$is_done)
 })
 
-test_that("the rule is pending until it is confirmed, and again after it changes", {
+test_that("only a non-default rule needs confirmation for its value and threshold", {
   review <- new_domain_review()
-  expect_true(is_rule_pending(review, 1, "average"))
+  expect_false(is_rule_pending(review, 1, "average"))
   expect_false(is_rule_pending(review, 4, ""))
   review <- confirm_domain_rule(review, 1, "sens", 0.1, TIME)
   expect_false(is_rule_pending(review, 1, "sens", 0.1))
   expect_true(is_rule_pending(review, 1, "sens", 0.2))
-  expect_true(is_rule_pending(review, 1, "average"))
-  expect_true(is_rule_pending(review, 3, "average"))
+  expect_false(is_rule_pending(review, 1, "average"))
+  expect_true(is_rule_pending(review, 1, "average", 0.1))
+  expect_false(is_rule_pending(review, 3, "average"))
+  expect_true(is_rule_pending(review, 3, "highest"))
+  review <- confirm_domain_rule(review, 3, "highest", NA, TIME)
+  expect_false(is_rule_pending(review, 3, "highest"))
+  expect_true(is_rule_pending(review, 3, "majority"))
 })
 
 test_that("every domain goes into the review file and comes back, unmatched rows listed", {
@@ -81,6 +86,7 @@ test_that("every domain goes into the review file and comes back, unmatched rows
   expect_equal(restored$review$records[order(restored$review$records$domain), ],
                review$records[order(review$records$domain), ], ignore_attr = TRUE)
   expect_true(restored$review$rules[["1"]]$is_confirmed)
+  expect_false(is_rule_pending(restored$review, 1, "average"))
 
   fewer <- restore_domain_review(domains, KEYS[1])
   expect_equal(fewer$skipped$part, "Confidence")
@@ -114,7 +120,9 @@ run_demo <- function(session) {
 
 # What pressing Enter on every row does: confirm the suggestion as it is.
 accept_reporting_bias <- function(session, robmen_c) {
-  session$setInputs(`module_c-staged_answers` = 1)
+  session$setInputs(`module_c-q_pub_bias` = "unsure", `module_c-q_registration` = "unsure",
+                    `module_c-q_unpublished` = "none", `module_c-q_grey` = "unsure")
+  session$setInputs(`module_c-staged_answers` = 2)
   for (key in robmen_c$study_counts()$comp_key) {
     session$setInputs(`module_c-staged_confirm` = list(
       step = 1, key = key, across = "No bias detected", overall = "No bias detected",
@@ -129,7 +137,6 @@ accept_reporting_bias <- function(session, robmen_c) {
 }
 
 accept_domain <- function(session, cinema_b, d) {
-  if (d %in% c(1, 3)) session$setInputs(`module_b-domain_rule` = list(domain = d, nonce = d))
   rows <- cinema_b$cinema_results()$merged
   suggested <- if (d == 7) rows$suggested_confidence else rows[[review_cols[d]]]
   for (i in seq_len(nrow(rows))) {
@@ -174,6 +181,10 @@ test_that("accepting every suggestion finishes the review, and the file restores
   expect_equal(saved$version, REVIEW_FILE_VERSION)
   expect_named(saved$domains, c(review_cols[STAGED_DOMAINS], "reporting_bias"), ignore.order = TRUE)
   expect_length(saved$domains$confidence$rows, 3)
+  for (name in c("within_study_bias", "indirectness")) {
+    expect_equal(saved$domains[[name]]$rule$value, "average")
+    expect_false(saved$domains[[name]]$rule$is_confirmed)
+  }
   old <- saved
   old$version <- 1L
   old$domains <- old$domains["reporting_bias"]

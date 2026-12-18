@@ -18,8 +18,7 @@
       "effect of a new study may fall; if it crosses more δ boundaries than the confidence interval, that matters.",
     6: "Incoherence asks whether direct and indirect evidence disagree. The test is weak with few studies, so " +
       "compare the direct and indirect intervals too.",
-    7: "Confidence starts at High. Some concerns lower it one level and major concerns two; for imprecision, " +
-      "heterogeneity and incoherence only the largest step counts. You can choose a different level with a reason."
+    7: "Review the six judgements below. You can choose a different confidence level with a reason."
   };
   var Instance = function (id) {
     this.id = id;
@@ -33,6 +32,7 @@
     this.wasConfirmed = null;
     this.opened = false;
     this.wantedKey = null;
+    this.bulkPending = false;
   };
   var proto = Instance.prototype;
 
@@ -71,46 +71,65 @@
     return this.drafts[row.id];
   };
   var isChanged = function (row, d) { return d.value !== row.suggest; };
+  // An open row that is confirmed and untouched has nothing left to confirm, so Confirm drops to an outline.
+  var isUnchangedConfirmed = function (row, d) {
+    var record = row.record;
+    return !!record && isDone(row.status) && d.value === record.value && (d.reason || "") === (record.reason || "");
+  };
 
   // ---------- panel ----------
   proto.side = function () { return this.root.querySelector(".rb-side"); };
   proto.helpFor = function (key, label, text) { return common.help(key, label, text, this.openHelp[key]); };
 
-  proto.askBlock = function (row, d) {
-    var name = "ds-value-" + this.data.domain;
-    var radios = row.choices.map(function (choice) {
-      return '<label class="radio-line"><input type="radio" name="' + name + '" value="' + esc(choice) + '"' +
-        (choice === d.value ? " checked" : "") + "> " + esc(choice) +
-        (choice === row.suggest ? ' <span class="sub">(suggested)</span>' : "") + "</label>";
-    }).join("");
-    var changed = isChanged(row, d);
-    return '<fieldset class="ask"><legend>Your judgement · ' + esc(this.data.title) + "</legend>" + radios +
-      '<p class="hint">Suggested: ' + esc(row.suggest) + ". " + esc(row.explain) + "</p></fieldset>" +
+  proto.renderActions = function (row, draft) {
+    var changed = isChanged(row, draft);
+    var actions = this.side().querySelector(".ds-actions");
+    actions.innerHTML =
       (changed ? '<div class="reason"><label for="ds-reason-' + this.data.domain + '">Reason for the change (required)</label>' +
-        '<input type="text" class="ds-reason" id="ds-reason-' + this.data.domain + '" value="' + esc(d.reason) +
+        '<input type="text" class="ds-reason" id="ds-reason-' + this.data.domain + '" value="' + esc(draft.reason) +
         '" placeholder="Why you changed the suggestion"></div>' : "") +
       '<p class="needreason" hidden>Add a reason first.</p>' +
-      '<button class="btn btn-primary bigconfirm ds-confirm" type="button">Confirm' + (changed ? " with change" : "") +
-      "</button>" + '<p class="hint">Enter confirms. The next unconfirmed row opens.</p>';
+      '<button class="btn btn-primary bigconfirm ds-confirm' +
+        (isUnchangedConfirmed(row, draft) ? " is-confirmed" : "") + '" type="button">Confirm' + (changed ? " with change" : "") +
+      "</button>" + '<p class="hint">Press 1–' + row.choices.length + ' to choose. Enter confirms and opens the next row.</p>';
+    var self = this;
+    var confirm = actions.querySelector(".ds-confirm");
+    var reason = actions.querySelector(".ds-reason");
+    if (reason) {
+      reason.required = true;
+      confirm.disabled = !reason.value.trim();
+      reason.addEventListener("input", function () {
+        draft.reason = reason.value;
+        confirm.disabled = !draft.reason.trim();
+        actions.querySelector(".needreason").hidden = !confirm.disabled;
+      });
+      reason.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); self.confirmRow(row, draft); }
+      });
+    }
+    confirm.addEventListener("click", function () { self.confirmRow(row, draft); });
   };
 
   proto.guidePanel = function () {
     var p = this.data.progress;
     if (p.is_done) return "<h3>All rows confirmed</h3><p>Every comparison is confirmed. Go on with Next below.</p>";
-    return '<h3>How this page works</h3><ol class="guide">' +
-      (this.data.rule.has_rule ? "<li>Confirm the rule for all comparisons.</li>" : "") +
-      "<li>Each comparison opens here. Look at the evidence, keep or change the judgement, then Confirm.</li>" +
-      "<li>Confirm opens the next comparison that is not confirmed yet.</li></ol>" +
-      '<p class="hint">Enter accepts what is selected and moves on.</p>';
+    return "<h3>" + esc(this.data.title) + "</h3>" +
+      '<div class="sub">Select a row to review it here. ' + common.helpHtml("guide", "how this page works",
+        '<ol class="guide">' + (!this.isRuleOpen() ? "<li>Confirm the rule for all comparisons.</li>" : "") +
+        (this.hasBulk() ? "<li>Accept every suggested judgement at once, or select a row to change one.</li>" : "") +
+        "<li>Each comparison opens here. Look at the evidence, keep or change the judgement, then Confirm.</li>" +
+        "<li>Confirm opens the next comparison that is not confirmed yet.</li></ol>" +
+        '<p class="hint">Enter accepts what is selected and moves on.</p>', this.openHelp.guide) + "</div>";
   };
 
   proto.renderPanel = function (focusSelector) {
     var side = this.side(), head = side.querySelector(".ds-head"), ask = side.querySelector(".ds-ask");
     var evidence = side.querySelector(".ds-evidence");
     var row = this.current && this.find(this.current);
-    if (!row) {
+    ask.hidden = !row || !this.isRuleOpen();
+    if (ask.hidden) {
+      common.setCalculating(side, false);
       head.innerHTML = this.guidePanel();
-      ask.innerHTML = "";
       evidence.hidden = true;
       return;
     }
@@ -122,52 +141,59 @@
       (row.status === "recheck" ? '<p class="recheck">! Something this judgement rests on changed (the rule, δ or ' +
         "an earlier domain). Look at this row again." + before + "</p>" : "");
     evidence.hidden = false;
-    ask.innerHTML = this.askBlock(row, d);
-    this.bindPanel(row, d);
+    ask.querySelector(".ds-suggestion").textContent = "Suggested: " + row.suggest + ". " + row.explain;
+    var group = ask.querySelector(".judgement-choice");
+    // A row can offer an extra suggestion such as “Not assessed”.
+    group.querySelector("[data-extra]")?.remove();
+    if (row.choices.length > group.childElementCount) {
+      var extra = group.firstElementChild.cloneNode(false);
+      extra.dataset.extra = "";
+      extra.dataset.tone = "na";
+      extra.textContent = extra.value = row.choices[group.childElementCount];
+      group.appendChild(extra);
+    }
+    group.onchange = null;
+    window.NmaJudgement.select(group, d.value);
+    group.onchange = () => {
+      var selected = group.querySelector('[aria-checked="true"]');
+      if (!selected || selected.value === d.value) return;
+      d.value = selected.value;
+      this.renderActions(row, d);
+    };
+    group.onkeydown = event => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      this.confirmRow(row, d);
+    };
+    this.renderActions(row, d);
+    var self = this;
+    head.querySelectorAll("details.help").forEach(function (el) {
+      el.addEventListener("toggle", function () { self.openHelp[el.dataset.help] = el.open; });
+    });
+    // Any pending row keeps this panel busy too, so a Confirm here is never ignored silently.
+    common.setCalculating(side, Boolean(this.pending));
     var target = focusSelector && side.querySelector(focusSelector);
     if (target) target.focus({ preventScroll: true });
   };
 
-  proto.afterAnswer = function (row, d) { return isChanged(row, d) ? ".ds-reason" : ".ds-confirm"; };
-
-  proto.bindPanel = function (row, d) {
-    var self = this, side = this.side();
-    side.querySelectorAll("details.help").forEach(function (el) {
-      el.addEventListener("toggle", function () { self.openHelp[el.dataset.help] = el.open; });
-    });
-    side.querySelectorAll('.ds-ask input[type="radio"]').forEach(function (input) {
-      var answer = function () {
-        d.value = input.value;
-        self.renderPanel(self.afterAnswer(row, d));
-      };
-      input.addEventListener("change", answer);
-      input.addEventListener("keydown", function (e) {
-        if (e.key !== "Enter") return;
-        e.preventDefault();
-        input.checked = true;
-        answer();
-      });
-    });
-    var reason = side.querySelector(".ds-reason");
-    if (reason) {
-      reason.addEventListener("input", function () { d.reason = reason.value; });
-      reason.addEventListener("keydown", function (e) {
-        if (e.key === "Enter") { e.preventDefault(); self.confirmRow(row, d); }
-      });
-    }
-    side.querySelector(".ds-confirm").addEventListener("click", function () { self.confirmRow(row, d); });
-  };
-
   proto.confirmRow = function (row, d) {
     var side = this.side();
+    if (this.pending || !this.isRuleOpen()) return;
     if (isChanged(row, d) && !String(d.reason || "").trim()) {
       side.querySelector(".needreason").hidden = false;
       var reason = side.querySelector(".ds-reason");
       if (reason) reason.focus();
       return;
     }
-    side.querySelector(".ds-confirm").disabled = true;
     this.pending = row.id;
+    common.setCalculating(side, true);
+    var self = this;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(function () {
+      if (self.pending !== row.id) return;
+      self.pending = null;
+      common.setCalculating(self.side(), false);
+    }, common.CONFIRM_RETRY_MS);
     this.send("domain_confirm", { domain: this.data.domain, key: row.key, value: d.value,
                                   reason: isChanged(row, d) ? d.reason : "", nonce: Date.now() });
   };

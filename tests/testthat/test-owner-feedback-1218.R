@@ -7,7 +7,7 @@ suppressPackageStartupMessages({
 for (file in c("utils.R", "_decisions.R", "_review.R", "_overview.R", "_reporting_ratings.R",
                "_queue.R", "_stages.R", "_robmen_staged.R", "_robmen_staged_rows.R",
                "_review_file.R", "_robmen_staged_ui.R", "_domain_staged.R",
-               "_domain_staged_ui.R", "module_A_data_input.R", "module_D_dashboard.R")) {
+               "_judgement_choice.R", "_domain_staged_ui.R", "module_A_data_input.R", "module_D_dashboard.R")) {
   source(file.path(app_dir, "modules", file), local = TRUE, encoding = "UTF-8")
 }
 
@@ -30,7 +30,7 @@ test_that("the demo settings reach the rendered selects and the settings reactiv
   shiny::testServer(moduleA_server, args = list(id = "a"), {
     session$setInputs(load_demo = 1)
     session$flushReact()
-    html <- as.character(output$nma_settings_ui$html)
+    html <- as.character(output$core_settings_ui$html)
     expect_match(html, "value=\"Pharmacotherapy\" selected")
     expect_match(html, "value=\"undesirable\" selected")
   })
@@ -48,6 +48,12 @@ test_that("the threshold has one home: settings drawer, not data page or review"
     expect_match(html, paste0("m-delta_note_d", d))
     expect_no_match(html, "Apply to all comparisons")
   }
+  expect_null(build_domain_context(identity, 7))
+  for (domain in 5:6) {
+    summary <- as.character(build_delta_note(0.2, "SMD", domain))
+    expect_match(summary, "0.2", fixed = TRUE)
+    expect_no_match(summary, "One value for")
+  }
   note <- as.character(build_delta_note(0.2, "SMD"))
   expect_match(note, "Change in Advanced settings")
   expect_match(note, "<strong>0.2</strong>")
@@ -58,19 +64,19 @@ test_that("the queue shows progress, ticks answered steps and names the next one
   summaries <- list(`1` = summarise_domain(rep("todo", 3), TRUE), `3` = done, `4` = done,
                     `5` = done, `6` = done, `7` = summarise_domain(rep("todo", 3)))
   queue <- build_review_queue(TRUE, "A vs C", summaries)
-  seen <- c("R1", "R3", "R6", "R4", "R5")
+  seen <- c("R6", "R1", "R3", "R4", "R5")
   html <- as.character(build_queue_ui(NS("m"), queue, seen))
   expect_false(grepl("of 5 done", html))
   expect_equal(lengths(regmatches(html, gregexpr("✓", html))), 2)
-  expect_match(html, "Next: Reporting bias ratings")
+  expect_match(html, "Next: Within-study bias")
   expect_match(html, "aria-current=\"step\"")
   steps <- build_queue_steps(queue, seen)
-  expect_equal(steps$is_done, c(TRUE, FALSE, FALSE, TRUE, FALSE))
+  expect_equal(steps$is_done, c(FALSE, TRUE, FALSE, TRUE, FALSE))
   finished <- as.character(build_queue_ui(NS("m"), new_queue(), seen))
   expect_false(grepl("of 5 done", finished))
   expect_match(finished, "Go to figures")
   walk <- as.character(build_walk_step(queue, seen))
-  expect_match(walk, "Reporting bias ratings")
+  expect_match(walk, "Within-study bias")
   expect_false(grepl("Step [0-9]+ of", walk))
 })
 
@@ -136,5 +142,26 @@ test_that("the app uses one δ, shows the review warning, and the demo defaults 
     session$elapse(500)
     expect_true("R4" %in% cinema_b$review_queue()$kind)
     expect_equal(cinema_b$domain_summaries()[["4"]]$done, 0)
+  })
+})
+
+test_that("reference, model and direction sit on the Data screen, once", {
+  withr::local_dir(app_dir)
+  data_page <- as.character(moduleA_ui("a"))
+  expect_match(data_page, "a-core_settings_ui")
+  shiny::testServer(moduleA_server, args = list(id = "a"), {
+    session$setInputs(load_demo = 1)
+    session$flushReact()
+    core <- as.character(output$core_settings_ui$html)
+    drawer <- as.character(output$nma_settings_ui$html)
+    for (id in c("ref_treatment", "model_type", "small_value_desirable")) {
+      expect_match(core, id, fixed = TRUE)
+      expect_no_match(drawer, id, fixed = TRUE)
+    }
+    expect_match(core, "Small values are", fixed = TRUE)
+    expect_match(drawer, "delta", fixed = TRUE)
+    session$setInputs(small_value_desirable = "undesirable")
+    expect_match(describe_settings(nma_settings()), "Small values are harmful",
+                 fixed = TRUE)
   })
 })

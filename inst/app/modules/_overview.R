@@ -27,23 +27,29 @@ build_link_button <- function(label, onclick, ...) {
   tags$button(type = "button", class = "review-link", onclick = onclick, label, ...)
 }
 
-build_delta_note <- function(delta, measure) {
+build_delta_note <- function(delta, measure, domain = 4L) {
+  if (domain != 4L) {
+    return(p(class = "overview-note", "Clinically important effect size (δ) =",
+             if (length(delta) && is.finite(delta)) delta else "not set"))
+  }
   hint <- if (measure %in% c("OR", "RR")) "a ratio such as 1.2" else "an effect size"
-  tagList(
-    p(class = "delta-value", "Clinically important effect size (δ) = ", strong(delta)),
-    p(class = "overview-note",
-      paste0("One value for imprecision, heterogeneity and incoherence (", hint, "). "),
-      build_link_button("Change in Advanced settings", "openDrawer(this)",
-                        `data-opens-drawer` = NA)))
+  div(class = "delta-value", "Clinically important effect size (δ) = ", strong(delta),
+    tags$details(class = "help", `data-help` = "delta",
+      tags$summary(`aria-label` = "About the clinically important effect size", "?"),
+      div(class = "helpbody",
+        p(paste0("One value for imprecision, heterogeneity and incoherence (", hint, "). "),
+          "Estimates and intervals are compared with the zones this value draws around no effect. ",
+          build_link_button("Change in Advanced settings", "openDrawer(this)",
+                            `data-opens-drawer` = NA)))))
 }
 
 # The rule question of domains 1 and 3; the input ids are the ones Module B reads.
 build_rule_inputs <- function(ns, d) {
-  if (d == 3) return(selectInput(ns("d3_agg_rule"), "Judgement rule", d3_rule_choices, "average"))
+  if (d == 3) return(selectInput(ns("d3_agg_rule"), "Judgement rule", d3_rule_choices, DEFAULT_DOMAIN_RULE))
   # The inflation threshold of the sensitivity-based rule is a setting, so it
   # lives in Advanced settings with δ.
   tagList(
-    selectInput(ns("d1_judgement"), "Judgement rule", d1_rule_choices, "average"),
+    selectInput(ns("d1_judgement"), "Judgement rule", d1_rule_choices, DEFAULT_DOMAIN_RULE),
     conditionalPanel(sprintf("input['%s'] == 'sens'", ns("d1_judgement")),
       p(class = "overview-note", "The inflation threshold is set in Advanced settings. ",
         build_link_button("Change in Advanced settings", "openDrawer(this)",
@@ -51,16 +57,11 @@ build_rule_inputs <- function(ns, d) {
 }
 
 # Facts shared by every row, shown above the rows: δ for domains 4-6, the
-# global incoherence test for domain 6, how confidence is counted for 7.
+# global incoherence test for domain 6.
 build_domain_context <- function(ns, d) {
   if (d %in% 4:6) {
-    return(div(class = "overview-rule", uiOutput(ns(paste0("delta_note_d", d))),
+    return(div(class = if (d == 4) "overview-rule", uiOutput(ns(paste0("delta_note_d", d))),
                if (d == 6) uiOutput(ns("global_incoherence"))))
-  }
-  if (d == 7) {
-    return(p(class = "rb-hint",
-      "Each comparison starts at High. Some concerns lower it by one level and major concerns",
-      "by two; for imprecision, heterogeneity and incoherence only the largest step counts."))
   }
   NULL
 }
@@ -80,7 +81,7 @@ build_overview_ui <- function(id, d) {
 }
 
 # The four review-wide questions: Yes / No / Not sure (the last one: Yes / No / None found).
-# The default answer behaves like the old unchecked box.
+ANSWER_LABELS <- c(yes = "Yes", no = "No", unsure = "Not sure", none = "None found")
 question_labels <- c(
   grey = "Did the search include trial registries and grey literature?",
   pub_bias = "Is there earlier evidence of publication bias for this question?",
@@ -99,9 +100,16 @@ write_answer <- function(flag, true_answer = "yes", default_answer = "unsure") {
   if (isTRUE(as.logical(flag))) true_answer else default_answer
 }
 
-build_question <- function(ns, id, label, third = c("Not sure" = "unsure")) {
-  div(class = "segmented", radioButtons(ns(id), label, inline = TRUE, selected = third[[1]],
-    choices = c("Yes" = "yes", "No" = "no", third)))
+build_question <- function(ns, field) {
+  label <- question_labels[[field]]
+  id <- ns(paste0("q_", field))
+  values <- ANSWER_CHOICES[[field]]
+  hint_id <- paste0(id, "_hint")
+  choice <- tagAppendAttributes(judgement_choice(id, label, values, ANSWER_LABELS[values]),
+                                `aria-describedby` = hint_id)
+  div(class = "segmented mb-2", `data-judgement-area` = NA,
+      div(label, span(id = hint_id, class = "rb-hint ms-2", `data-hint` = field)),
+      div(class = "col-5", choice))
 }
 
 build_why_popover <- function(id) {

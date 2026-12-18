@@ -1,5 +1,18 @@
 # nmatools 0.3.0 (development)
 
+* The `cinema()` app, second UI round (2026-12-18; independent re-score 61 -> 87 of 100). Every
+  judgement uses one input: a row of buttons, with number keys and Enter, in CINeMA and ROB-MEN alike.
+  Domains 1 and 3 need no rule confirmation while the default rule is kept. Indirectness, Imprecision,
+  Heterogeneity and Incoherence open with one button that accepts the rule's suggestions for every
+  comparison; row by row stays available, and changed rows are never overwritten. The Review list
+  follows the domain order (Within-study bias first) with a "Next" button on the current item, and
+  the confidence table appears once the domains are confirmed, with "Accept all suggested". The four
+  review-wide ROB-MEN questions start unanswered. Confirm shows "Calculating..." in the panel. Reference
+  treatment, model and "Small values are" sit on the Data screen. Upload errors name the cause and the
+  fix. Figures: a confidence colour legend, the league table's direction, "Confidence, then P-score
+  (reversed)" in two tiers (High/Moderate, then Low/Very low), and the forest plot uses the shared
+  palette. Fixed: with "Small values are harmful", P-score orders put the worst treatment first.
+  At 900 px the comparison and Confidence columns stay visible and the panel no longer overlaps.
 * The `cinema()` app, UI audit fixes (2026-12-18). Pressing Run when judgements exist now asks first, with
   Cancel, "Save judgements first" and "Run and clear"; the text says which judgements are cleared
   (CINeMA domains and rules) and which stay (Reporting bias, marked to recheck, when the treatments

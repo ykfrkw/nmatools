@@ -1,0 +1,103 @@
+/* Purpose: Keep review controls and figure previews usable at tablet widths.
+   Inputs: Review tables, staged panels and Shiny figure outputs.
+   Outputs: Responsive grid and scroll boundaries.
+   Depends: shell.css, robmen.css and judgement_choice.css. */
+
+/* Keep the original table order. Reserve space for both frozen edges when
+   Tab or the arrow-key handler scrolls a middle button into view. */
+.signal-scroll {
+  --comparison-width: 240px;
+  --confidence-width: 168px;
+  isolation: isolate;
+  scroll-padding: 104px calc(var(--confidence-width) + 4px) 4px calc(var(--comparison-width) + 4px);
+}
+.signal-scroll .signals button { scroll-margin: 0; }
+.signal-scroll .signals th:first-child {
+  min-width: var(--comparison-width);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-right: 1px solid var(--line);
+}
+.signal-scroll .signals tr > :last-child {
+  position: sticky;
+  right: 0;
+  width: var(--confidence-width);
+  min-width: var(--confidence-width);
+  border-left: 1px solid var(--line);
+}
+.signal-scroll .signals tbody th:first-child,
+.signal-scroll .signals tbody td:last-child { background: white; z-index: 4; }
+/* A sticky cell starts its own stacking context; the cell whose tip is open
+   must rise above the sticky cells of the rows below it. */
+.signal-scroll .signals tbody :is(th, td):is(:hover, :focus-within) { z-index: 6; }
+.signal-scroll .signals tbody tr:hover > :is(:first-child, :last-child) { background: var(--panel); }
+.signal-scroll .signals thead th:is(:first-child, :last-child) { z-index: 4; }
+
+/* Keep wide evidence within its own scroll area, including the ROB-MEN
+   sections whose content wrapper otherwise clips overflowing columns. */
+.robmen-staged .rb-content { overflow-x: auto; }
+.robmen-staged .rb-grid th { overflow-wrap: anywhere; }
+
+/* The panel beside the table is its own scroll area, so the sticky Confirm
+   sits at the end of the panel's content instead of floating over the page.
+   The bar's height is reserved through the scroll padding, so a focused
+   judgement button is never left underneath it. */
+.robmen-staged .rb-side {
+  --confirm-bar-height: 72px;
+  isolation: isolate;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  scroll-padding-bottom: var(--confirm-bar-height);
+}
+.robmen-staged .rb-side [role="radio"], .robmen-staged .rb-side :is(input, select) {
+  scroll-margin-bottom: var(--confirm-bar-height);
+}
+
+@media (max-width: 1100px) {
+  .domain-tabs .dom { padding-inline: 6px; }
+  .robmen-staged .rb-cols { gap: 16px; }
+  /* Stacked layout: the table keeps its own box and the panel follows it in
+     normal flow with a gap, so neither can cover the other. */
+  .robmen-staged .rb-main { flex: none; position: relative; isolation: isolate; margin-bottom: 8px; }
+  .robmen-staged .rb-side { position: relative; max-height: none; overflow: visible; margin-top: 8px; }
+  /* Only the table scrolls on its own while a row needs confirmation. The
+     Confirm bar sticks to the bottom of the window and the page keeps room
+     for it, so the buttons above stay reachable. */
+  .robmen-staged .rb-cols:has(.bigconfirm) .rb-main { max-height: 40vh; }
+  html:has(.bigconfirm) { scroll-padding-bottom: 88px; }
+  .domain-staged .ds-ask:not([hidden]), .domain-staged .ds-actions { display: contents; }
+}
+
+.export-centre img {
+  display: block;
+  max-width: 100%;
+  height: auto !important;
+  margin-inline: auto;
+}
+.export-centre .shiny-plot-output img { width: 100% !important; }
+.export-settings > *, .export-settings .shiny-input-container {
+  min-width: 0;
+  width: 100%;
+}
+.export-settings .selectize-input { height: auto; padding-right: 32px; }
+.export-settings .selectize-input .item { white-space: normal; overflow-wrap: anywhere; }
+.export-centre #module_d-league_table_ui :is(th, td) {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+/* Move figure navigation above the preview so Export stays in the first
+   viewport and each pair of settings shares the full preview width. */
+@media (max-width: 1200px) {
+  .export-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 35%);
+    gap: 16px;
+  }
+  .export-layout nav, .export-centre { grid-column: 1; }
+  .export-layout nav .shiny-input-container { width: 100%; margin: 0; }
+  .export-layout nav .shiny-options-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .export-bundle { grid-column: 2; grid-row: 1 / span 2; }
+}

@@ -256,6 +256,8 @@ moduleA_ui <- function(id) {
             uiOutput(ns("step4_rob_map_ui"))
           )
         ),
+        h3("Analysis"),
+        uiOutput(ns("core_settings_ui")),
         uiOutput(ns("settings_summary")),
         uiOutput(ns("run_analysis_ui"))
       )
@@ -266,7 +268,9 @@ moduleA_ui <- function(id) {
   )
 }
 
-# Analysis settings live in the drawer so thresholds have a single home.
+# Thresholds live in the drawer so they have a single home. Reference,
+# model and direction sit on the Data screen (core_settings_ui) and are
+# rendered only there: Shiny input ids must be unique.
 moduleA_settings_ui <- function(id) {
   ns <- NS(id)
   tagList(
@@ -291,7 +295,8 @@ get_default_settings <- function(data_source, treatments) {
 describe_settings <- function(settings) {
   paste0("Reference: ", settings$ref_treatment,
          " · ", if (identical(settings$model_type, "common")) "Common effect" else "Random effects",
-         " · Smaller values are ", settings$small_value_desirable,
+         " · Small values are ",
+         if (identical(settings$small_value_desirable, "undesirable")) "harmful" else "beneficial",
          " · δ = ", settings$delta)
 }
 
@@ -349,20 +354,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
     # ------------------------------------------------------------------
     raw_data <- reactive({
       req(input$file_upload)
-      path <- input$file_upload$datapath
-      ext  <- tools::file_ext(input$file_upload$name)
-      tryCatch({
-        df <- if (tolower(ext) == "csv") {
-          read_csv(path, col_types = cols(), show_col_types = FALSE,
-                   locale = locale(decimal_mark = "."))
-        } else if (tolower(ext) %in% c("xlsx", "xls")) {
-          read_excel(path)
-        } else {
-          stop("Unsupported file type: ", ext)
-        }
-        names(df) <- str_to_lower(str_trim(names(df)))
-        df
-      }, error = function(e) list(error = conditionMessage(e)))
+      read_upload(input$file_upload)
     })
 
     observeEvent(input$file_upload, {
@@ -399,7 +391,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
       if (identical(src, "demo")) return(demo_raw_df())
       if (identical(src, "file")) {
         raw <- raw_data()
-        if (is.list(raw) && !is.null(raw$error)) return(NULL)
+        if (!is.data.frame(raw)) return(NULL)
         return(raw)
       }
       NULL
@@ -800,9 +792,10 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
         } else {
           c(studlab_col, treat_col, n_col, input$col_event %||% "(none)")
         }
+        fields <- c("studlab", "treat", "n", if (ot == "continuous") c("mean", "sd") else "event")
         if (any(req_cols == "(none)")) {
           return(list(data = NULL,
-                      error = "Please map all required columns (*) in the Column Mapping section.",
+                      error = paste("Missing columns:", paste(fields[req_cols == "(none)"], collapse = ", ")),
                       warning = NULL))
         }
 
@@ -816,6 +809,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
         if (!is.null(rob_col)   && rob_col   != "(none)") col_map$rob          <- rob_col
         if (!is.null(indir_col) && indir_col != "(none)") col_map$indirectness <- indir_col
 
+        check_numeric_columns(df, col_map)
         df2 <- apply_col_mapping(df, col_map)
         df2 <- apply_rob_indir_map(df2, rob_vals, indir_vals)
 
@@ -828,9 +822,11 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
         y_col       <- input$col_y       %||% "(none)"
         se_col      <- input$col_se      %||% "(none)"
 
-        if (any(c(studlab_col, t1_col, t2_col, y_col, se_col) == "(none)")) {
+        fields <- c("studlab", "t1", "t2", "y", "se")
+        missing <- c(studlab_col, t1_col, t2_col, y_col, se_col) == "(none)"
+        if (any(missing)) {
           return(list(data = NULL,
-                      error = "Please map all required columns (*) in the Column Mapping section.",
+                      error = paste("Missing columns:", paste(fields[missing], collapse = ", ")),
                       warning = NULL))
         }
 
@@ -839,6 +835,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
         if (!is.null(rob_col)   && rob_col   != "(none)") col_map$rob          <- rob_col
         if (!is.null(indir_col) && indir_col != "(none)") col_map$indirectness <- indir_col
 
+        check_numeric_columns(df, col_map)
         df2 <- apply_col_mapping(df, col_map)
         df2 <- apply_rob_indir_map(df2, rob_vals, indir_vals)
         convert_pairwise(df2)
@@ -869,6 +866,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
           }
         })
 
+        for (arm in arm_maps) check_numeric_columns(df, arm)
         convert_wide(df, ot, em, studlab_col, arm_maps,
                      rob_col, indir_col, rob_vals, indir_vals,
                      get_rob_value_map(rob_vals), get_indir_value_map(indir_vals))
@@ -924,7 +922,10 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
     output$validation_msg <- renderUI({
       req(data_source())
       res <- read_result()
-      if (!is.null(res$error)) return(div(class = "data-error", res$error))
+      if (!is.null(res$error)) {
+        message <- if (data_source() == "file") file_error_message(res$error) else res$error
+        return(div(class = "data-error", role = "alert", message))
+      }
       res$warning
     })
 
@@ -975,12 +976,6 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
       delta_def <- delta_default_for_measure(cur_em, df)
 
       div(class = "settings-grid",
-        selectInput(ns("ref_treatment"), "Reference treatment", all_trts, defaults$reference),
-        selectInput(ns("model_type"), "Model",
-                    c("Random effects" = "random", "Common effect" = "common")),
-        selectInput(ns("small_value_desirable"), "Smaller values are",
-                    c("Desirable" = "desirable", "Undesirable" = "undesirable"),
-                    defaults$smaller_values),
         numericInput(ns("delta"), paste0("Clinically important effect size δ (default ", delta_def, ")"),
                      value = delta_def, step = 0.05, min = 0.01),
         numericInput(ns("sens_inf_thresh"),
@@ -990,12 +985,29 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
     })
     outputOptions(output, "nma_settings_ui", suspendWhenHidden = FALSE)
 
+    output$core_settings_ui <- renderUI({
+      res <- read_result()
+      if (is.null(res$data)) return(NULL)
+
+      all_trts <- sort(unique(c(res$data$t1, res$data$t2)))
+      defaults <- get_default_settings(data_source(), all_trts)
+      div(class = "settings-grid core-settings",
+        selectInput(ns("ref_treatment"), "Reference treatment", all_trts, defaults$reference),
+        selectInput(ns("model_type"), "Model",
+                    c("Random effects" = "random", "Common effect" = "common")),
+        selectInput(ns("small_value_desirable"), "Small values are",
+                    c("Beneficial" = "desirable", "Harmful" = "undesirable"),
+                    defaults$smaller_values)
+      )
+    })
+    outputOptions(output, "core_settings_ui", suspendWhenHidden = FALSE)
+
     output$settings_summary <- renderUI({
       req(read_result()$data)
       div(class = "data-row settings-summary",
         span(describe_settings(nma_settings())),
         tags$button(type = "button", class = "review-link", `data-opens-drawer` = NA,
-                    onclick = "openDrawer(this)", "Change in Advanced settings"))
+                    onclick = "openDrawer(this)", "More in Advanced settings"))
     })
 
     # Update delta default when effect measure changes (per-measure rules,
