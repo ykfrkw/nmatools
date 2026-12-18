@@ -94,7 +94,6 @@ source("modules/module_B_cinema.R",     encoding = "UTF-8")
 source("modules/module_C_robmen.R",     encoding = "UTF-8")
 source("modules/module_D_dashboard.R",  encoding = "UTF-8")
 source("modules/_stages.R", encoding = "UTF-8")
-
 ui <- fluidPage(
   theme = nma_theme, lang = "en", title = "nmatools",
   tags$head(
@@ -104,6 +103,7 @@ ui <- fluidPage(
     lapply(c("staged_common.js", "robmen_view.js", "robmen.js"),
            function(asset) tags$script(src = versioned_asset(asset))),
     tags$link(rel = "stylesheet", href = versioned_asset("judgement_choice.css")),
+    tags$link(rel = "stylesheet", href = versioned_asset("responsive.css")),
     tags$script(src = versioned_asset("judgement_choice.js")),
     tags$script(src = versioned_asset("domain_staged_panel.js")),
     tags$script(src = versioned_asset("domain_staged.js"))
