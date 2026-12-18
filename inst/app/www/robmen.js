@@ -28,7 +28,6 @@
     var rows = rowsOf(step);
     return rows.filter(function (r) { return r.is_closer; }).concat(rows.filter(function (r) { return !r.is_closer; }));
   };
-
   var withinOf = function (row, d) {
     if (row.group === "C") return "";
     if (row.missing_k <= 0 || d.q1 === "no") return NO;
@@ -62,7 +61,6 @@
     if (stepOf(row) === 1) return d.across !== row.across_suggest || d.overall !== suggestedOverall(row, d);
     return d.contrib !== row.contrib_suggest || d.sse !== row.sse_suggest || d.final !== suggestedFinal(row, d);
   };
-
   function view() {
     return window.robmenView(root, data, current, funnels, openHelp, select, stepOf,
                              { withinOf, suggestedOverall, suggestedFinal, isChanged });
@@ -79,7 +77,6 @@
     var target = focusSelector && panel.querySelector(focusSelector);
     if (target) target.focus({ preventScroll: true });
   };
-
   var reveal = common.reveal;
   const focusChoice = key => '[data-key="' + key + '"] [tabindex="0"]';
   function firstQuestion(row) {
@@ -100,7 +97,6 @@
     renderPanel(focusChoice(askDirection ? "q2" : key));
     if (askDirection) reveal(side().querySelector("fieldset[data-reveal]"));
   }
-
   var bindPanel = function (row, d) {
     var panel = side();
     panel.querySelectorAll("details.help").forEach(function (el) {
@@ -122,7 +118,6 @@
                               n_sr: panel.querySelector("#rb-f-nsr").value, nonce: Date.now() });
     });
   };
-
   var confirmRow = function (row, d) {
     if (isChanged(row, d) && !String(d.reason || "").trim()) {
       side().querySelector("#rb-f-warn").hidden = false;
@@ -146,7 +141,6 @@
       common.setCalculating(side(), false);
     }, CONFIRM_RETRY_MS);
   };
-
   var setOpen = function (step, isOpen, animate) {
     var section = root.querySelector('.rb-stage[data-step="' + step + '"]');
     var wasOpen = !section.classList.contains("locked");

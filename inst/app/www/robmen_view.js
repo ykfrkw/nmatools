@@ -48,7 +48,6 @@ window.robmenView = function (root, data, current, funnels, openHelp, select, st
     return '<span class="pill ' + tone(value) + '">' + esc(label || shortLabel(value)) + "</span>";
   };
   var help = function (key, label) { return common.help(key, label, HELP[key], openHelp[key]); };
-
   const slot = key => '<div data-slot="' + key + '"></div>';
   function choiceField(key, suggestion, label, labelOf = shortLabel) {
     return '<div class="mini">' + esc(label) + " (suggested: " + esc(labelOf(suggestion)) +
