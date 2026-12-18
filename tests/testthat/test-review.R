@@ -66,14 +66,28 @@ test_that("the right panel shows the evidence of the selected row in every domai
   })
 })
 
-test_that("interval zones exclude boundaries touched only at an endpoint", {
-  expect_equal(map_interval(0, c(-1, 1), 1)$ci$zones, 2L)
-  expect_equal(map_interval(-1, c(-2, 0), 1)$ci$zones, 1:2)
+test_that("the shaded band is the same on every row and reaches past both thresholds", {
   plot <- map_interval(1, c(0, 2), 1, c(-3, 3))
-  expect_equal(plot$ci$zones, 2:3)
-  expect_equal(plot$prediction$zones, 1:3)
   expect_equal(plot$point, plot$cuts[2])
+  band_end <- plot$band$left + plot$band$width
+  expect_lt(plot$band$left, plot$cuts[1])
+  expect_gt(band_end, plot$cuts[2])
+  # Thresholds keep room from the track edges even when the interval is narrow.
+  narrow <- map_interval(0, c(-0.1, 0.1), 1)
+  expect_gt(narrow$cuts[1], 10)
+  expect_lt(narrow$cuts[2], 90)
   expect_null(map_interval(0, c(NA, 1), 1))
+  # A shared axis puts the band at the same place on rows with different intervals.
+  rows <- list(list(point = 0, ci = c(-0.2, 0.2), threshold = 1),
+               list(point = 2, ci = c(1, 4), threshold = 1))
+  axis <- get_shared_axis(rows)
+  first <- map_interval(0, c(-0.2, 0.2), 1, axis = axis)
+  second <- map_interval(2, c(1, 4), 1, axis = axis)
+  expect_equal(first$band, second$band)
+  expect_equal(first$cuts, second$cuts)
+  # A prediction interval wider than the shared axis is cut at the track edges.
+  wide <- map_interval(0, c(-0.2, 0.2), 1, c(-50, 50), axis = axis)
+  expect_equal(c(wide$prediction$left, wide$prediction$left + wide$prediction$width), c(0, 100))
 })
 
 test_that("the panel defers calculations and each Run starts with an empty cache", {

@@ -232,9 +232,8 @@ button, .btn-sm, .btn-xs, .btn-icon, .icon-button,
 .interval-row { display: grid; grid-template-columns: 24px 1fr; align-items: center; gap: 8px; }
 .interval-track { position: relative; height: 32px; background: white; }
 .interval-track > div { position: absolute; }
-.interval-track .zone { height: 100%; border-left: 1px dashed var(--sub); }
-.interval-track .zone:first-child { border: 0; }
-.interval-track .crossed { background: var(--pale); }
+.interval-track .interval-band { top: 0; height: 100%; background: var(--pale); }
+.interval-track .interval-cut { top: 0; height: 100%; border-left: 1px dashed var(--sub); }
 .interval-line { top: 50%; transform: translateY(-50%); border-top: 2px solid var(--primary); }
 .interval-point {
   top: 50%; transform: translate(-50%, -50%); width: 8px; height: 8px;
@@ -363,6 +362,8 @@ html.nma-busy .recalculating { opacity: 0.35; }
 .overview-table .interval-cell { min-width: 220px; width: 30%; }
 .overview-table .interval-chart { margin: 0; }
 .overview-table .interval-track { height: 20px; }
+/* Table cells of the domain screens: keep the chart wide enough to read the band and thresholds. */
+td > .interval-chart, td > .compare-chart { min-width: 200px; }
 
 .export-layout {
   display: grid;

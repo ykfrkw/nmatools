@@ -87,31 +87,53 @@ cache_comparisons <- function(calculate) {
   }
 }
 
-map_interval <- function(point, ci, threshold, prediction = NULL) {
+# The shaded band runs a little past both thresholds and is the same on every
+# row, so the eye compares lines against one fixed band. The axis also leaves
+# room beyond the band so the dashed threshold lines never sit on the edge.
+INTERVAL_BAND_PAD <- 0.35   # share of the threshold gap added beyond each threshold
+
+get_interval_band <- function(threshold) {
+  c(-threshold, threshold) * (1 + 2 * INTERVAL_BAND_PAD)
+}
+
+# One axis for every row of a table, so the band and thresholds line up down the column.
+get_shared_axis <- function(evidence) {
+  values <- unlist(lapply(evidence, function(e) {
+    if (is.null(e$threshold) || !is.finite(e$threshold)) return(NULL)
+    # Prediction intervals are left out: a very wide one would squeeze the
+    # thresholds into the middle. Lines past the axis are cut at the edge.
+    c(e$point, e$ci, get_interval_band(e$threshold))
+  }))
+  values <- values[is.finite(values)]
+  if (length(values) < 2) NULL else range(values)
+}
+
+map_interval <- function(point, ci, threshold, prediction = NULL, axis = NULL) {
   if (!all(is.finite(c(point, ci, threshold))) || threshold <= 0) return(NULL)
   if (!all(is.finite(prediction))) prediction <- NULL
   cuts <- c(-threshold, threshold)
-  limits <- range(point, ci, cuts, prediction)
+  band <- get_interval_band(threshold)
+  limits <- if (length(axis) == 2) axis else range(point, ci, band, prediction)
   position <- function(x) 4 + 92 * (x - limits[1]) / diff(limits)
   map_line <- function(x) {
-    list(left = position(x[1]), width = diff(position(x)),
-         zones = which(x[1] < c(cuts, Inf) & x[2] > c(-Inf, cuts)))
+    ends <- pmin(pmax(position(x), 0), 100)
+    list(left = ends[1], width = diff(ends))
   }
-  list(point = position(point), cuts = position(cuts), ci = map_line(ci),
-       prediction = if (length(prediction)) map_line(prediction))
+  band_edges <- position(band)
+  list(point = position(point), cuts = position(cuts),
+       band = list(left = band_edges[1], width = diff(band_edges)),
+       ci = map_line(ci), prediction = if (length(prediction)) map_line(prediction))
 }
 
 build_interval_chart <- function(e, predict) {
-  plot <- map_interval(e$point, e$ci, e$threshold, if (predict) e$pi_bounds)
+  plot <- map_interval(e$point, e$ci, e$threshold, if (predict) e$pi_bounds, e$axis)
   if (is.null(plot)) return(NULL)
   draw_line <- function(label, line, point = NULL) {
-    edges <- c(0, plot$cuts, 100)
     div(class = "interval-row", span(label),
       div(class = "interval-track",
-        lapply(1:3, function(i) {
-          div(class = if (i %in% line$zones) "zone crossed" else "zone",
-              style = sprintf("left:%f%%;width:%f%%", edges[i], diff(edges)[i]))
-        }),
+        div(class = "interval-band",
+            style = sprintf("left:%f%%;width:%f%%", plot$band$left, plot$band$width)),
+        lapply(plot$cuts, function(cut) div(class = "interval-cut", style = sprintf("left:%f%%", cut))),
         div(class = "interval-line",
             style = sprintf("left:%f%%;width:%f%%", line$left, line$width)),
         if (!is.null(point))
