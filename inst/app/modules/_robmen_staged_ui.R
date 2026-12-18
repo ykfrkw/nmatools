@@ -17,13 +17,6 @@ build_stage_section <- function(step, title, lock_text) {
 moduleC_staged_ui <- function(id) {
   ns <- NS(id)
   div(class = "robmen-staged", id = ns("staged"),
-    div(class = "rb-tools",
-      downloadButton(ns("staged_save"), "Save judgements", class = "btn-default btn-sm"),
-      div(class = "rb-load", fileInput(ns("staged_load"), NULL, accept = c(".json", "application/json"),
-                                       buttonLabel = "Load judgements…",
-                                       placeholder = "Review file (.json)")),
-      span(class = "rb-tools-note",
-           "The file keeps every answer, reason, status and time. Load it later to continue.")),
     div(class = "rb-cols",
       div(class = "rb-main",
         tags$section(class = "rb-stage", `data-step` = "0",

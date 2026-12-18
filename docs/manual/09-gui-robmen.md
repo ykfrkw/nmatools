@@ -291,15 +291,17 @@ step 1 row, every step 2 row, and **Next**. There is no "confirm all" button.
 
 ### 9.4.4 Saving and resuming
 
-**Save judgements** downloads a JSON file
-(`nmatools-review-<date>.json`) with the four answers and every row's answers,
-reasons, status and time stamps. **Load judgements…** reads such a file after
-the same data have been run: confirmed rows come back as they were saved. Rows
-that do not match the current data (for example a treatment that is not in the
-network) are not loaded and are listed in a dialog. The file format has a
-section per CINeMA domain so that other domains can be added later; at present
-it holds the Reporting bias domain only. Running a different network clears
-the ROB-MEN judgements.
+**Save judgements** and **Load judgements…** sit above every Review screen and
+cover the whole review in one file (see [Chapter 8](08-gui-cinema-domains.md#87-saving-and-resuming)).
+**Save judgements** downloads a JSON file (`nmatools-review-<date>.json`) with
+the four answers and every row's answers, reasons, status and time stamps,
+together with the judgements of the other domains and Confidence. **Load
+judgements…** reads such a file after the same data have been run: confirmed
+rows come back as they were saved. Rows that do not match the current data (for
+example a treatment that is not in the network) are not loaded and are listed
+in a dialog. Files saved before the other domains were added (version 1, with
+Reporting bias only) still load. Running a different network clears the
+ROB-MEN judgements.
 
 ---
 

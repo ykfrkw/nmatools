@@ -2333,6 +2333,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
 
     return(list(
       staged_progress = staged_progress,
+      review_file = staged$file,
       robmen_results = robmen_results,
       pairwise_table = pairwise_table,
       review_state = review_state,

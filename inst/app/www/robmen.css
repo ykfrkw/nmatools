@@ -1,5 +1,7 @@
-/* Purpose: the staged Reporting bias (ROB-MEN) screen and the domain tabs above every overview.
-   Inputs: none. Outputs: styles for _robmen_staged_ui.R, _domain_tabs.R and robmen.js.
+/* Purpose: the staged review screens (Reporting bias and, with .domain-staged, the other domains and
+   Confidence), the review-file tools and the domain tabs above every overview.
+   Inputs: none. Outputs: styles for _robmen_staged_ui.R, _domain_staged_ui.R, _domain_tabs.R,
+   robmen.js and domain_staged.js.
    Depends: shell.css tokens (--panel, --pale, --ink, --sub, --primary, --line, --radius);
    judgement colours follow docs/DESIGN.md (AA values). */
 .robmen-staged, .domain-tabs, .load-skipped {
@@ -113,6 +115,15 @@
 .robmen-staged .rb-side img, .robmen-staged .rb-side svg { display: block; max-width: 100%; height: auto; margin: 8px 0 4px; }
 .robmen-staged ol.guide { padding-left: 20px; margin: 0 0 8px; }
 .robmen-staged ol.guide li { margin: 4px 0; }
+
+/* other domains: the evidence of the selected row sits between its name and the question */
+.domain-staged .ds-evidence { border-top: 1px solid var(--line); margin: 8px 0; padding-top: 8px; font-size: 13px; }
+.domain-staged .ds-evidence h3 { font-size: 13px; font-weight: 600; color: var(--sub); margin: 8px 0 2px; }
+.domain-staged .ds-evidence p { margin: 0 0 4px; }
+.domain-staged .rb-stage .overview-rule { margin: 0 0 8px; }
+.domain-staged table.rb-grid td .shares { width: 140px; max-width: 100%; }
+.domain-staged table.rb-grid td p { margin: 2px 0 0; font-size: 12px; color: var(--sub); }
+.review-file .rb-tools { margin: 0 0 12px; }
 
 @media (max-width: 1100px) {
   .robmen-staged .rb-cols { flex-direction: column; }

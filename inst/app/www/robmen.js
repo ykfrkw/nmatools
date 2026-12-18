@@ -4,13 +4,11 @@
    only Enter.
    Inputs: the "robmenStaged" message from _robmen_staged_server.R (rows, suggestions, records, progress).
    Outputs: Shiny events <ns>staged_answers, <ns>staged_confirm, <ns>staged_counts and the next-domain event.
-   Depends: robmen.css, _robmen_staged_ui.R markup, Shiny. */
+   Depends: staged_common.js (window.NmaStaged), robmen.css, _robmen_staged_ui.R markup, Shiny. */
 (function () {
   "use strict";
   var NO = "No bias detected", SUS = "Suspected bias favouring ";
-  var DONE = ["ok", "changed"];
-  var STATUS = { todo: ["○", "Not confirmed"], ok: ["✓", "Confirmed"], changed: ["✎", "Confirmed with a change"],
-                 recheck: ["!", "Check again: an earlier judgement changed"] };
+  var common = window.NmaStaged;
   var HELP = {
     within: "Some studies we found measured this outcome but did not report it. If results were left out because " +
       "they looked unfavourable, the reported results are biased (the ROB-ME approach). If the missing studies are " +
@@ -30,19 +28,15 @@
       "rating: low risk = No concerns, some concerns = Some concerns, high risk = Major concerns.",
     overall: "Either part suspected of bias carries its direction; otherwise the across-study judgement decides."
   };
-  var isReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var isReduced = common.isReduced;
   var data = null, root = null, current = null, drafts = {}, openHelp = {}, pending = null, opened = null;
   var editingAnswers = false, wasAnswered = null;
   // Sent in their own messages so the row payload stays small.
   var funnels = {}, nextDomain = null;
 
-  var esc = function (text) {
-    return String(text === null || text === undefined ? "" : text).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  };
+  var esc = common.esc;
   var send = function (name, value) { Shiny.setInputValue(data.ns + name, value, { priority: "event" }); };
-  var isDone = function (status) { return DONE.indexOf(status) >= 0; };
+  var isDone = common.isDone;
   var rowsOf = function (step) { return step === 1 ? data.pairs : data.estimates; };
   var find = function (id) {
     var all = data.pairs.concat(data.estimates);
@@ -73,11 +67,7 @@
   var pill = function (value, label) {
     return '<span class="pill ' + tone(value) + '">' + esc(label || shortLabel(value)) + "</span>";
   };
-  var help = function (key, label) {
-    return '<details class="help" data-help="' + key + '"' + (openHelp[key] ? " open" : "") + ">" +
-      '<summary aria-label="About ' + esc(label) + '">?</summary><div class="helpbody"><p>' + esc(HELP[key]) +
-      "</p></div></details>";
-  };
+  var help = function (key, label) { return common.help(key, label, HELP[key], openHelp[key]); };
 
   // ---------- drafts: the panel's working copy of one row ----------
   var withinOf = function (row, d) {
@@ -268,13 +258,7 @@
     if (target) target.focus({ preventScroll: true });
   };
 
-  var reveal = function (element) {
-    if (!element) return;
-    element.hidden = false;
-    if (isReduced || !element.animate) return;
-    element.animate([{ height: "0px", opacity: 0 }, { height: element.scrollHeight + "px", opacity: 1 }],
-                    { duration: 400, easing: "ease-out" });
-  };
+  var reveal = common.reveal;
 
   var firstQuestion = function (row, d) {
     if (stepOf(row) === 1 && row.group !== "C" && row.missing_k > 0) {
@@ -362,10 +346,7 @@
   };
 
   // ---------- tables ----------
-  var statusCell = function (status) {
-    return '<td class="status"><span class="sym" aria-hidden="true">' + STATUS[status][0] + '</span><span class="sr">' +
-      STATUS[status][1] + "</span></td>";
-  };
+  var statusCell = common.statusCell;
   var shown = function (value, isSuggestion, label) {
     if (value === null || value === undefined) return '<span class="sub">To answer</span>';
     return isSuggestion ? '<span class="sub">' + esc(label || shortLabel(value)) + "</span>" : pill(value, label);

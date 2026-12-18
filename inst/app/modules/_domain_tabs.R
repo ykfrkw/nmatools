@@ -3,9 +3,10 @@
 # =============================================================================
 # Purpose: show where the person is, which domains are done and how much is
 #          left in each, and which domain comes next.
-# Inputs:  the Review queue (_queue.R) and the ROB-MEN staged progress.
+# Inputs:  the staged domain summaries (_domain_staged.R) and the ROB-MEN
+#          staged progress.
 # Outputs: a data.frame of tab states and Shiny tags.
-# Depends: _queue.R (queue kinds R4-R7)
+# Depends: _domain_staged.R (summarise_domain)
 
 domain_tab_labels <- c("1 Within-study bias", "2 Reporting bias · ROB-MEN", "3 Indirectness",
                        "4 Imprecision", "5 Heterogeneity", "6 Incoherence", "Confidence")
@@ -17,24 +18,32 @@ count_reporting_left <- function(progress) {
                progress$n_estimates - progress$estimates_done)
 }
 
-get_domain_progress <- function(queue, progress) {
-  in_queue <- function(kind) {
-    if (!kind %in% queue$kind) 0L else as.integer(queue$n[queue$kind == kind][1])
+# `summaries`: summarise_domain() results named by domain ("1", "3"-"7");
+# `progress`: the staged ROB-MEN progress.
+get_domain_progress <- function(summaries, progress) {
+  left <- integer(7)
+  done <- integer(7)
+  total <- integer(7)
+  for (d in c(1L, 3:7)) {
+    summary <- summaries[[as.character(d)]]
+    if (is.null(summary)) { left[d] <- NA_integer_; next }
+    left[d] <- summary$left
+    done[d] <- summary$done
+    total[d] <- summary$n
   }
-  left <- c(in_queue("R6"), count_reporting_left(progress), in_queue("R7"),
-            rep(in_queue("R4"), 3), in_queue("R5"))
-  is_done <- !is.na(left) & left == 0
-  status <- ifelse(is_done, "✓ done", paste(left, "left"))
+  left[2] <- count_reporting_left(progress)
   if (!is.null(progress)) {
-    total <- progress$n_pairs + progress$n_estimates
-    status[2] <- if (is_done[2]) "✓ done" else
-      sprintf("%d of %d confirmed", progress$pairs_done + progress$estimates_done, total)
+    done[2] <- progress$pairs_done + progress$estimates_done
+    total[2] <- progress$n_pairs + progress$n_estimates
   }
+  is_done <- !is.na(left) & left == 0
+  status <- ifelse(is_done, "✓ done", sprintf("%d of %d confirmed", done, total))
+  status[is.na(left)] <- ""
   data.frame(domain = 1:7, label = domain_tab_labels, status = status, is_done = is_done,
              stringsAsFactors = FALSE)
 }
 
-# Domains in the order the review steps visit them (queue R1/R3, R6, R7, R4), so
+# Domains in the order the review steps visit them (queue R1/R3, R6, R7, R4, R8, R9), so
 # "Next" names the same screen the step-by-step review opens next.
 DOMAIN_STEP_ORDER <- c(2L, 1L, 3L, 4L, 5L, 6L)
 

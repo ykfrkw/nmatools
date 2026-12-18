@@ -2,105 +2,86 @@ suppressPackageStartupMessages(library(shiny))
 app_dir <- testthat::test_path("..", "..", "inst", "app")
 if (!dir.exists(app_dir)) app_dir <- system.file("app", package = "nmatools")
 for (file in c("utils.R", "_decisions.R", "_review.R", "_overview.R", "_reporting_ratings.R",
-               "_queue.R", "_stages.R")) {
+               "_queue.R", "_stages.R", "_robmen_staged.R", "_robmen_staged_rows.R",
+               "_review_file.R", "_robmen_staged_ui.R", "_domain_staged.R",
+               "_domain_staged_ui.R", "_domain_tabs.R")) {
   source(file.path(app_dir, "modules", file), local = TRUE, encoding = "UTF-8")
 }
 
 comparisons <- c("A vs B", "A vs C", "B vs C")
 
+summary_of <- function(n, done = 0L, is_rule_pending = FALSE) {
+  status <- c(rep("ok", done), rep("todo", n - done))
+  summarise_domain(status, is_rule_pending)
+}
+open_summaries <- list(`1` = summary_of(3, is_rule_pending = TRUE), `3` = summary_of(3, 3),
+                       `4` = summary_of(3, 1), `5` = summary_of(3, 3), `6` = summary_of(3, 3),
+                       `7` = summary_of(3))
+
 test_that("every unresolved condition adds exactly one queue item", {
-  queue <- build_review_queue(FALSE, FALSE, c("A vs C", "B vs C"), FALSE, comparisons, comparisons)
-  expect_equal(queue$kind, c("R1", "R3", "R4", "R5"))
-  expect_equal(queue$n, c(1, 2, 1, 3))
+  queue <- build_review_queue(FALSE, c("A vs C", "B vs C"), open_summaries)
+  expect_equal(queue$kind, c("R1", "R3", "R6", "R4", "R5"))
+  expect_equal(queue$n, c(1, 2, 4, 2, 3))
   expect_true(all(nchar(queue$label) <= 90))
   expect_equal(queue$label[2], "Check the reporting bias ratings for 2 comparisons.")
-  expect_match(queue$label[4], "3 comparisons")
+  expect_equal(queue$label[3], "Within-study bias: confirm the rule, then 3 comparisons.")
+  expect_equal(queue$label[4], "Imprecision: confirm 2 comparisons.")
   expect_equal(queue$target,
-               c("overview/2/reporting", "overview/2/ratings", "overview/4/delta",
-                 "detail/1/7"))
-  expect_equal(nrow(build_review_queue(TRUE, TRUE, character(), TRUE, character(), comparisons)), 0)
-  none <- build_review_queue(TRUE, TRUE, character(), TRUE, character(), comparisons)
+               c("overview/2/reporting", "overview/2/ratings", "overview/1", "overview/4",
+                 "overview/7"))
+  done <- lapply(open_summaries, function(x) summary_of(3, 3))
+  none <- build_review_queue(TRUE, character(), done)
+  expect_equal(nrow(none), 0)
   expect_named(none, queue_columns)
 })
 
 test_that("items disappear one by one and plural labels follow the count", {
-  only_one <- build_review_queue(TRUE, TRUE, "B vs C", TRUE, "A vs B", comparisons)
+  summaries <- lapply(open_summaries, function(x) summary_of(3, 3))
+  summaries$`7` <- summary_of(3, 2)
+  only_one <- build_review_queue(TRUE, "B vs C", summaries)
   expect_equal(only_one$kind, c("R3", "R5"))
   expect_match(only_one$label, "1 comparison\\.")
-  expect_equal(only_one$target, c("overview/2/ratings", "detail/1/7"))
-  expect_equal(build_review_queue(FALSE, TRUE, character(), TRUE, character(), comparisons)$kind,
-               "R1")
-  expect_equal(build_review_queue(TRUE, FALSE, character(), TRUE, character(), comparisons)$kind,
-               "R1")
-  expect_equal(build_review_queue(TRUE, TRUE, character(), FALSE, character(), comparisons)$kind,
-               "R4")
+  expect_equal(only_one$target, c("overview/2/ratings", "overview/7"))
+  expect_equal(build_review_queue(FALSE, character(), summaries[-6])$kind, "R1")
 })
 
-test_that("unconfirmed risk of bias and indirectness rules each add one item", {
-  queue <- build_review_queue(TRUE, TRUE, character(), TRUE, character(), comparisons,
-                              d1_rule_pending = TRUE, d3_rule_pending = TRUE)
-  expect_equal(queue$kind, c("R6", "R7"))
-  expect_equal(queue$target, c("overview/1", "overview/3"))
-  expect_true(all(nchar(queue$label) <= 90))
-  expect_equal(build_review_queue(TRUE, TRUE, character(), TRUE, character(), comparisons,
-                                  d3_rule_pending = TRUE)$kind, "R7")
+test_that("every staged domain has one queue kind, in the order of the domain tabs", {
+  kinds <- unname(DOMAIN_QUEUE_KINDS[as.character(DOMAIN_STEP_ORDER[-1])])
+  expect_equal(kinds, c("R6", "R7", "R4", "R8", "R9"))
+  expect_equal(names(queue_titles), c("R1", "R3", "R6", "R7", "R4", "R8", "R9", "R5"))
 })
 
-test_that("imprecision, heterogeneity and incoherence each show the shared effect size", {
-  for (d in 4:6) {
+test_that("every domain screen is staged: rule or shared facts, rows, right panel", {
+  for (d in c(1, 3:7)) {
     html <- as.character(build_overview_ui("m", d))
-    expect_match(html, paste0("m-delta_note_d", d))
-    expect_match(html, "Apply to all comparisons")
-    expect_no_match(html, "btn-primary")
+    expect_match(html, paste0("m-staged_d", d))
+    expect_match(html, "rb-side")
+    expect_match(html, paste0("m-staged_evidence_d", d))
+    expect_no_match(html, "Apply to all comparisons")
+    expect_no_match(html, "<input[^>]*delta")
+    expect_equal(grepl("Confirm the rule and start", html), d %in% c(1, 3))
+    expect_equal(grepl(paste0("m-delta_note_d", d), html), d %in% 4:6)
   }
+  expect_match(as.character(build_overview_ui("m", 1)), "m-d1_judgement")
+  expect_match(as.character(build_overview_ui("m", 3)), "m-d3_agg_rule")
 })
 
-test_that("targets parse and a cell opened from an overview returns to it", {
-  expect_equal(parse_target("detail/2/7"), list(view = "detail", row = 2L, domain = 7L))
-  expect_equal(parse_target("overview/4/delta"),
-               list(view = "overview", domain = 4L, field = "delta"))
-  expect_null(parse_target("overview/2")$field)
-  expect_equal(confirm_destination("d4"), "d4")
-  expect_equal(confirm_destination("table"), "table")
-  expect_equal(confirm_destination(NULL), "table")
-  expect_equal(confirm_destination("detail"), "table")
+test_that("targets parse to the domain screen", {
+  expect_equal(parse_target("overview/4"), list(view = "overview", domain = 4L, field = NULL))
+  expect_equal(parse_target("overview/2/ratings")$field, "ratings")
 })
 
-test_that("open marks cover unconfirmed reporting bias and unconfirmed confidence", {
-  marks <- get_open_marks(comparisons, "A vs C", c("A vs B", "A vs C"))
+test_that("open marks follow the comparisons that still need a person in each domain", {
+  open <- list("A vs B", "A vs C", character(), character(), character(), character(),
+               c("A vs B", "A vs C"))
+  marks <- get_open_marks(comparisons, open)
+  expect_equal(which(marks[, 1]), 1)
   expect_equal(which(marks[, 2]), 2)
   expect_equal(which(marks[, 7]), 1:2)
-  expect_false(any(marks[, c(1, 3:6)]))
+  expect_false(any(marks[, 3:6]))
 })
 
-test_that("accepting suggestions logs one row per comparison and confirms them", {
-  confirmed <- add_confirmed(new_confirmed(), 7, "A vs B")
-  expect_identical(add_confirmed(confirmed, 7, "A vs B"), confirmed)
-  accepted <- accept_suggestions(confirmed, new_decision_log(), comparisons[2:3],
-                                 c("Low", "High"), "2026-12-16T00:00:00Z")
-  expect_equal(nrow(accepted$log), 2)
-  expect_equal(accepted$log$action, rep("Accepted suggestion", 2))
-  expect_equal(accepted$log$final, c("Low", "High"))
-  expect_true(all(has_confirmed(accepted$confirmed, 7, comparisons)))
-  expect_false(any(has_confirmed(accepted$confirmed, 2, comparisons)))
-  empty <- accept_suggestions(confirmed, new_decision_log(), character(), character(), "t")
-  expect_equal(nrow(empty$log), 0)
-})
-
-test_that("confirming reporting bias ratings logs one row per comparison", {
-  accepted <- accept_suggestions(new_confirmed(), new_decision_log(), comparisons,
-                                 rep("No concerns", 3), "t", domain = 2,
-                                 item = "D2: Reporting bias")
-  expect_equal(nrow(accepted$log), 3)
-  expect_equal(accepted$log$item, rep("D2: Reporting bias", 3))
-  expect_true(all(has_confirmed(accepted$confirmed, 2, comparisons)))
-  expect_false(any(has_confirmed(accepted$confirmed, 7, comparisons)))
-  both <- add_confirmed(accepted$confirmed, 7, "A vs B")
-  expect_equal(nrow(drop_confirmed(both, 2)), 1)
-  expect_true(has_confirmed(drop_confirmed(both, 2), 7, "A vs B"))
-})
-
-test_that("the ratings block lists each comparison and the threshold sensitivity", {
+test_that("the ROB-MEN texts name each comparison and the threshold sensitivity", {
   robmen <- data.frame(comparison = c("B vs A", "A vs C"), evidence_type = c("mixed", "indirect"),
     pct_biased_fav_t1 = c(20, 0), pct_biased_fav_t2 = c(0, 0),
     contribution_eval = c("Substantial contribution from bias \u2013 favouring one treatment",
@@ -119,25 +100,6 @@ test_that("the ratings block lists each comparison and the threshold sensitivity
   expect_equal(rating_rows$is_sse_suggested, c(TRUE, FALSE))
   expect_equal(describe_sensitivity(c(`10` = 2L, `20` = 1L)),
                "At 10 pp: 2 ratings change · At 20 pp: 1 rating changes.")
-
-  rows <- data.frame(comparison = c("A vs B", "A vs C"),
-                     reporting_bias = c("Some concerns", "No concerns"))
-  evidence <- list(list(auto = rep("Some concerns", 7)), list(auto = rep("No concerns", 7)))
-  open <- get_open_marks(rows$comparison, "A vs B", character())
-  html <- as.character(build_overview_body(NS("m"), 2, rows, evidence, open,
-    ratings = list(rows = rating_rows, changes = c(`10` = 0L, `20` = 1L), n_provisional = 1L)))
-  expect_match(html, "Ratings for each comparison")
-  expect_match(html, "At 10 pp: 0 ratings change · At 20 pp: 1 rating changes.", fixed = TRUE)
-  expect_match(html, "1 comparison rest on a provisional")
-  expect_equal(lengths(regmatches(html, gregexpr("Suggested", html))), 3)
-  expect_match(html, "m-confirm_ratings")
-  expect_match(html, "Confirm reporting bias")
-  expect_no_match(html, "btn-primary")
-  expect_equal(lengths(regmatches(html, gregexpr("open-mark", html))), 1)
-  closed <- get_open_marks(rows$comparison, character(), character())
-  done <- as.character(build_overview_body(NS("m"), 2, rows, evidence, closed))
-  expect_no_match(done, "m-confirm_ratings")
-  expect_match(done, "All ratings confirmed.")
 })
 
 test_that("the Review stage shows the open count only once it is unlocked", {
@@ -154,7 +116,7 @@ test_that("the Review stage shows the open count only once it is unlocked", {
                "done\"[^>]*>\\s*✓\\s*Review")
 })
 
-test_that("the first Run builds the queue, and Accept all suggested can be undone", {
+test_that("the first Run builds the queue, and every domain is confirmed row by row", {
   withr::local_dir(app_dir)
   suppressPackageStartupMessages(source("app.R", local = TRUE, encoding = "UTF-8"))
   shiny::testServer(make_server(), {
@@ -164,70 +126,52 @@ test_that("the first Run builds the queue, and Accept all suggested can be undon
     for (i in 1:3) session$flushReact()
     session$elapse(500)
     queue <- cinema_b$review_queue()
-    expect_true(all(c("R1", "R4", "R5", "R6", "R7") %in% queue$kind))
+    expect_equal(queue$kind, c("R1", "R3", "R6", "R7", "R4", "R8", "R9", "R5"))
     expect_equal(queue$n[queue$kind == "R5"], 3)
+    expect_equal(queue$n[queue$kind == "R6"], 4)
     expect_match(paste(output$steps$html, collapse = ""), sprintf("Review · %d left", nrow(queue)))
     expect_match(output[["module_b-queue"]]$html, "Needs your judgement")
     expect_match(output[["module_b-queue"]]$html, "Next: Missing-evidence answers")
-    expect_match(output[["module_b-signals"]]$html, "Accept all suggested")
+    expect_no_match(output[["module_b-signals"]]$html, "Accept all")
     expect_match(output[["module_b-signals"]]$html, "Needs your judgement")
-
-    html <- function(d) paste(output[[paste0("module_b-ov", d)]]$html, collapse = "")
-    expect_match(html(1), "Contribution by risk of bias")
     expect_match(output[["module_b-tabs_d2"]]$html, "0 of 6 confirmed")
-    expect_match(html(3), "Contribution by indirectness")
-    expect_match(html(5), "Estimate \\(95% CI\\)")
-    expect_no_match(html(5), "Current judgement")
-    expect_match(html(6), "Overall incoherence test")
-    expect_no_match(output[["module_b-signals"]]$html, "Global incoherence")
-    expect_equal(lengths(regmatches(html(4), gregexpr("btn-primary", html(4)))), 0)
+    expect_match(output[["module_b-tabs_d1"]]$html, "0 of 3 confirmed")
+    expect_match(paste(output[["module_b-global_incoherence"]]$html, collapse = ""),
+                 "Overall incoherence test")
 
-    # A missing study makes its comparison ask Q1 / Q2; confirming the answers clears R1.
-    counts <- robmen_c$study_counts()
-    direct <- which(counts$reported > 0)[1]
-    session$setInputs(`module_c-staged_counts` = list(key = counts$comp_key[direct],
-                                                      k_sr = counts$reported[direct] + 2,
-                                                      n_sr = NA))
-    expect_equal(cinema_b$review_queue()$kind, c("R1", "R3", "R6", "R7", "R4", "R5"))
-    expect_equal(cinema_b$review_queue()$target[2], "overview/2/ratings")
-    session$setInputs(`module_c-staged_answers` = 1)
-    session$setInputs(`module_b-apply_d4` = 1)
-    expect_false(any(c("R1", "R4") %in% cinema_b$review_queue()$kind))
-    expect_true(all(c("R6", "R7") %in% cinema_b$review_queue()$kind))
-    session$setInputs(`module_b-apply_d1` = 1, `module_b-apply_d3` = 1)
-    expect_false(any(c("R6", "R7") %in% cinema_b$review_queue()$kind))
-
-    session$setInputs(`module_b-accept_all` = TRUE)
-    session$setInputs(`module_b-accept_apply` = 1)
-    log <- cinema_b$decision_log()
-    expect_equal(log$action, rep("Accepted suggestion", 3))
-    expect_equal(log$item, rep("Confidence", 3))
-    expect_false("R5" %in% cinema_b$review_queue()$kind)
-    expect_no_match(output[["module_b-signals"]]$html, "Accept all suggested")
-
-    session$setInputs(`module_b-undo` = 1)
-    expect_equal(cinema_b$review_queue()$n[cinema_b$review_queue()$kind == "R5"], 3)
-    expect_equal(tail(cinema_b$decision_log()$action, 3), rep("Undo", 3))
-
-    session$setInputs(`module_b-open` = c(1, 7), `module_b-view` = "table")
-    session$setInputs(`module_b-confirm` = list(row = 1, domain = 7,
-                                                value = cinema_b$cinema_results()$merged$confidence[1],
-                                                reason = ""))
-    expect_equal(cinema_b$review_queue()$n[cinema_b$review_queue()$kind == "R5"], 2)
-
-    for (run in 2) {
-      session$setInputs(`module_a-run_analysis` = run)
-      for (i in 1:3) session$flushReact()
+    # Rows wait for the rule; then each confirmation lowers the count by one.
+    rows <- cinema_b$cinema_results()$merged
+    confirm <- function(d, key, value, reason = "") {
+      session$setInputs(`module_b-domain_confirm` = list(domain = d, key = key, value = value,
+                                                         reason = reason, nonce = runif(1)))
     }
+    confirm(1, rows$comparison[1], rows$within_study_bias[1])
+    expect_equal(cinema_b$domain_summaries()[["1"]]$done, 0)
+    session$setInputs(`module_b-domain_rule` = list(domain = 1, nonce = 1))
+    confirm(1, rows$comparison[1], rows$within_study_bias[1])
+    expect_equal(cinema_b$review_queue()$n[cinema_b$review_queue()$kind == "R6"], 2)
+    expect_equal(tail(cinema_b$decision_log()$action, 1), "Confirmed")
+
+    # A changed judgement needs a reason and is kept as an override.
+    other <- setdiff(get_choices(1), rows$within_study_bias[2])[1]
+    confirm(1, rows$comparison[2], other)
+    expect_equal(cinema_b$domain_summaries()[["1"]]$done, 1)
+    confirm(1, rows$comparison[2], other, "Blinded outcome assessors")
+    expect_equal(cinema_b$cinema_results()$merged$within_study_bias[2], other)
+    expect_equal(cinema_b$cinema_results()$merged$within_study_bias_reason[2],
+                 "Blinded outcome assessors")
+    expect_equal(tail(cinema_b$decision_log()$action, 1), "Confirmed with change")
+
+    # A new rule sends the confirmed rows back to "check again".
+    session$setInputs(`module_b-d1_judgement` = "highest")
+    summary <- cinema_b$domain_summaries()[["1"]]
+    expect_true(summary$is_rule_pending)
+    expect_equal(summary$done, 0)
+
+    session$setInputs(`module_a-run_analysis` = 2)
+    for (i in 1:3) session$flushReact()
     expect_equal(cinema_b$review_queue()$n[cinema_b$review_queue()$kind == "R5"], 3)
-    expect_true("R4" %in% cinema_b$review_queue()$kind)
-    # The same network again keeps the ROB-MEN answers; step 2 is still open.
-    expect_false("R1" %in% cinema_b$review_queue()$kind)
-    n_open <- function() {
-      queue <- cinema_b$review_queue()
-      sum(queue$n[queue$kind == "R3"])
-    }
-    expect_equal(n_open(), 3)
+    expect_equal(cinema_b$domain_summaries()[["1"]]$done, 0)
   })
 })
 
@@ -247,29 +191,8 @@ test_that("a changed cell hides the open dot in the flags", {
   expect_false(get_mark_flags(character(), character())$has_open)
 })
 
-test_that("an overview shows one judgement column and the rule only after a change", {
-  rows <- data.frame(comparison = c("A vs B", "A vs C"),
-                     within_study_bias = c("No concerns", "Major concerns"))
-  evidence <- list(list(auto = rep("No concerns", 7)), list(auto = rep("No concerns", 7)))
-  ns <- NS("m")
-  html <- as.character(build_overview_table(ns, 1, rows, evidence))
-  expect_match(html, "Judgement")
-  expect_no_match(html, "Suggested|Current judgement")
-  expect_equal(lengths(regmatches(html, gregexpr("Rule: No concerns", html))), 1)
-  expect_match(html, "✎ changed by you")
-  expect_no_match(html, "needs your judgement")
-  none <- as.character(build_overview_table(ns, 1, rows[1, ], evidence[1]))
-  expect_no_match(none, "✎|Rule:|needs your")
-})
-
-test_that("only reporting bias offers Set all ratings", {
-  has_set_all <- function(d) any(grepl("Set all", as.character(build_overview_tools(NS("m"), d, 0))))
-  expect_equal(vapply(1:6, has_set_all, logical(1)), c(FALSE, TRUE, FALSE, FALSE, FALSE, FALSE))
-})
-
 test_that("queue items focus the control that belongs to them", {
   expect_equal(get_focus_target("reporting")$id, "reporting")
-  expect_equal(get_focus_target("delta")$id, "delta")
   expect_equal(get_focus_target("ratings")$id, "ratings")
   expect_null(get_focus_target("nothing"))
 })
@@ -291,11 +214,6 @@ test_that("Yes / No / Not sure map to the old logical conditions", {
   expect_equal(write_answer(NULL), "unsure")
   expect_equal(write_answer(FALSE, default_answer = "none"), "none")
   expect_true(all(nchar(question_labels) <= 70))
-})
-
-test_that("the reporting bias summary counts each rating", {
-  html <- as.character(build_rating_summary(c("No concerns", "No concerns", "Major concerns")))
-  expect_match(html, "With these answers: 2 No concerns · 0 Some · 1 Major.", fixed = TRUE)
 })
 
 test_that("asset URLs carry the file time so browsers fetch updated styles", {

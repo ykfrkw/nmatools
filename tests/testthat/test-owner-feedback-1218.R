@@ -5,7 +5,9 @@ suppressPackageStartupMessages({
   library(dplyr); library(ggplot2); library(netmeta); library(meta)
 })
 for (file in c("utils.R", "_decisions.R", "_review.R", "_overview.R", "_reporting_ratings.R",
-               "_queue.R", "_stages.R", "module_A_data_input.R", "module_D_dashboard.R")) {
+               "_queue.R", "_stages.R", "_robmen_staged.R", "_robmen_staged_rows.R",
+               "_review_file.R", "_robmen_staged_ui.R", "_domain_staged.R",
+               "_domain_staged_ui.R", "module_A_data_input.R", "module_D_dashboard.R")) {
   source(file.path(app_dir, "modules", file), local = TRUE, encoding = "UTF-8")
 }
 
@@ -44,7 +46,7 @@ test_that("the threshold has one home: settings drawer, not data page or review"
     html <- as.character(build_overview_ui("m", d))
     expect_no_match(html, "<input[^>]*delta")
     expect_match(html, paste0("m-delta_note_d", d))
-    expect_match(html, "Apply to all comparisons")
+    expect_no_match(html, "Apply to all comparisons")
   }
   note <- as.character(build_delta_note(0.2, "SMD"))
   expect_match(note, "Change in Advanced settings")
@@ -52,8 +54,10 @@ test_that("the threshold has one home: settings drawer, not data page or review"
 })
 
 test_that("the queue shows progress, ticks answered steps and names the next one", {
-  queue <- build_review_queue(TRUE, TRUE, "A vs C", TRUE, comparisons, comparisons,
-                              d1_rule_pending = TRUE)
+  done <- summarise_domain(rep("ok", 3))
+  summaries <- list(`1` = summarise_domain(rep("todo", 3), TRUE), `3` = done, `4` = done,
+                    `5` = done, `6` = done, `7` = summarise_domain(rep("todo", 3)))
+  queue <- build_review_queue(TRUE, "A vs C", summaries)
   seen <- c("R1", "R3", "R6", "R4", "R5")
   html <- as.character(build_queue_ui(NS("m"), queue, seen))
   expect_match(html, "2 of 5 done")
@@ -70,10 +74,13 @@ test_that("the queue shows progress, ticks answered steps and names the next one
 })
 
 test_that("answering a step moves on to the next one, and the last one finishes", {
-  queue <- build_review_queue(TRUE, TRUE, character(), FALSE, comparisons, comparisons)
+  open <- summarise_domain(rep("todo", 3))
+  done <- summarise_domain(rep("ok", 3))
+  summaries <- list(`1` = done, `3` = done, `4` = open, `5` = done, `6` = done, `7` = open)
+  queue <- build_review_queue(TRUE, character(), summaries)
   expect_null(get_walk_action(FALSE, queue))
-  expect_equal(get_walk_action(TRUE, queue)$target, "overview/4/delta")
-  expect_equal(get_walk_action(TRUE, queue[-1, ])$target, "detail/1/7")
+  expect_equal(get_walk_action(TRUE, queue)$target, "overview/4")
+  expect_equal(get_walk_action(TRUE, queue[-1, ])$target, "overview/7")
   expect_equal(get_walk_action(TRUE, new_queue())$action, "finish")
 })
 
@@ -117,11 +124,16 @@ test_that("the app uses one δ, shows the review warning, and the demo defaults 
     expect_true("R4" %in% cinema_b$review_queue()$kind)
     expect_match(paste(output[["module_d-review_warning"]]$html, collapse = ""),
                  "Review is not finished")
-    session$setInputs(`module_b-apply_d4` = 1)
+    rows <- cinema_b$cinema_results()$merged
+    for (i in seq_len(nrow(rows))) {
+      session$setInputs(`module_b-domain_confirm` = list(domain = 4, key = rows$comparison[i],
+                                                         value = rows$imprecision[i], nonce = i))
+    }
     expect_false("R4" %in% cinema_b$review_queue()$kind)
-    # A changed δ asks for confirmation again.
+    # A changed δ asks for every imprecision judgement again.
     session$setInputs(`module_a-delta` = 1.3)
     session$elapse(500)
     expect_true("R4" %in% cinema_b$review_queue()$kind)
+    expect_equal(cinema_b$domain_summaries()[["4"]]$done, 0)
   })
 })

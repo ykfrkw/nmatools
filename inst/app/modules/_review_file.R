@@ -3,8 +3,9 @@
 # =============================================================================
 # Purpose: write the judgements of the Review stage to a JSON file and read
 #          them back. The file holds one entry per CINeMA domain under
-#          `domains`; this version fills `reporting_bias` (ROB-MEN) only, so
-#          other domains can be added without changing the format.
+#          `domains`: `reporting_bias` (ROB-MEN, written here) and the other
+#          domains and Confidence (_domain_staged.R). Version 1 files hold
+#          `reporting_bias` only and still load.
 # Inputs:  the ROB-MEN review state (_robmen_staged.R) and the comparisons,
 #          estimates and treatments of the current analysis.
 # Outputs: JSON text; a restored review state with the rows that did not fit.
@@ -12,7 +13,7 @@
 #          ROBMEN_*_LEVELS, new_robmen_review), _robmen_auto.R, jsonlite.
 
 REVIEW_FILE_FORMAT <- "nmatools-review"
-REVIEW_FILE_VERSION <- 1L
+REVIEW_FILE_VERSION <- 2L
 SAVED_STATUSES <- c("ok", "changed", "recheck")
 REVIEW_FILE_NOT_REVIEW <- "This is not an nmatools review file."
 REVIEW_FILE_NEWER <- "This review file was written by a newer nmatools."

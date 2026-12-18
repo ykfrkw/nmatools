@@ -61,28 +61,21 @@ explain_judgement <- function(domain, high = NA_real_, biased = NA_real_, crossi
 
 build_review_ui <- function(id) {
   ns <- NS(id)
-  div(class = "review", id = ns("review"), 'data-undo' = ns("undo"),
+  div(class = "review", id = ns("review"),
     tags$dialog(class = "shortcut-list", 'aria-label' = "Keyboard shortcuts",
       h3("Keyboard shortcuts"),
-      p("Table · Arrow keys to move, Enter to open"),
-      p("Detail · 1–3 to select a judgement, 1–4 for confidence"),
-      p("Enter to confirm, Ctrl or Cmd + Enter while editing the reason"),
-      p("← → Previous or next domain · ↑ ↓ Previous or next comparison"),
-      p("Esc to return to the table · ? for shortcuts"),
+      p("Table · Arrow keys to move, Enter to open the domain"),
+      p("Domain screens · Enter accepts the selected answer, then confirms"),
+      p("After Confirm the next unconfirmed comparison opens on the right"),
+      p("? for shortcuts"),
       tags$form(method = "dialog", tags$button(class = "review-link", "Close"))
     ),
-    div(class = "review-notice", role = "status", hidden = NA, "Saved ·",
-        tags$button(type = "button", class = "review-link", "Undo")),
     uiOutput(ns("nma_error_banner")),
+    build_review_file_tools(ns),
     uiOutput(ns("walk_step")),
     do.call(tabsetPanel, c(list(type = "hidden", id = ns("view"),
-      tabPanel("table", uiOutput(ns("queue")), uiOutput(ns("signals"))),
-      tabPanel("detail", uiOutput(ns("detail")))),
-      lapply(1:6, function(d) {
-        tabPanel(paste0("d", d), build_overview_ui(id, d, if (d == 2) {
-          moduleC_conditions_ui(ROBMEN_MODULE_ID)
-        }))
-      })
+      tabPanel("table", uiOutput(ns("queue")), uiOutput(ns("signals")))),
+      lapply(1:7, function(d) tabPanel(paste0("d", d), build_overview_ui(id, d)))
     )),
     tags$button(type = "button", class = "review-link shortcut-help", "Keyboard shortcuts")
   )
@@ -138,8 +131,7 @@ build_open_mark <- function() {
   span(class = "open-mark", role = "img", 'aria-label' = "Needs your judgement", "●")
 }
 
-build_signals <- function(ns, rows, evidence, filter = "All", sorted = FALSE, open = NULL,
-                          n_unconfirmed = 0L) {
+build_signals <- function(ns, rows, evidence, filter = "All", sorted = FALSE, open = NULL) {
   changed <- vapply(seq_len(nrow(rows)), function(i) {
     any(unlist(rows[i, review_cols]) != evidence[[i]]$auto)
   }, logical(1))
@@ -147,6 +139,7 @@ build_signals <- function(ns, rows, evidence, filter = "All", sorted = FALSE, op
   indices <- filter_comparisons(rows$confidence, changed, filter)
   indices <- sort_comparisons(indices, rows$confidence, sorted)
   headers <- lapply(1:6, function(d) tags$th(build_cell_button(ns, 0, d, review_names[d])))
+  confidence_head <- build_cell_button(ns, 0, 7, "Confidence", class = "review-link header-action")
   body <- lapply(indices, function(i) {
     label <- tags$th(scope = "row", title = rows$comparison[i], rows$comparison[i])
     tags$tr(label, lapply(1:7, function(d) {
@@ -183,59 +176,13 @@ build_signals <- function(ns, rows, evidence, filter = "All", sorted = FALSE, op
       tags$table(class = "signals",
         tags$thead(tags$tr(tags$th("Comparison"), headers,
           tags$th('aria-sort' = if (sorted) "descending" else "none",
+            confidence_head,
             tags$button(type = "button", 'data-sort' = ns("sort"),
-                        "Confidence", if (sorted) "↓" else "↕"),
-            if (n_unconfirmed > 0) tags$button(type = "button", class = "review-link header-action",
-              onclick = sprintf("Shiny.setInputValue('%s',true,{priority:'event'})",
-                                ns("accept_all")), "Accept all suggested")))),
+                        'aria-label' = "Sort by confidence", if (sorted) "↓" else "↕")))),
         tags$tbody(body)),
       if (!length(indices)) p("No comparisons match this filter.")
     ),
     build_legend(flags$has_changed, flags$has_open),
     p("CINeMA (Nikolakopoulou et al. 2020) · ROB-MEN (Chiocchia et al. 2021)")
-  )
-}
-
-build_detail <- function(ns, row, i, d, evidence) {
-  auto <- evidence$auto[d]
-  selected <- row[[review_cols[d]]]
-  choices <- get_choices(d)
-  doi <- if (d == 2) "10.1186/s12916-021-02166-3" else "10.1371/journal.pmed.1003082"
-  div(class = "review-layout",
-    div(
-      tags$nav(class = "review-path", 'aria-label' = "Breadcrumb",
-        tags$button(type = "button", class = "review-link", 'data-back' = ns("back"), "Review"),
-        "/", row$comparison, "/", review_names[d]),
-      div(class = "review-strip", lapply(1:7, function(j) {
-        value <- row[[review_cols[j]]]
-        build_cell_button(ns, i, j, span(style = get_rating_style(value)), review_names[j],
-                          'aria-current' = if (d == j) "true", title = value)
-      })),
-      div(class = "review-panel", "Suggested",
-          div(span(class = "rating", style = get_rating_style(auto), auto)), evidence$text[d]),
-      h3("Your judgement"),
-      div(class = "judgement", 'data-auto' = auto, 'data-confirm' = ns("confirm"),
-        'data-row' = i, 'data-domain' = d,
-        div(class = "choices", lapply(choices, function(x) {
-          tags$button(type = "button", value = x, x, 'data-style' = get_rating_style(x),
-                      style = get_rating_tone(x),
-                      'aria-pressed' = if (x == selected) "true" else "false")
-        })),
-        tags$button(type = "button", class = "review-link reset-rating",
-                    'data-style' = get_rating_style(auto), "Reset to suggested"),
-        tags$label("Reason", span(hidden = if (auto == selected) NA, " · Required"),
-                   tags$textarea(rows = 3, 'aria-describedby' = ns("example"),
-                                 row[[review_reasons[d]]])),
-        div(role = "alert", hidden = NA, "Reason required to apply this change"),
-        div(id = ns("example"), class = "reason-example",
-            "e.g. Both high-risk studies used blinded outcome assessors."),
-        tags$button(type = "button", class = "apply-rating", "Confirm")
-      )
-    ),
-    tags$aside(class = "review-panel",
-      uiOutput(ns("panel"), class = "evidence-panel"),
-      div(class = "loading-evidence", role = "status", "Loading evidence…"),
-      tags$a("How this rule works", href = paste0("https://doi.org/", doi),
-             target = "_blank", rel = "noopener"))
   )
 }
