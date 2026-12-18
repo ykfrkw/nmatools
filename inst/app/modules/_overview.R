@@ -79,7 +79,7 @@ build_overview_ui <- function(id, d) {
 }
 
 # The four review-wide questions: Yes / No / Not sure (the last one: Yes / No / None found).
-# The default answer behaves like the old unchecked box.
+ANSWER_LABELS <- c(yes = "Yes", no = "No", unsure = "Not sure", none = "None found")
 question_labels <- c(
   grey = "Did the search include trial registries and grey literature?",
   pub_bias = "Is there earlier evidence of publication bias for this question?",
@@ -98,9 +98,13 @@ write_answer <- function(flag, true_answer = "yes", default_answer = "unsure") {
   if (isTRUE(as.logical(flag))) true_answer else default_answer
 }
 
-build_question <- function(ns, id, label, third = c("Not sure" = "unsure")) {
-  div(class = "segmented", radioButtons(ns(id), label, inline = TRUE, selected = third[[1]],
-    choices = c("Yes" = "yes", "No" = "no", third)))
+build_question <- function(ns, field) {
+  label <- question_labels[[field]]
+  id <- ns(paste0("q_", field))
+  values <- ANSWER_CHOICES[[field]]
+  div(class = "segmented mb-2", `data-judgement-area` = NA,
+      div(label, span(class = "rb-hint ms-2", `data-hint` = field)),
+      div(class = "col-5", judgement_choice(id, label, values, ANSWER_LABELS[values])))
 }
 
 build_why_popover <- function(id) {

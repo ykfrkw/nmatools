@@ -670,15 +670,11 @@ make_robmen_row <- function(ns, comp, te, lo, hi, pct_t1, pct_t2,
 # =============================================================================
 # The review-wide questions live on the Reporting bias overview; the automation
 # switches live in the Advanced settings drawer. Input ids are unchanged so
-# cinema(robmen = list(...)) defaults still reach them.
+# saved answers still reach them.
 moduleC_conditions_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    build_question(ns, "q_grey", question_labels[["grey"]]),
-    build_question(ns, "q_pub_bias", question_labels[["pub_bias"]]),
-    build_question(ns, "q_registration", question_labels[["registration"]]),
-    build_question(ns, "q_unpublished", question_labels[["unpublished"]],
-                   c("None found" = "none")),
+    lapply(ANSWER_FIELDS, function(field) build_question(ns, field)),
     build_why_popover(ns("why_questions")),
     uiOutput(ns("bias_order_ui")),
     uiOutput(ns("bias_add_ui")),
@@ -802,13 +798,6 @@ moduleC_server <- function(id, processed_data, cinema_module,
       set_chk("auto_fill",             "auto_fill")
       set_chk("auto_sync_d2",          "auto_sync_d2")
       set_chk("effect_fallback",       "effect_fallback")
-      updateRadioButtons(session, "q_grey", selected = write_answer(defaults$no_grey_lit, "no"))
-      updateRadioButtons(session, "q_pub_bias", selected = write_answer(defaults$prior_pub_bias))
-      updateRadioButtons(session, "q_registration",
-                         selected = write_answer(defaults$registration))
-      updateRadioButtons(session, "q_unpublished",
-                         selected = write_answer(defaults$unpub_consistent,
-                                                   default_answer = "none"))
       thr <- suppressWarnings(as.numeric(defaults$contrib_threshold_pp))
       if (length(thr) == 1 && !is.na(thr) && thr >= 0)
         updateNumericInput(session, "contrib_threshold_pp", value = thr)
@@ -843,9 +832,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
     # combined with the NMR-based small-study-effects direction, pushes
     # estimates towards "High risk" without any reviewer input.
     effect_fallback_on <- reactive(isTRUE(input$effect_fallback %||% FALSE))
-    qual_conditions <- reactive(read_answers(
-      input$q_grey %||% "unsure", input$q_pub_bias %||% "unsure",
-      input$q_registration %||% "unsure", input$q_unpublished %||% "none"))
+    qual_conditions <- reactive(do.call(read_answers, review_answers(input)))
     novel_agents <- reactive({
       v <- input$novel_agents
       if (is.null(v)) v <- defaults$novel_agents
@@ -2215,8 +2202,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
       stale <- pw_stale_keys()
       list(
         provisional_keys = union(robmen_auto_summary(rows)$prov_keys, stale),
-        questions_answered = length(bias_order()) > 0 || length(novel_agents()) > 0 ||
-          any(unlist(qual_conditions())),
+        questions_answered = answers_complete(review_answers(input)),
         answers_key = paste(c(unlist(qual_conditions()), bias_order(), "|", novel_agents(),
                               "|", stale), collapse = ",")
       )
@@ -2284,12 +2270,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
     restore_review <- function(review) {
       set_review(review)
       values <- review$answers$values
-      radio_ids <- c(grey = "q_grey", pub_bias = "q_pub_bias", registration = "q_registration",
-                     unpublished = "q_unpublished")
-      for (field in names(radio_ids)) {
-        if (!is.null(values[[field]])) updateRadioButtons(session, radio_ids[[field]],
-                                                          selected = values[[field]])
-      }
+      restore_answer_inputs(session, values)
       updateSelectizeInput(session, "novel_agents", selected = values$novel_agents %||% character())
       order <- as.character(values$bias_order %||% character())
       n_next_order(max(0L, length(order) - 1L))
@@ -2303,11 +2284,9 @@ moduleC_server <- function(id, processed_data, cinema_module,
       nmr = network_sse_df, core = nma_core, pairwise_data = pairwise_data,
       bias_order = bias_order, treatments = treatments, threshold = contrib_threshold_pp,
       decision_log = cinema_module$decision_log, next_domain = next_domain,
-      answer_values = function() list(
-        grey = input$q_grey %||% "unsure", pub_bias = input$q_pub_bias %||% "unsure",
-        registration = input$q_registration %||% "unsure",
-        unpublished = input$q_unpublished %||% "none",
-        bias_order = bias_order(), novel_agents = novel_agents())))
+      answer_hints = answer_hints(defaults),
+      answer_values = function() c(review_answers(input),
+        list(bias_order = bias_order(), novel_agents = novel_agents()))))
     staged_progress <- staged$progress
 
     # Judgements belong to a set of treatments and comparisons. New data for
@@ -2322,6 +2301,7 @@ moduleC_server <- function(id, processed_data, cinema_module,
       is_same_set <- identical(old_key[c("trts", "comps")], new_key[c("trts", "comps")])
       if (!is_same_set) {
         staged$offer_save(review, old_key$trts)
+        restore_answer_inputs(session, list())
         return(set_review(new_robmen_review()))
       }
       review$pairs <- mark_recheck(review$pairs, review$pairs$key)

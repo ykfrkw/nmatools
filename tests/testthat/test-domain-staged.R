@@ -120,7 +120,9 @@ run_demo <- function(session) {
 
 # What pressing Enter on every row does: confirm the suggestion as it is.
 accept_reporting_bias <- function(session, robmen_c) {
-  session$setInputs(`module_c-staged_answers` = 1)
+  session$setInputs(`module_c-q_pub_bias` = "unsure", `module_c-q_registration` = "unsure",
+                    `module_c-q_unpublished` = "none", `module_c-q_grey` = "unsure")
+  session$setInputs(`module_c-staged_answers` = 2)
   for (key in robmen_c$study_counts()$comp_key) {
     session$setInputs(`module_c-staged_confirm` = list(
       step = 1, key = key, across = "No bias detected", overall = "No bias detected",
