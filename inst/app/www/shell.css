@@ -452,7 +452,9 @@ td > .interval-chart, td > .compare-chart { min-width: 200px; }
 #drawer .selectize-control.single .selectize-input { padding-right: 32px; height: auto; }
 #drawer .selectize-input .item { white-space: normal; overflow-wrap: anywhere; }
 
-.robmen-staged:has(.bigconfirm:not(.is-confirmed), .rb-s0-open:not([hidden]), .ds-rule:not([hidden])) .rb-next,
+/* Next stays outlined only while a visible Confirm still waits; the Confirm
+   left in a hidden question panel after the last row must not count. */
+.robmen-staged:has(.bigconfirm:not(.is-confirmed):not([hidden] *), .rb-s0-open:not([hidden]), .ds-rule:not([hidden])) .rb-next,
 .robmen-staged .rb-next.btn-primary:disabled {
   background: white; border-color: var(--line); color: var(--ink);
 }

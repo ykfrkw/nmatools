@@ -123,19 +123,36 @@ network meta-analysis. It follows CINeMA (Nikolakopoulou et al. 2020) and ROB-ME
 
 The main flow has four stages:
 
-1. **Data.** Upload a CSV or Excel file, or use the demo data. The app detects the format and
-   shows a short summary of the analysis settings (more in *Advanced*).
+1. **Data.** Upload a CSV or Excel file, or use the demo data. The app detects the format.
+   The three settings that change the results are on the same screen: the reference
+   treatment, the model (random or common effects) and whether small values are
+   beneficial or harmful. The rest is in *Advanced*.
 2. **Run.** One button fits the network meta-analysis, computes the six CINeMA domains and
    runs ROB-MEN. If you have judgements, a window asks before a new run clears them. You can
    save them first or cancel.
-3. **CINeMA / ROB-MEN.** A list shows what still needs your judgement. Every CINeMA domain and
-   ROB-MEN (Reporting bias) uses the same screen: a table of results on the left, and one
-   comparison at a time on the right with the evidence, a suggested judgement and a Confirm
-   button. Enter accepts the suggestion and opens the next comparison. A judgement that differs
-   from the suggestion needs a short reason. **Save judgements** writes all domains to one
-   `.json` file, and **Load judgements...** resumes from it.
+3. **CINeMA / ROB-MEN.** A list shows what still needs your judgement, in domain order, with
+   a **Next** button on the first open item. Every CINeMA domain and ROB-MEN (Reporting bias)
+   uses the same screen: a table of results on the left, and one comparison at a time on the
+   right with the evidence, a suggested judgement and a Confirm button.
+   - Within-study bias and indirectness first ask you to confirm the rule that turns
+     contributions into a suggestion (average, majority, highest, or for within-study bias the
+     sensitivity-based rule).
+   - Indirectness, imprecision, heterogeneity and incoherence can accept every suggestion at
+     once; you can still check row by row.
+   - The evidence is drawn, not only written: contribution bars, the estimate against the
+     clinical thresholds (with the prediction interval for heterogeneity), all studies against
+     studies without high risk of bias, and the network, direct and indirect estimates.
+   - Suggested and confirmed judgements use the same coloured badges (green, lavender,
+     yellow, red), and suggestions are marked "(suggested)".
+   - Enter confirms and opens the next comparison. A judgement that differs from the
+     suggestion needs a short reason. The table of final confidence appears once every
+     domain is done. **Save judgements** writes all domains to one `.json` file, and
+     **Load judgements...** resumes from it.
 4. **Figures & export.** League table, forest plot and network graph coloured by confidence,
-   and export bundles (tables, figures, decision log, reproducibility files).
+   and export bundles (tables, figures, decision log, reproducibility files). The forest plot
+   can be sorted by confidence and then P-score (either direction), with headings for the two
+   confidence tiers. The network graph has live controls for label position and for the size
+   of nodes, lines and labels.
 
 ![CINeMA / ROB-MEN stage: what needs your judgement, and the confidence table](man/figures/gui-review-overview.png)
 
