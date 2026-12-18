@@ -3,7 +3,7 @@
 # 8. CINeMA domains ①③④⑤⑥ and Confidence
 
 After you run the analysis, each CINeMA domain and the final confidence have
-their own tab on the Review screen. Each domain is **auto-computed** by an
+their own tab on the CINeMA / ROB-MEN screen. Each domain is **auto-computed** by an
 algorithm (Nikolakopoulou et al. 2020), and you then **confirm** the judgement
 of every comparison. This chapter covers Domains ①, ③, ④, ⑤, ⑥ and Confidence.
 Domain ② (Reporting bias) hosts the ROB-MEN assessment and is covered separately
@@ -198,7 +198,7 @@ confirmed, **Next: Figures & export** leads to the export screen.
 
 ## 8.7 Saving and resuming
 
-**Save judgements** and **Load judgements…** sit above every Review screen. The
+**Save judgements** and **Load judgements…** sit above every CINeMA / ROB-MEN screen. The
 JSON file (`nmatools-review-<date>.json`, format version 2) holds the rules of
 Domains ① and ③, every confirmed row of Domains ①–⑥ and Confidence (value,
 suggestion, reason, status, time) and the ROB-MEN judgements of Domain ②.

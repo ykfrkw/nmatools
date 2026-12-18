@@ -173,10 +173,10 @@ moduleD_ui <- function(id) {
 build_review_warning <- function(ns, n_open) {
   if (!isTRUE(n_open > 0)) return(NULL)
   div(class = "review-warning", role = "alert",
-    h2("Review is not finished"),
+    h2("CINeMA / ROB-MEN is not finished"),
     p(sprintf("%s still need your judgement. Figures made now would show unchecked ratings.",
               pluralise(n_open, "item"))),
-    actionButton(ns("goto_review"), "Check the review first", class = "btn-primary"))
+    actionButton(ns("goto_review"), "Check CINeMA / ROB-MEN first", class = "btn-primary"))
 }
 
 # SERVER FUNCTION

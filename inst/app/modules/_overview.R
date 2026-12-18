@@ -70,7 +70,7 @@ build_overview_ui <- function(id, d) {
   ns <- NS(id)
   tagList(
     tags$nav(class = "review-path", 'aria-label' = "Breadcrumb",
-      tags$button(type = "button", class = "review-link", 'data-back' = ns("back"), "Review"),
+      tags$button(type = "button", class = "review-link", 'data-back' = ns("back"), "CINeMA / ROB-MEN"),
       "/", review_names[d]),
     uiOutput(ns(paste0("tabs_d", d))),
     if (d == 2) div(id = ns("reporting"), class = "overview-block",

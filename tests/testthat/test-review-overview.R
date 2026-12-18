@@ -62,7 +62,7 @@ test_that("only untouched rows with available confidence suggestions are accepte
 
 test_that("Review shows its tick while current only when the queue is empty", {
   states <- get_stage_states("review", "data")
-  expect_match(as.character(build_stage_buttons(states, 0)[[2]]), "Review ✓")
+  expect_match(as.character(build_stage_buttons(states, 0)[[2]]), "CINeMA / ROB-MEN ✓")
   expect_no_match(as.character(build_stage_buttons(states, 1)[[2]]), "✓")
   expect_no_match(as.character(build_stage_buttons(get_stage_states("data", NULL), 0)[[2]]), "✓")
 })

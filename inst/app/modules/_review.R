@@ -275,7 +275,7 @@ signal_server <- function(input, output, session, review, results, algorithm, de
     proposed(NULL)
     removeModal()
     if (pending() || !identical(snapshot, candidates())) {
-      showNotification("Suggestions changed. Review them before confirming.", type = "warning")
+      showNotification("Suggestions changed. Check them before confirming.", type = "warning")
       return()
     }
     accepted <- accept_suggestions(review(), decision_log(), snapshot, robmen_now())
