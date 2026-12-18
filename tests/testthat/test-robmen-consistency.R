@@ -163,11 +163,10 @@ test_that("a person's overall pairwise judgement reaches the ROB-MEN table", {
     biased_before <- total_biased()
     proposed_before <- pairwise$proposed[row]
     favoured <- paste0("Suspected bias favouring ", pairwise$treat1[row])
-    counts <- robmen_c$study_counts()
-    comp_key <- counts$comp_key[match(key, counts$comparison)]
+    expect_true(key %in% robmen_c$study_counts()$comp_key)
     session$setInputs(`module_c-staged_answers` = 1)
     session$setInputs(`module_c-staged_confirm` = list(
-      step = 1, key = comp_key, across = "No bias detected", overall = favoured,
+      step = 1, key = key, across = "No bias detected", overall = favoured,
       reason = "Sponsor withheld a trial", nonce = 1))
     session$flushReact()
     pairwise <- robmen_c$pairwise_table()
