@@ -25,6 +25,7 @@ forest_tier_groups <- function(treatments_in_order, confidence, reference, mode)
 .forest_tier_state$groups <- NULL
 .forest_tier_state$net <- NULL
 .forest_tier_state$is_registered <- FALSE
+.forest_tier_state$did_group <- FALSE  # set when the grouped path drew; tests read it
 
 # meta draws subgroups as a bold heading, the rows, then a blank line, which is
 # the visual split we want. Rows are already tier-ordered, so grouping keeps the
@@ -44,7 +45,10 @@ forest_metagen_with_tiers <- function(x, ...) {
     grouped <- tryCatch(getFromNamespace("setHet", "netmeta")(grouped, .forest_tier_state$net),
                         error = function(e) grouped)
   }
-  getFromNamespace("forest.meta", "meta")(grouped, subgroup.hetstat = FALSE, ...)
+  forest_args <- list(...)
+  forest_args$subgroup.hetstat <- FALSE
+  .forest_tier_state$did_group <- TRUE
+  do.call(getFromNamespace("forest.meta", "meta"), c(list(grouped), forest_args))
 }
 
 forest_tier_register_method <- function() {

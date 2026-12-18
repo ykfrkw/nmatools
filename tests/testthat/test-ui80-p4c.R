@@ -32,8 +32,10 @@ test_that("the forest draws with tier headings and leaves no state behind", {
   grDevices::png(tempfile(fileext = ".png"))
   on.exit(grDevices::dev.off(), add = TRUE)
   for (mode in c("cinema_pscore", "cinema_pscore_reverse", "pscore")) {
+    .forest_tier_state$did_group <- FALSE
     expect_no_error(build_netmeta_forest(net, list(
       sortvar = mode, confidence = conf, reference = "plac", print_hetstat = TRUE)))
+    expect_equal(.forest_tier_state$did_group, mode != "pscore", info = mode)
   }
   expect_null(.forest_tier_state$groups)
 })

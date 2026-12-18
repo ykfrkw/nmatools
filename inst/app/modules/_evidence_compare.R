@@ -89,11 +89,15 @@ get_split_intervals <- function(ad, te, i, is_ratio_scale) {
     make_compare_row(label, point, lower, upper, is_ratio_scale, missing_note)
   }
   has_direct_evidence <- ad$evidence_type[i] != "indirect"
+  # Match the network estimate's model, so all three rows use the same one.
+  is_common <- identical(ad$model_type, "common")
+  direct <- if (is_common) split$direct.common else split$direct.random
+  indirect <- if (is_common) split$indirect.common else split$indirect.random
   list(rows = list(
     network,
-    read_part(split$direct.random, "Direct",
+    read_part(direct, "Direct",
               if (has_direct_evidence) "Not available" else "No direct evidence"),
-    read_part(split$indirect.random, "Indirect", "No indirect evidence")),
+    read_part(indirect, "Indirect", "No indirect evidence")),
     note = NULL)
 }
 
