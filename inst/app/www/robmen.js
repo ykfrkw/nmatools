@@ -33,6 +33,8 @@
   var isReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var data = null, root = null, current = null, drafts = {}, openHelp = {}, pending = null, opened = null;
   var editingAnswers = false, wasAnswered = null;
+  // Sent in their own messages so the row payload stays small.
+  var funnels = {}, nextDomain = null;
 
   var esc = function (text) {
     return String(text === null || text === undefined ? "" : text).replace(/[&<>"']/g, function (c) {
@@ -185,7 +187,7 @@
     if (row.egger_p !== null && row.egger_p !== undefined && row.egger_p !== "NA") {
       html += "<p><strong>" + esc(row.n_egger) + " studies</strong>, so the funnel plot and Egger’s test are shown. " +
         help("funnel", "the funnel plot and Egger’s test") + "</p>" +
-        (row.funnel ? '<img src="' + row.funnel + '" alt="Contour-enhanced funnel plot for ' + esc(row.name) + '">' : "") +
+        (funnels[row.key] ? '<img src="' + funnels[row.key] + '" alt="Contour-enhanced funnel plot for ' + esc(row.name) + '">' : "") +
         "<p>Egger’s test p = " + esc(row.egger_p) + ".</p>" +
         (row.egger_flag ? '<p class="warn">The test suggests asymmetry while your answers say “No bias detected”. Change across studies if you agree.</p>' : "");
     } else {
@@ -471,7 +473,7 @@
 
   var renderNext = function () {
     var button = root.querySelector(".rb-next"), hint = root.querySelector(".rb-next-hint"), p = data.progress;
-    var next = data.next_domain;
+    var next = nextDomain;
     button.textContent = "Next: " + (next ? next.label : "next domain") + " →";
     button.disabled = !p.is_done;
     var total = p.n_pairs + p.n_estimates, done = p.pairs_done + p.estimates_done;
@@ -560,8 +562,8 @@
       root.querySelector(".rb-s0-confirm").focus();
     });
     root.querySelector(".rb-next").addEventListener("click", function () {
-      if (!data.next_domain) return;
-      Shiny.setInputValue(data.next_domain.input, data.next_domain.domain, { priority: "event" });
+      if (!nextDomain) return;
+      Shiny.setInputValue(nextDomain.input, nextDomain.domain, { priority: "event" });
     });
   };
 
@@ -569,6 +571,20 @@
   document.addEventListener("fieldfocus", function (e) {
     if (data && root && (e.target.contains(root) || root.contains(e.target))) focusEntry();
   });
-  if (window.Shiny) Shiny.addCustomMessageHandler("robmenStaged", render);
-  else document.addEventListener("DOMContentLoaded", function () { Shiny.addCustomMessageHandler("robmenStaged", render); });
+  var receiveFunnels = function (message) {
+    funnels = message.funnels || {};
+    var row = data && current && find(current);
+    if (row && row.key && funnels[row.key] !== undefined && !side().querySelector("img")) renderPanel();
+  };
+  var receiveNext = function (message) {
+    nextDomain = message.next_domain || null;
+    if (data && root) renderNext();
+  };
+  var register = function () {
+    Shiny.addCustomMessageHandler("robmenStaged", render);
+    Shiny.addCustomMessageHandler("robmenStagedFunnels", receiveFunnels);
+    Shiny.addCustomMessageHandler("robmenStagedNext", receiveNext);
+  };
+  if (window.Shiny) register();
+  else document.addEventListener("DOMContentLoaded", register);
 })();

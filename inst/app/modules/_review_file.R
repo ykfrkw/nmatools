@@ -14,6 +14,11 @@
 REVIEW_FILE_FORMAT <- "nmatools-review"
 REVIEW_FILE_VERSION <- 1L
 SAVED_STATUSES <- c("ok", "changed", "recheck")
+REVIEW_FILE_NOT_REVIEW <- "This is not an nmatools review file."
+REVIEW_FILE_NEWER <- "This review file was written by a newer nmatools."
+REVIEW_FILE_UNREADABLE <- paste("This review file cannot be read: its contents are not in the",
+                                "form nmatools writes. Nothing was loaded.")
+REVIEW_FILE_ERRORS <- c(REVIEW_FILE_NOT_REVIEW, REVIEW_FILE_NEWER, REVIEW_FILE_UNREADABLE)
 ANSWER_CHOICES <- list(grey = c("yes", "no", "unsure"), pub_bias = c("yes", "no", "unsure"),
                        registration = c("yes", "no", "unsure"),
                        unpublished = c("yes", "no", "none"))
@@ -29,6 +34,11 @@ records_from_list <- function(items, fields) {
 }
 
 robmen_review_to_list <- function(review) {
+  values <- review$answers$values
+  for (field in c("bias_order", "novel_agents")) {
+    if (!is.null(values[[field]])) values[[field]] <- I(as.character(values[[field]]))
+  }
+  review$answers$values <- values
   list(answers = review$answers, is_step2_open = isTRUE(review$is_step2_open),
        pairs = records_to_list(review$pairs), estimates = records_to_list(review$estimates),
        counts = records_to_list(review$counts))
@@ -46,12 +56,55 @@ write_review_json <- function(domains, treatments, saved_at) {
 read_review_json <- function(text) {
   file <- tryCatch(jsonlite::fromJSON(text, simplifyVector = FALSE), error = function(e) NULL)
   if (!is.list(file) || !identical(file$format, REVIEW_FILE_FORMAT)) {
-    return(list(file = NULL, error = "This is not an nmatools review file."))
+    return(list(file = NULL, error = REVIEW_FILE_NOT_REVIEW))
   }
-  if (!isTRUE(as.integer(file$version) <= REVIEW_FILE_VERSION)) {
-    return(list(file = NULL, error = "This review file was written by a newer nmatools."))
+  version <- suppressWarnings(as.integer(file$version))
+  if (!is_single_value(file$version) || !isTRUE(version <= REVIEW_FILE_VERSION)) {
+    return(list(file = NULL, error = REVIEW_FILE_NEWER))
   }
   list(file = file, error = NULL)
+}
+
+# Shape checks for a parsed file (jsonlite, simplifyVector = FALSE): objects
+# are named lists, arrays unnamed lists, and every stored value one scalar.
+is_single_value <- function(value) {
+  is.null(value) || (is.atomic(value) && length(value) <= 1)
+}
+
+is_object <- function(value) {
+  is.list(value) && (length(value) == 0 || !is.null(names(value)))
+}
+
+is_array_of <- function(value, is_item) {
+  if (is.null(value)) return(TRUE)
+  is.list(value) && is.null(names(value)) && all(vapply(value, is_item, logical(1)))
+}
+
+is_flat_record <- function(item) {
+  is_object(item) && all(vapply(item, is_single_value, logical(1)))
+}
+
+is_name <- function(value) is.character(value) && length(value) == 1
+
+# Files from before names were always written as arrays hold one name as text.
+is_name_list <- function(value) is_name(value) || is_array_of(value, is_name)
+
+is_valid_answers <- function(answers) {
+  if (is.null(answers)) return(TRUE)
+  if (!is_object(answers) || !is_single_value(answers$is_confirmed) ||
+      !is_single_value(answers$time)) return(FALSE)
+  values <- answers$values
+  if (is.null(values)) return(TRUE)
+  is_object(values) && all(vapply(values[intersect(names(values), ANSWER_FIELDS)],
+                                  is_single_value, logical(1))) &&
+    is_name_list(values$bias_order) && is_name_list(values$novel_agents)
+}
+
+# TRUE when the reporting_bias entry has the shape nmatools writes.
+is_valid_robmen_entry <- function(saved) {
+  is_object(saved) && is_valid_answers(saved$answers) &&
+    is_single_value(saved$is_step2_open) && is_array_of(saved$pairs, is_flat_record) &&
+    is_array_of(saved$estimates, is_flat_record) && is_array_of(saved$counts, is_flat_record)
 }
 
 new_skipped <- function() {
@@ -125,13 +178,17 @@ restore_answers <- function(saved, treatments, skipped) {
 }
 
 # `pairs`: key, t1, t2 of the current comparisons; `estimate_keys`: current
-# estimate labels. Returns list(review, skipped).
+# estimate labels. Returns list(review, skipped, error); error is set, and
+# review NULL, when the entry is not in the shape nmatools writes.
 restore_robmen_review <- function(saved, pairs, estimate_keys, treatments) {
   review <- new_robmen_review()
   skipped <- new_skipped()
   if (is.null(saved)) {
     return(list(review = review, skipped = add_skipped(skipped, "File", "reporting_bias",
                                                        "no ROB-MEN judgements in the file")))
+  }
+  if (!is_valid_robmen_entry(saved)) {
+    return(list(review = NULL, skipped = skipped, error = REVIEW_FILE_UNREADABLE))
   }
   restored <- restore_answers(saved$answers %||% list(), treatments, skipped)
   review$answers <- restored$answers

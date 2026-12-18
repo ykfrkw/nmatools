@@ -113,23 +113,37 @@ robmen_staged_server <- function(input, output, session, ctx) {
     c(summary, list(open_labels = estimates$comparison[!done]))
   })
 
+  send_json <- function(type, payload) {
+    # Written here so missing numbers arrive as null, not "NA".
+    json <- jsonlite::toJSON(payload, auto_unbox = TRUE, na = "null", null = "null", digits = NA)
+    session$sendCustomMessage(type, structure(json, class = "json"))
+  }
+
+  # The rows change with every confirmation; the funnel images and the next
+  # domain do not, so each goes in its own message and the rows stay small.
   observe({
     pairs <- pairs_table()
     estimates <- estimates_table()
     state <- review()
     sm <- tryCatch(ctx$core()$sm, error = function(e) "") %||% ""
-    payload <- list(
+    send_json("robmenStaged", list(
       id = session$ns("staged"), ns = session$ns(""),
       answers = list(is_confirmed = isTRUE(state$answers$is_confirmed)),
       progress = progress()[c("pairs_done", "n_pairs", "estimates_done", "n_estimates",
                               "is_step1_done", "is_step2_open", "is_done")],
-      pairs = build_pair_rows(pairs, state, ctx$bias_order(), dependants(), funnels()),
+      pairs = build_pair_rows(pairs, state, ctx$bias_order(), dependants()),
       estimates = build_estimate_rows(estimates, state, is_ratio = sm %in% RATIO_MEASURES),
-      labels = build_value_labels(), threshold = ctx$threshold(),
-      next_domain = tryCatch(ctx$next_domain(), error = function(e) NULL))
-    # Written here so missing numbers arrive as null, not "NA".
-    json <- jsonlite::toJSON(payload, auto_unbox = TRUE, na = "null", null = "null", digits = NA)
-    session$sendCustomMessage("robmenStaged", structure(json, class = "json"))
+      labels = build_value_labels(), threshold = ctx$threshold()))
+  })
+
+  observe({
+    send_json("robmenStagedFunnels", list(id = session$ns("staged"),
+                                          funnels = as.list(funnels())))
+  })
+
+  next_domain <- reactive(tryCatch(ctx$next_domain(), error = function(e) NULL))
+  observe({
+    send_json("robmenStagedNext", list(id = session$ns("staged"), next_domain = next_domain()))
   })
 
   observeEvent(input$staged_answers, {
@@ -165,6 +179,11 @@ robmen_staged_server <- function(input, output, session, ctx) {
                  table[[paste(within %|na|% "", p$across, sep = "|")]], saved$overall,
                  saved$reason, saved$status)
     } else {
+      # Step 2 builds on every step 1 judgement, so it waits for all of them.
+      is_step1_done <- summarise_review(state, pairs_table()$comp_key, character())$is_step1_done
+      if (!is_step1_done) {
+        return(showNotification("Confirm every comparison in step 1 first.", type = "error"))
+      }
       rows <- estimates_table()
       e <- rows[match(event$key, rows$comparison), ]
       req(nrow(e) == 1, !is.na(e$comparison))
@@ -209,21 +228,51 @@ robmen_staged_server <- function(input, output, session, ctx) {
     },
     contentType = "application/json")
 
+  # A hand-edited file can hold anything, so nothing in it may stop the session.
   observeEvent(input$staged_load, {
-    path <- input$staged_load$datapath
-    text <- paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-    parsed <- read_review_json(text)
-    if (!is.null(parsed$error)) return(showNotification(parsed$error, type = "error"))
-    pairs <- pairs_table()
-    restored <- restore_robmen_review(
-      parsed$file$domains$reporting_bias,
-      data.frame(key = pairs$comp_key, t1 = pairs$t1, t2 = pairs$t2),
-      ctx$estimates()$comparison, ctx$treatments())
+    restored <- tryCatch({
+      path <- input$staged_load$datapath
+      text <- paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+      parsed <- read_review_json(text)
+      if (!is.null(parsed$error)) stop(parsed$error)
+      pairs <- pairs_table()
+      result <- restore_robmen_review(
+        parsed$file$domains$reporting_bias,
+        data.frame(key = pairs$comp_key, t1 = pairs$t1, t2 = pairs$t2),
+        ctx$estimates()$comparison, ctx$treatments())
+      if (!is.null(result$error)) stop(result$error)
+      result
+    }, error = function(e) list(error = conditionMessage(e)))
+    if (!is.null(restored$error)) {
+      message <- if (restored$error %in% REVIEW_FILE_ERRORS) restored$error else REVIEW_FILE_UNREADABLE
+      return(showNotification(message, type = "error", duration = 8))
+    }
     ctx$restore(restored$review)
     show_load_result(restored$skipped)
   })
 
-  progress
+  # Offered when a different network is about to replace the judgements.
+  discarded <- reactiveVal(NULL)
+  output$staged_save_discarded <- downloadHandler(
+    filename = function() paste0("nmatools-review-", format(Sys.Date()), "-previous.json"),
+    content = function(file) {
+      previous <- discarded()
+      json <- write_review_json(list(reporting_bias = robmen_review_to_list(previous$review)),
+                                previous$treatments, robmen_now())
+      writeLines(json, file, useBytes = TRUE)
+    },
+    contentType = "application/json")
+  offer_save <- function(review, treatments) {
+    discarded(list(review = review, treatments = treatments))
+    showModal(modalDialog(title = "The network has changed",
+      p("The treatments or comparisons are different now, so your ROB-MEN judgements no",
+        "longer fit and are cleared. Save them to a file first if you want to keep them."),
+      footer = tagList(downloadButton(session$ns("staged_save_discarded"),
+                                      "Save previous judgements", class = "btn-primary"),
+                       modalButton("Continue without saving"))))
+  }
+
+  list(progress = progress, offer_save = offer_save)
 }
 
 show_load_result <- function(skipped) {

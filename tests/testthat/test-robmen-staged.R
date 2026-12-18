@@ -189,3 +189,39 @@ test_that("rows that do not fit the data are left out and listed", {
   expect_match(read_review_json("{\"format\":\"other\"}")$error, "not an nmatools review file")
   expect_match(read_review_json("not json")$error, "not an nmatools review file")
 })
+
+test_that("a hand-broken file is refused as a whole instead of stopping the session", {
+  review <- build_saved_review()
+  good <- jsonlite::fromJSON(as.character(write_review_json(
+    list(reporting_bias = robmen_review_to_list(review)), c("A", "B", "C"), "t")),
+    simplifyVector = FALSE)$domains$reporting_bias
+  restore <- function(saved) {
+    restore_robmen_review(saved, current_pairs, c("A vs B", "A vs C", "B vs C"),
+                          c("A", "B", "C"))
+  }
+  expect_null(restore(good)$error)
+
+  as_text_entry <- "reporting_bias"
+  answers_text <- utils::modifyList(good, list(answers = "yes"))
+  pair_number <- good
+  pair_number$pairs[[1]] <- 3
+  pair_text <- good
+  pair_text$pairs[[2]] <- "A:B"
+  q2_pair <- good
+  q2_pair$pairs[[1]]$q2 <- list("A", "B")
+  answer_pair <- good
+  answer_pair$answers$values$grey <- list("yes", "no")
+  order_nested <- good
+  order_nested$answers$values$bias_order <- list(list("A"))
+  estimates_object <- utils::modifyList(good, list(estimates = list(key = "A vs B")))
+  broken <- list(as_text_entry, answers_text, pair_number, pair_text, q2_pair, answer_pair,
+                 order_nested, estimates_object)
+  for (saved in broken) {
+    result <- restore(saved)
+    expect_null(result$review)
+    expect_equal(result$error, REVIEW_FILE_UNREADABLE)
+  }
+
+  newer <- read_review_json("{\"format\":\"nmatools-review\",\"version\":[1,2]}")
+  expect_equal(newer$error, REVIEW_FILE_NEWER)
+})

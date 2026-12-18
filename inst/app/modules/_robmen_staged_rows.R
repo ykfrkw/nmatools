@@ -60,8 +60,8 @@ describe_pair_reason <- function(group, missing, k_sr, n_sr, egger_flag, egger_p
 }
 
 # `pairs`: comp_key, t1, t2, group, k, n, k_sr, n_sr, across (suggestion),
-# egger_p, n_egger. `funnels`: named character of data URIs.
-build_pair_rows <- function(pairs, review, bias_order, dependants, funnels = character()) {
+# egger_p, n_egger. Funnel images are sent separately (robmenStagedFunnels).
+build_pair_rows <- function(pairs, review, bias_order, dependants) {
   lapply(seq_len(nrow(pairs)), function(i) {
     p <- pairs[i, ]
     missing <- describe_missing(p$k, p$n, p$k_sr, p$n_sr)
@@ -79,7 +79,7 @@ build_pair_rows <- function(pairs, review, bias_order, dependants, funnels = cha
          q1_suggest = suggestion$q1, q2_suggest = suggestion$q2,
          across_suggest = p$across, choices = pair_choices(p$t1, p$t2),
          egger_p = if (has_egger) signif(p$egger_p, 2) else NA, n_egger = p$n_egger,
-         egger_flag = egger_flag, funnel = unname(funnels[p$comp_key]) %|na|% "",
+         egger_flag = egger_flag,
          overall_table = build_overall_table(p$t1, p$t2),
          why = describe_pair_reason(p$group, missing, p$k_sr, p$n_sr, egger_flag, p$egger_p),
          is_closer = missing$missing_k > 0 || egger_flag || status == "recheck",
