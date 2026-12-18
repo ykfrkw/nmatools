@@ -22,12 +22,13 @@ encode_png <- function(path) {
          jsonlite::base64_enc(readBin(path, "raw", file.info(path)$size)))
 }
 
-log_staged <- function(decision_log, comparison, item, suggested, chosen, reason, status) {
+log_staged <- function(decision_log, comparison, item, suggested, chosen, reason, status,
+                       action = NULL) {
   log <- shiny::isolate(decision_log())
   decision_log(rbind(log, data.frame(
     time = robmen_now(), comparison = comparison, item = item, automatic = suggested,
     final = chosen, reason = reason,
-    action = if (status == "changed") "Confirmed with change" else "Confirmed")))
+    action = action %||% if (status == "changed") "Confirmed with change" else "Confirmed")))
 }
 
 restore_answer_inputs <- function(session, values) {

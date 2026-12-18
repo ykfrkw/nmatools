@@ -12,6 +12,9 @@
 
 STAGED_DOMAINS <- c(1L, 3L, 4L, 5L, 6L, 7L)
 RULE_DOMAINS <- c(1L, 3L)
+# Domains whose rule or test already gives every row a suggestion: one click can accept them all.
+BULK_DOMAINS <- 3:6
+ACCEPT_ACTION <- "Accepted suggestion"
 DEFAULT_DOMAIN_RULE <- "average"
 DOMAIN_RECORD_FIELDS <- c("domain", "key", "value", "suggested", "basis", "reason", "status",
                           "time")
@@ -100,6 +103,30 @@ confirm_domain_row <- function(review, domain, key, value, suggestion, basis, re
                  basis = basis, reason = if (is_changed) trimws(reason) else "",
                  status = if (is_changed) "changed" else "ok", time = time)
   list(review = put_domain_record(review, record), error = NULL)
+}
+
+# Rows the bulk button may confirm: not confirmed yet (or confirmed as suggested and now to be
+# looked at again) and with a suggestion that is one of the choices. Changed rows and rows that
+# need a human decision ("Not assessed") are left alone. `rows`: comparison, suggestion, basis.
+get_bulk_candidates <- function(review, domain, rows) {
+  none <- rows[0, c("comparison", "suggestion", "basis"), drop = FALSE]
+  if (!domain %in% BULK_DOMAINS) return(none)
+  status <- get_domain_status(review, domain, rows$comparison, rows$basis)
+  records <- get_domain_records(review, domain)
+  record_status <- records$status[match(rows$comparison, records$key)]
+  is_open <- status == "todo" | (status == "recheck" & record_status %in% "ok")
+  has_suggestion <- !is.na(rows$suggestion) & rows$suggestion %in% get_choices(domain)
+  rows[is_open & has_suggestion, c("comparison", "suggestion", "basis"), drop = FALSE]
+}
+
+# Confirms every candidate with its own suggestion. Returns list(review, accepted).
+accept_domain_suggestions <- function(review, domain, rows, time) {
+  accepted <- get_bulk_candidates(review, domain, rows)
+  for (i in seq_len(nrow(accepted))) {
+    review <- confirm_domain_row(review, domain, accepted$comparison[i], accepted$suggestion[i],
+                                 accepted$suggestion[i], accepted$basis[i], "", time)$review
+  }
+  list(review = review, accepted = accepted)
 }
 
 has_domain_judgements <- function(review) {

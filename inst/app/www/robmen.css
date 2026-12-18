@@ -145,3 +145,5 @@
   animation: spin-step .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .robmen-staged .calc::before { animation: none; } }
 .robmen-staged .is-calculating .judgement-choice button:disabled { opacity: .55; cursor: not-allowed; }
+.robmen-staged .ds-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.robmen-staged .ds-bulk-note { flex-basis: 100%; margin: 0; color: var(--sub); font-size: 13px; }

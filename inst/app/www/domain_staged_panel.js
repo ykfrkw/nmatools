@@ -32,6 +32,7 @@
     this.wasConfirmed = null;
     this.opened = false;
     this.wantedKey = null;
+    this.bulkPending = false;
   };
   var proto = Instance.prototype;
 
@@ -115,6 +116,7 @@
     return "<h3>" + esc(this.data.title) + "</h3>" +
       '<div class="sub">Select a row to review it here. ' + common.helpHtml("guide", "how this page works",
         '<ol class="guide">' + (!this.isRuleOpen() ? "<li>Confirm the rule for all comparisons.</li>" : "") +
+        (this.hasBulk() ? "<li>Accept every suggested judgement at once, or select a row to change one.</li>" : "") +
         "<li>Each comparison opens here. Look at the evidence, keep or change the judgement, then Confirm.</li>" +
         "<li>Confirm opens the next comparison that is not confirmed yet.</li></ol>" +
         '<p class="hint">Enter accepts what is selected and moves on.</p>', this.openHelp.guide) + "</div>";
