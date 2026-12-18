@@ -98,6 +98,9 @@ moduleD_settings_ui <- function(id) {
           c("CINeMA confidence" = "cinema", "Within-study bias" = "wsb",
             "Monochrome" = "mono")),
         sliderInput(ns("netgraph_rotate"), "Rotation (degrees)", -180, 180, 0, step = 5),
+        sliderInput(ns("netgraph_scale"), "Line and node size",
+                    NETGRAPH_SCALE_RANGE[1], NETGRAPH_SCALE_RANGE[2],
+                    NETGRAPH_SCALE_DEFAULT, step = 0.1, post = "x"),
         sliderInput(ns("netgraph_edge_label_pos"), "Edge-label position",
                     0.1, 0.9, 0.45, step = 0.05),
         checkboxInput(ns("netgraph_show_labels"), "Show treatment labels", TRUE),
@@ -615,7 +618,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
           multiarm              = FALSE,
           labels                = labels_arg,
           col                   = edge_cols
-        )
+        ) %>% netgraph_apply_scale(input$netgraph_scale)
       )
     })
 
@@ -623,7 +626,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
     output$netgraph_plot <- renderPlot({
       built <- netgraph_args_r()
       tryCatch(
-        do.call(netgraph, c(built$args, list(main = built$title, offset = 0.12))),
+        do.call(netgraph, c(built$args, list(main = built$title))),
         error = function(e) {
           # If something below the col-handling errors out, surface it
           # rather than silently going monochrome — the previous fallback
