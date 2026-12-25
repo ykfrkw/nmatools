@@ -357,10 +357,11 @@ here, see [Getting help](#158-getting-help) at the end.
   with its help topic and manual chapter.
 - **Package index.** `help(package = "nmatools")` opens the index of all help
   pages and package metadata.
-- **Report a bug.** Open an issue at the project's GitHub repository
-  (<https://github.com/ykfrkw/nmatools/issues>). Include your R version
-  (`R.version.string`), the nmatools version
-  (`packageVersion("nmatools")`), and a minimal reproducible example.
+- **Report a problem.** Use the
+  [problem form](https://github.com/ykfrkw/nmatools/issues/new?template=problem.yml),
+  also linked at the bottom of the app. Include the nmatools version
+  (`packageVersion("nmatools")`) and a small example that shows the problem. The
+  form is public: do not post patient-level or unpublished data.
 
 ---
 

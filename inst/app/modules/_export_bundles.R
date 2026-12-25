@@ -2,8 +2,8 @@
 # _export_bundles.R - pure parts of the "Figures & export" screen
 # =============================================================================
 # Purpose: Define the four export bundles, map selected bundles to the files
-#          written into the ZIP, build the "stuck" issue link and draw the
-#          league table as a PNG.
+#          written into the ZIP, build the links to the two public issue forms
+#          ("stuck" and "problem") and draw the league table as a PNG.
 # Inputs:  bundle ids ticked on the screen; the league table pack from
 #          build_league_table_df().
 # Outputs: item ids, file names, a URL, a PNG file.
@@ -12,6 +12,7 @@
 # =============================================================================
 
 STUCK_ISSUE_URL <- "https://github.com/ykfrkw/nmatools/issues/new?template=stuck.yml"
+PROBLEM_ISSUE_URL <- "https://github.com/ykfrkw/nmatools/issues/new?template=problem.yml"
 
 # Order is the order on the screen. `always_visible` bundles are never
 # collapsed or conditionally shown.
@@ -74,6 +75,27 @@ get_export_file_names <- function(items, date_tag) {
 }
 
 get_stuck_issue_url <- function() STUCK_ISSUE_URL
+
+# `version` is the id of the form's Version field; GitHub fills it in from the
+# query string. The version is all the link carries: no data, no settings and
+# no error text leave the app.
+get_problem_issue_url <- function(version = get_running_version()) {
+  if (!nzchar(version)) return(PROBLEM_ISSUE_URL)
+  paste0(PROBLEM_ISSUE_URL, "&version=", utils::URLencode(version, reserved = TRUE))
+}
+
+get_running_version <- function() {
+  tryCatch(as.character(utils::packageVersion("nmatools")), error = function(e) "")
+}
+
+# The page footer, on every stage.
+build_problem_footer <- function(version = get_running_version()) {
+  shiny::tags$footer(class = "app-footer",
+    shiny::span(trimws(paste("nmatools", version))),
+    shiny::a(href = get_problem_issue_url(version), target = "_blank", rel = "noopener",
+             "Report a problem (public, on GitHub)")
+  )
+}
 
 # The bundle list as shown on screen. Each bundle is a checkbox with its hint
 # directly underneath; nothing is folded away.

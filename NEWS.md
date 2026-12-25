@@ -43,6 +43,8 @@
     - The risk with the reference treatment and the pooled SD are now estimated from the data in
       every network. Without multi-arm studies, or with the DL estimator, the screen said
       "No arm data" and asked for a value. No estimate changes.
+* The `cinema()` app has a footer with its version and a link to a public form for problems.
+  The link carries the version only.
 
 # nmatools 0.3.0 (development)
 

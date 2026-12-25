@@ -41,6 +41,28 @@ test_that("the stuck link points to the issue form and the form exists", {
                    "https://github.com/ykfrkw/nmatools/issues/new?template=stuck.yml")
 })
 
+test_that("the problem link opens the problem form and passes on the version only", {
+  expect_identical(get_problem_issue_url(""), PROBLEM_ISSUE_URL)
+  expect_identical(get_problem_issue_url("0.3.1"), paste0(PROBLEM_ISSUE_URL, "&version=0.3.1"))
+  expect_false(grepl(" ", get_problem_issue_url("0.3.1 dev")))
+
+  html <- as.character(build_problem_footer("0.3.1"))
+  expect_match(html, "nmatools 0.3.1", fixed = TRUE)
+  expect_match(html, "public", fixed = TRUE)
+  expect_match(html, 'target="_blank"', fixed = TRUE)
+  app <- readLines(file.path(modules_dir, "..", "app.R"), warn = FALSE)
+  expect_true(any(grepl("build_problem_footer()", app, fixed = TRUE)))
+})
+
+test_that("both issue forms exist in the repository", {
+  forms_dir <- testthat::test_path("..", "..", ".github", "ISSUE_TEMPLATE")
+  skip_if_not(dir.exists(forms_dir), "installed package, no .github folder")
+  expect_true(all(file.exists(file.path(forms_dir, c("stuck.yml", "problem.yml")))))
+  form <- paste(readLines(file.path(forms_dir, "problem.yml"), warn = FALSE), collapse = "\n")
+  expect_match(form, "id: version", fixed = TRUE)
+  expect_match(form, "This page is public", fixed = TRUE)
+})
+
 test_that("the decision log bundle cannot be hidden from the screen definition", {
   bundles <- setNames(EXPORT_BUNDLES, get_export_bundle_ids())
   expect_identical(get_export_bundle_ids(), all_bundle_ids)

@@ -152,7 +152,8 @@ ui <- fluidPage(
     tabPanel("review", build_review_ui("module_b")),
     tabPanel("export", moduleD_ui("module_d")),
     tabPanel("outcomes", moduleE_ui("module_e"))
-  )
+  ),
+  build_problem_footer()
 )
 
 make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
