@@ -26,3 +26,5 @@ Rare-event NMA diagnostics
 
   Recommendation:
     Rare-event workflow not triggered; standard NMA workflow applies.
+
+Random-effects inverse-variance analysis (CC = 0.5, REML, tau^2 = 0.0000) saved as sensitivity_iv_re_dropout_pt_rare.rds / .txt; the primary MH model is common-effect and ignores heterogeneity.
