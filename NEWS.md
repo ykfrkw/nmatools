@@ -13,6 +13,11 @@
       side was counted as a concern before, and Heterogeneity did not count crossing no effect.
     - A clinical threshold below 1 for a ratio (such as 0.8) works like its inverse. It used to
       switch the Heterogeneity check off.
+    - Incoherence with a side-splitting p-value of 0.10 or less counts the zones on which the
+      direct and indirect intervals agree (both reach the zone, or neither does), as the
+      official application does. Only zones reached by both were counted, so two intervals on
+      the same side of the range of equivalence were rated "Major concerns" instead of
+      "No concerns". Ratings stay the same or become milder.
     - Common-effect model: Incoherence, the exported league table and the P-score order use the
       common-effect results; they used the random-effects ones.
     - Within-study bias and Indirectness split a contribution over studies by their weight in the
@@ -23,12 +28,18 @@
       sign, and the covariate of a multi-arm study uses the adjusted variances, as the official
       application does.
     - Participants of a multi-arm study are counted once in "Total N" and the network graph.
+* The {netmetaviz} CSV of the `cinema()` app gives each comparison its own reason for the
+  confidence rating. The reason of the first comparison was written in every row, or no reason
+  at all when the first comparison had none. Ratings were right; Word and Excel were not affected.
 * New screen in the `cinema()` app, **Several outcomes**: collect the analyses of two or more
   outcomes and make a Kilim and a Vitruvian plot, coloured by CINeMA confidence or by p-value.
   Outcomes and treatments are reordered by drag and drop. The list can be saved and loaded.
   `vitruvian()` has a new argument `reference_first`; with `FALSE` the reference panel can
   stand anywhere, and `kilim(sort_by = "custom")` also places treatments found only in later
   outcomes. `patchwork` is now installed with the package.
+    - The risk with the reference treatment and the pooled SD are now estimated from the data in
+      every network. Without multi-arm studies, or with the DL estimator, the screen said
+      "No arm data" and asked for a value. No estimate changes.
 * The `cinema()` app has a footer with its version and a link to a public form for problems.
   The link carries the version only.
 
@@ -326,7 +337,6 @@
 * `modifier_equivalence(fit, label, margin)`: region-of-practical-equivalence
   summary of an effect modifier (difference between the highest and lowest
   modifier value vs a pre-specified margin, with a verdict).
-* Review guide for methodologists: `docs/review/bcnma-review-guide.md`.
 
 ### Breaking changes / results change
 

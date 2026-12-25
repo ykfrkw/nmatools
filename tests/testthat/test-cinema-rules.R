@@ -71,6 +71,46 @@ test_that("arm data with zero cells and continuous outcomes give netmeta's own t
   }
 })
 
+test_that("the arm data stay with every fitted network and do not change the estimates", {
+  load_rules()
+  rows <- make_w2i_rows()
+  two_arm <- rows[ave(seq_along(rows$studlab), rows$studlab, FUN = length) == 1, ]
+  # Pairs in reverse order, rows shuffled: netmeta() turns these pairs round.
+  turned <- two_arm[rev(seq_len(nrow(two_arm))), ]
+  turned[c("t1", "t2", "event1", "event2", "n1", "n2")] <-
+    turned[c("t2", "t1", "event2", "event1", "n2", "n1")]
+  turned$y <- -turned$y
+  bundled <- load_w2i()
+  for (case in list(list(rows, "DL"), list(rows, "REML"), list(two_arm, "REML"),
+                    list(two_arm, "DL"), list(turned, "REML"))) {
+    data <- case[[1]]
+    net <- rules$fit_network(data, "CBT-I", "OR", "random", case[[2]])
+    arms <- nma_arm_table(net)
+    known <- bundled[match(paste(arms$studlab, arms$treat), paste(bundled$id, bundled$t)), ]
+    expect_setequal(arms$studlab, data$studlab)
+    expect_equal(arms$event, as.numeric(known$r))
+    expect_equal(arms$n, as.numeric(known$n))
+  }
+  plain <- rules$fit_network(drop_arms(two_arm), "CBT-I", "OR", "random", "REML")
+  with_arms <- rules$fit_network(two_arm, "CBT-I", "OR", "random", "REML")
+  for (part in c("TE.random", "lower.random", "upper.random", "lower.predict", "tau")) {
+    expect_identical(with_arms[[part]], plain[[part]])
+  }
+  # Contrasts without arm data, or with some arms unknown.
+  expect_true(all(is.na(nma_arm_table(plain)$event)))
+  two_arm$event1[1] <- NA
+  partly <- nma_arm_table(rules$fit_network(two_arm, "CBT-I", "OR", "random", "REML"))
+  expect_equal(sum(is.na(partly$event)), 1)
+})
+
+test_that("the pooled SD of a mean difference is known without multi-arm studies", {
+  load_rules()
+  rows <- data.frame(studlab = c("s1", "s2", "s3"), t1 = c("A", "A", "B"), t2 = c("B", "C", "C"),
+                     y = c(1, 2, 1.2), se = 4 * sqrt(2 / 50), n1 = 50, n2 = 50)
+  net <- rules$fit_network(rows, "A", "MD", "random", "REML")
+  expect_equal(.estimate_pooled_sd(net), 4)
+})
+
 test_that("Imprecision counts no effect and the important effect the other way", {
   load_rules()
   judge <- rules$judge_imprecision
@@ -122,6 +162,45 @@ test_that("the domain functions read the fitted network", {
   }
   expect_equal(rules$compute_domain5_heterogeneity(comps, net, "common", 0.2)$domain5,
                "No concerns")
+})
+
+test_that("Incoherence counts the zones on which direct and indirect evidence agree", {
+  load_rules()
+  judge <- function(direct, indirect, delta = log(1.25)) {
+    rules$judge_incoherence(log(direct[1]), log(direct[2]), log(indirect[1]), log(indirect[2]),
+                            delta)
+  }
+  # Nikolakopoulou 2020, Fig 3, scenarios 1 to 3 (numbers of scenario 1 from the text).
+  expect_equal(judge(c(0.42, 0.54), c(0.52, 0.70)), "No concerns")
+  expect_equal(judge(c(0.60, 0.75), c(0.70, 0.95)), "Some concerns")
+  expect_equal(judge(c(0.60, 0.75), c(0.70, 1.40)), "Major concerns")
+  # Same side, both inside, both everywhere; opposite sides; inside against outside.
+  expect_equal(judge(c(1.4, 1.8), c(1.6, 2.5)), "No concerns")
+  expect_equal(judge(c(0.90, 1.05), c(0.95, 1.20)), "No concerns")
+  expect_equal(judge(c(0.5, 2), c(0.6, 3)), "No concerns")
+  expect_equal(judge(c(0.4, 0.6), c(1.5, 2)), "Major concerns")
+  expect_equal(judge(c(0.4, 0.6), c(0.9, 1.1)), "Major concerns")
+  # The direction of the comparison and of the threshold does not matter.
+  expect_equal(judge(1 / c(0.75, 0.60), 1 / c(0.95, 0.70)), "Some concerns")
+  expect_equal(judge(c(0.60, 0.75), c(0.70, 0.95), delta = log(0.8)), "Some concerns")
+  expect_equal(rules$judge_incoherence(NA, 1, 0, 1, 0.2), "Some concerns")
+})
+
+test_that("the Incoherence domain applies the zones only when p is 0.10 or less", {
+  load_rules()
+  net <- fit_w2i(make_w2i_rows())
+  split <- netmeta::netsplit(net)
+  parts <- strsplit(split$comparison[1], ":", fixed = TRUE)[[1]]
+  comps <- data.frame(t1 = parts[1], t2 = parts[2])
+  put <- function(direct, indirect, p) {
+    split$direct.random[1, c("lower", "upper")] <- as.list(log(direct))
+    split$indirect.random[1, c("lower", "upper")] <- as.list(log(indirect))
+    split$compare.random$p[1] <- p
+    rules$compute_domain6_incoherence(comps, split, net, log(1.25), "random")$domain6
+  }
+  expect_equal(put(c(0.42, 0.54), c(0.52, 0.70), 0.07), "No concerns")
+  expect_equal(put(c(0.60, 0.75), c(0.70, 1.40), 0.07), "Major concerns")
+  expect_equal(put(c(0.60, 0.75), c(0.70, 1.40), 0.11), "No concerns")
 })
 
 test_that("Incoherence uses the side-splitting p-value of the chosen model", {
