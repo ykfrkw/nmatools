@@ -1,3 +1,35 @@
+# nmatools 0.3.1 (development)
+
+* The `cinema()` app, corrected results. **Ratings and estimates can differ from those of
+  earlier versions; re-run assessments made with 0.3.0 or before.** The rules were checked
+  against the source of the official CINeMA and ROB-MEN applications.
+    - Networks with multi-arm studies: the REML / ML heterogeneity variance now accounts for the
+      correlation between contrasts of the same study. It used to depend on the reference
+      treatment (bundled example: 0.190, 0.075 or 0 instead of 0.102). This changes random-effects
+      confidence and prediction intervals. Networks of two-arm studies, DL, and common-effect
+      estimates are not affected.
+    - Imprecision and Heterogeneity count the official lines: no effect, and the clinically
+      important effect in the opposite direction. Crossing the threshold on the estimate's own
+      side was counted as a concern before, and Heterogeneity did not count crossing no effect.
+    - A clinical threshold below 1 for a ratio (such as 0.8) works like its inverse. It used to
+      switch the Heterogeneity check off.
+    - Common-effect model: Incoherence, the exported league table and the P-score order use the
+      common-effect results; they used the random-effects ones.
+    - Within-study bias and Indirectness split a contribution over studies by their weight in the
+      network model (with tau^2 and multi-arm adjustment), as `netcontrib(study = TRUE)` does.
+    - The sensitivity-based rule for within-study bias aligns effects when studies list a pair
+      in different orders.
+    - ROB-MEN network meta-regression: the common slope acts against the reference with the right
+      sign, and the covariate of a multi-arm study uses the adjusted variances, as the official
+      application does.
+    - Participants of a multi-arm study are counted once in "Total N" and the network graph.
+* New screen in the `cinema()` app, **Several outcomes**: collect the analyses of two or more
+  outcomes and make a Kilim and a Vitruvian plot, coloured by CINeMA confidence or by p-value.
+  Outcomes and treatments are reordered by drag and drop. The list can be saved and loaded.
+  `vitruvian()` has a new argument `reference_first`; with `FALSE` the reference panel can
+  stand anywhere, and `kilim(sort_by = "custom")` also places treatments found only in later
+  outcomes. `patchwork` is now installed with the package.
+
 # nmatools 0.3.0 (development)
 
 * **Frequentist NMA, corrected results.** Some `netmetawrap()`, `run_nma_batch()` and
@@ -39,6 +71,44 @@
     inverse-variance result is saved as well (`sensitivity_iv_re_*`), and treatments or studies
     that Mantel-Haenszel cannot use are listed in the saved text files.
   - Documentation: `sm = "SMD"` is Cohen's d, not Hedges' g; the league table layout is described.
+* `kilim()` and `vitruvian()` can colour by CINeMA confidence rating: add `cinema` (a report) to
+  every outcome and set `palette = "pastel"`, `"classic"` or `"colorblind"`. The p-value gradient
+  stays the default.
+* Tables and figures, corrected numbers. Outputs made with earlier versions can
+  differ; please remake them.
+  * Control event rate estimated from the data (`vitruvian()`, `part_context()`
+    without a numeric `cer`): the control arm of a trial with k arms was counted
+    k-1 times. It now counts once, so absolute risks, bars and risk-difference
+    groups change (bundled long-term remission data: 22.5% -> 26.7%). The pooled SD
+    estimated for MD outcomes likewise takes one value per trial. Studies left out
+    of the network (`subset =`) no longer enter either estimate.
+  * `n_total` and `n_quality` in `min_context()` and `part_context()`, and node size
+    in `color_netgraph()`: each trial arm is counted once. Totals become smaller in
+    networks with multi-arm trials, and a quality tier can drop. `color_netgraph()`
+    no longer stops when a comparison exists only in a study left out by `subset =`.
+  * `part_context(small_values = "desirable")`: `abs_effect` is now positive for a
+    benefit, as the help page always said, and `thresholds` are read on that scale.
+    The sign of `abs_effect` changes; groups change when the thresholds are not
+    symmetric around 0. Rows are sorted by `abs_effect`.
+  * `color_forest()`: colours follow the treatment, also with `sortvar` and for
+    networks fitted with `netmeta(seq = )`.
+  * `kilim()`: IRR, ROM and DOR are back-transformed (they were printed as logs).
+    Two outcomes with the same `name` now stop with an error; before, both columns
+    showed the second outcome.
+  * `table_min_context(quality_col = "n_quality")`: row labels show the
+    `n_thresholds` used, not always 100 and 400.
+  * `vitruvian()`: value labels follow `digits` (default 1, so "28.0%" instead of
+    "28%"; use `digits = 0` for whole numbers). "%" appears on absolute risks only;
+    HR is shown as a ratio, and MD/SMD as they are.
+  * `color_league()`: with `palette_type = "SchneiderThoma2026"` and an asymmetric
+    `trivial_range`, the lower-left colours now match the effect shown in the cell.
+    `separator = "-"` no longer removes minus signs, and `bracket = "["` works.
+  * Colours for p = 0 (extremely small p-values) keep their direction, and the
+    "p = 0.01" tick on the harmful side of the p-value legend is in its place.
+  * New argument `min_context(rule = )`. The default `"all"` keeps the current
+    grouping, which is stricter than GRADE; `"any"` applies the GRADE rule (better
+    than at least one other treatment of the group). The manual now cites the right
+    paper for the minimally contextualised framework.
 * Fourth UI round (owner feedback): the CINeMA judgement rule for within-study bias
   and indirectness is confirmed first, in the right panel; suggested judgements
   show the same coloured badge as confirmed ones; Low is yellow everywhere (one

@@ -127,7 +127,9 @@ moduleD_ui <- function(id) {
     div(class = "export-layout",
       tags$nav(`aria-label` = "Figure type",
         h3("Figures"),
-        radioButtons(ns("figure"), NULL, EXPORT_FIGURES, selected = "league")
+        radioButtons(ns("figure"), NULL, EXPORT_FIGURES, selected = "league"),
+        actionLink(ns("goto_outcomes"), "Kilim and Vitruvian plots (several outcomes) →",
+                   class = "outcomes-link")
       ),
       tags$section(class = "export-centre",
         h3("Preview"),
@@ -185,7 +187,8 @@ build_review_warning <- function(ns, n_open) {
 # SERVER FUNCTION
 # --------------------------------------------------------------------------
 moduleD_server <- function(id, cinema_module, robmen_module,
-                           nma_settings_r = NULL, go_to_cinema = NULL) {
+                           nma_settings_r = NULL, go_to_cinema = NULL,
+                           go_to_outcomes = NULL) {
 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -197,34 +200,9 @@ moduleD_server <- function(id, cinema_module, robmen_module,
     observeEvent(input$goto_review, {
       if (!is.null(go_to_cinema)) go_to_cinema()
     })
-
-    # ------------------------------------------------------------------
-    # Helper: compute total N per treatment from pairwise data
-    # ------------------------------------------------------------------
-    compute_trt_n <- function(df_raw) {
-      if (is.null(df_raw)) return(NULL)
-      has_n1n2 <- all(c("n1", "n2") %in% names(df_raw))
-      has_n    <- "n" %in% names(df_raw) && any(!is.na(df_raw$n))
-      if (!has_n1n2 && !has_n) return(NULL)
-
-      if (has_n1n2) {
-        trt_n <- dplyr::bind_rows(
-          data.frame(trt = df_raw$t1, n = df_raw$n1, stringsAsFactors = FALSE),
-          data.frame(trt = df_raw$t2, n = df_raw$n2, stringsAsFactors = FALSE)
-        )
-      } else {
-        trt_n <- data.frame(
-          trt = c(df_raw$t1, df_raw$t2),
-          n   = c(df_raw$n / 2, df_raw$n / 2),
-          stringsAsFactors = FALSE
-        )
-      }
-      trt_n %>%
-        filter(!is.na(n)) %>%
-        group_by(trt) %>%
-        summarise(total_n = sum(n, na.rm = TRUE), .groups = "drop") %>%
-        { stats::setNames(.$total_n, .$trt) }
-    }
+    observeEvent(input$goto_outcomes, {
+      if (!is.null(go_to_outcomes)) go_to_outcomes()
+    })
 
     # ------------------------------------------------------------------
     # Helper: build netmetaviz-compatible data frame
@@ -356,7 +334,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
                      (nma_settings_r()$small_value_desirable %||% "desirable")
                    else "desirable"
       ps_obj <- tryCatch(netrank(net, small.values = small_val), error = function(e) NULL)
-      ps <- if (!is.null(ps_obj)) ps_obj$Pscore.random %||% ps_obj$Pscore.common
+      ps <- if (!is.null(ps_obj)) get_model_part(ps_obj, "Pscore", get_model_type(net))
       if (is.null(ps)) return(sort(net$trts))
       ps <- ps[net$trts]
       net$trts[if (sort_choice == "pscore_reverse") order(ps) else order(-ps)]
@@ -568,18 +546,9 @@ moduleD_server <- function(id, cinema_module, robmen_module,
           else rep(2.5, n_trts)
         } else rep(2.5, n_trts)
       } else {
-        if (!is.null(df_raw) && "n" %in% names(df_raw) && any(!is.na(df_raw$n))) {
-          trt_n <- data.frame(
-            trt = c(df_raw$t1, df_raw$t2),
-            n   = c(df_raw$n / 2, df_raw$n / 2)
-          ) %>%
-            filter(!is.na(n)) %>%
-            group_by(trt) %>%
-            summarise(total_n = sum(n, na.rm = TRUE), .groups = "drop")
-          raw_sizes <- sapply(net$trts, function(trt) {
-            idx <- which(trt_n$trt == trt)
-            if (length(idx) > 0) trt_n$total_n[idx] else mean(trt_n$total_n)
-          })
+        trt_n <- count_participants(df_raw)
+        if (length(trt_n)) {
+          raw_sizes <- ifelse(net$trts %in% names(trt_n), trt_n[net$trts], mean(trt_n))
           r <- range(raw_sizes)
           if (diff(r) > 0) 1.5 + 2.5 * (raw_sizes - r[1]) / diff(r)
           else rep(2.5, n_trts)
@@ -745,7 +714,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
       # show_n_total is on. Zero-imputed for treatments with no
       # sample-size info so forest.netmeta can still render the column
       # without misalignment.
-      trt_n_named <- tryCatch(compute_trt_n(cr$df), error = function(e) NULL)
+      trt_n_named <- tryCatch(count_participants(cr$df), error = function(e) NULL)
       trt_n_vec   <- if (!is.null(trt_n_named)) {
         v <- as.integer(round(trt_n_named[net$trts]))
         v[is.na(v)] <- 0L

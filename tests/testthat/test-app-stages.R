@@ -4,11 +4,14 @@ source(file.path(app_dir, "modules", "_stages.R"), local = TRUE, encoding = "UTF
 
 test_that("only completed runs unlock review and export", {
   expect_identical(get_stage_states("data", character()),
-                   c(data = "current", review = "locked", export = "locked"))
+                   c(data = "current", review = "locked", export = "locked",
+                     outcomes = "available"))
   expect_identical(get_stage_states("review", "data"),
-                   c(data = "done", review = "current", export = "available"))
+                   c(data = "done", review = "current", export = "available",
+                     outcomes = "available"))
   expect_identical(get_stage_states("export", c("data", "review")),
-                   c(data = "done", review = "done", export = "current"))
+                   c(data = "done", review = "done", export = "current",
+                     outcomes = "available"))
   expect_equal(get_stage_states("data", "data")[["data"]], "current")
 })
 

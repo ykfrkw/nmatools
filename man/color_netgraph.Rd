@@ -37,9 +37,9 @@ supplied:
 \itemize{
 \item \code{plastic = FALSE}
 \item \code{points = TRUE}, \code{pch = 21}
-\item \code{cex.points}: node size proportional to the total number of
-participants in trials including each treatment (computed from
-\code{x$data}; falls back to netgraph default when unavailable)
+\item \code{cex.points}: node size proportional to the number of
+participants allocated to each treatment, each trial arm counted once
+(computed from \code{x$data}; falls back to netgraph default when unavailable)
 \item \code{col.points = "black"}, \code{bg.points = "gray"}
 \item \code{thickness = "number.of.studies"}
 \item \code{multiarm = FALSE}

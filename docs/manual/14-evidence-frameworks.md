@@ -3,11 +3,12 @@
 # 14. Evidence frameworks — `min_context()` and `part_context()`
 
 GRADE distinguishes two ways of drawing conclusions from a network
-meta-analysis. The **minimally contextualized** framework (Tikkinen et al.
-2021) ranks treatments purely by statistical comparisons — better than the
+meta-analysis. The **minimally contextualized** framework
+([Brignardello-Petersen et al. 2020a](https://doi.org/10.1136/bmj.m3900)) ranks treatments purely by statistical comparisons — better than the
 reference, better than everything else, no different — without any judgement
 about how large a difference matters. The **partially contextualized**
-framework (Brignardello-Petersen et al. 2020) instead converts each effect to
+framework
+([Brignardello-Petersen et al. 2020b](https://doi.org/10.1136/bmj.m3907)) instead converts each effect to
 an absolute scale and bins it against clinical thresholds that the reviewer
 defines. `nmatools` implements both, plus helpers that turn the results into
 paste-ready cross-tabulations.
@@ -33,7 +34,8 @@ min_context(
   reference    = NULL,
   common       = FALSE,
   small_values = "undesirable",
-  alpha        = 0.05
+  alpha        = 0.05,
+  rule         = c("all", "any")
 )
 ```
 
@@ -45,14 +47,28 @@ the reference and to one another:
   favorable direction).
 - **Group −1** — significantly worse than the reference.
 - **Group +2** — the subset of Group +1 that is also significantly better than
-  *every other* member of Group +1; these are lifted out of Group +1. The
-  process iterates upward (and, symmetrically, downward for Group −2 and below)
+  *every other* member of Group +1 (`rule = "all"`, the default) or than *at
+  least one other* member (`rule = "any"`); these are lifted out of Group +1.
+  The process iterates upward (and, symmetrically, downward for Group −2 and below)
   up to ten levels.
 
 The reference treatment is always Group 0. The favorable direction depends on
 `small_values`: with `"undesirable"` (the default) a higher effect is better
 (e.g. a remission odds ratio above 1); with `"desirable"` a lower effect is
 better (e.g. dropout). `alpha` sets the significance threshold (default 0.05).
+
+> **The default rule is stricter than GRADE.** In the GRADE framework, a
+> treatment enters the next category when it is superior to *at least one* other
+> treatment of its category. That is `rule = "any"`. With the default
+> `rule = "all"` at most one treatment can move up from each group. Example:
+> A and B are equally good and both beat C, and all three beat the reference.
+> `"any"` puts A and B in Group +2 and C in Group +1; `"all"` puts all three in
+> Group +1. Report the rule you used, and choose `"any"` when you cite GRADE.
+> The wording of the GRADE rule is taken from two reviews that apply it
+> ([doi:10.1186/s13643-024-02528-x](https://doi.org/10.1186/s13643-024-02528-x),
+> [doi:10.1186/s13643-026-03109-w](https://doi.org/10.1186/s13643-026-03109-w)).
+> They use at most two groups on each side of the reference; Groups ±3 and
+> beyond come from repeating the same step.
 
 ```mermaid
 flowchart TD
@@ -61,14 +77,14 @@ flowchart TD
     B -- yes --> C{favorable direction?}
     C -- yes --> P1[Group +1]
     C -- no --> N1[Group -1]
-    P1 --> D{significantly better than<br/>every other Group +1 member?}
+    P1 --> D{"significantly better than every other (rule all)<br/>or at least one other (rule any)<br/>Group +1 member?"}
     D -- yes --> P2[Group +2]
     D -- no --> P1keep[stay in Group +1]
 ```
 
 When `n_thresholds` is supplied (the default `c(100, 400)`), the function adds
-an `n_total` column (total participants across all trials that include the
-treatment) and an `n_quality` tier derived from it: **Low** below the first
+an `n_total` column (participants allocated to the treatment, each trial arm
+counted once) and an `n_quality` tier derived from it: **Low** below the first
 threshold, **Moderate** between them, **High** at or above the second. Set
 `n_thresholds = NULL` to drop both columns. When `cinema` is supplied, a
 `cinema` column carries the confidence rating for each treatment's comparison
@@ -88,9 +104,9 @@ The returned data frame (rows sorted by group, descending):
 
 | treatment | group | cinema | n_total | n_quality |
 |---|---|---|---|---|
-| CBT-I | 1 | Moderate | 335 | Moderate |
-| Combination | 0 | Moderate | 186 | Moderate |
-| Pharmacotherapy | 0 | `<NA>` | 239 | Moderate |
+| CBT-I | 1 | Moderate | 292 | Moderate |
+| Combination | 0 | Moderate | 142 | Moderate |
+| Pharmacotherapy | 0 | `<NA>` | 193 | Moderate |
 
 CBT-I is significantly better than Pharmacotherapy for long-term remission
 (Group +1); Combination is not distinguishable from the reference (Group 0).
@@ -102,7 +118,8 @@ is not itself a comparison) has no rating.
 `table_min_context(df, quality_col = "cinema", file = NULL)` cross-tabulates
 the groups (columns, ordered high to low) against a quality column (rows). Use
 `quality_col = "cinema"` for a group-by-confidence table or
-`quality_col = "n_quality"` for a group-by-sample-size table. With `file =
+`quality_col = "n_quality"` for a group-by-sample-size table, whose rows are
+labelled with the `n_thresholds` used. With `file =
 NULL` it returns a data frame; give a `.xlsx` or `.docx` path to write the
 table out.
 
@@ -176,7 +193,10 @@ effect crosses clinically meaningful cut-points that the reviewer supplies in
 
 `outcome_type` is inferred from `x$sm` when left `NULL`. With
 `small_values = "desirable"` the sign of `abs_effect` is flipped so that a
-positive value always means the beneficial direction.
+positive value always means the beneficial direction, and `thresholds` are read
+on this same scale. For a dropout outcome, 10 percentage points *fewer* dropouts
+is `abs_effect = +0.10`. `attr(result, "direction")` is the sign that was applied
+(1 or -1); multiply `abs_effect` by it to get treatment minus reference back.
 
 The `thresholds` vector defines the bins. The bin that contains
 `abs_effect = 0` (the reference position, `findInterval(0, thresholds)`) becomes
@@ -201,9 +221,9 @@ The returned data frame (reference first, then by `abs_effect` descending):
 
 | treatment | abs_effect | group | cinema | n_total | n_quality |
 |---|---|---|---|---|---|
-| Pharmacotherapy | 0.0000000 | 0 | `<NA>` | 239 | Moderate |
-| CBT-I | 0.1564580 | 1 | Moderate | 335 | Moderate |
-| Combination | 0.1257678 | 0 | Moderate | 186 | Moderate |
+| Pharmacotherapy | 0.0000000 | 0 | `<NA>` | 193 | Moderate |
+| CBT-I | 0.1564580 | 1 | Moderate | 292 | Moderate |
+| Combination | 0.1257678 | 0 | Moderate | 142 | Moderate |
 
 Here CBT-I raises the absolute remission rate by about 16 percentage points
 over Pharmacotherapy — past the 14-point smallest-worthwhile-difference — so it
@@ -220,9 +240,10 @@ Multiple thresholds create more bins. For example `thresholds = c(-0.05, 0.10)`
 yields a three-tier harmful / equivalent / beneficial classification, and
 `thresholds = c(0.07, 0.10)` inserts a near-threshold band just below the
 smallest worthwhile difference. When `small_values = "desirable"` (e.g.
-dropout), a negative ARD favors the treatment, so a range like
-`c(-0.10, 0.10)` reads as "≥10% reduction is beneficial (Group +1), within ±10%
-is no meaningful difference (Group 0), ≥10% increase is harmful (Group −1)".
+dropout), write the thresholds as benefits, not as raw differences: because of
+the sign flip, `c(-0.05, 0.10)` reads as "a reduction of 10 percentage points or
+more is beneficial (Group +1), an increase of more than 5 points is harmful
+(Group −1), anything between is no meaningful difference (Group 0)".
 
 ![Partially contextualized result table](images/context_part_table.png)
 

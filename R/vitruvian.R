@@ -6,7 +6,8 @@
 #'   (event rate for binary outcomes, mean difference for continuous).
 #'   Bar colour encodes the p-value vs the reference treatment using a
 #'   continuous diverging gradient (deep green = beneficial, white =
-#'   non-significant, deep red = harmful). The reference treatment is shown
+#'   non-significant, deep red = harmful), or the CINeMA confidence rating
+#'   (see \code{palette}). The reference treatment is shown
 #'   in a uniform grey-blue. A semi-transparent reference-rate area is
 #'   overlaid on all non-reference charts to aid visual comparison.
 #'
@@ -44,6 +45,11 @@
 #'       for OR/RR/HR or raw scale for MD/SMD. A numeric vector \code{c(lo, hi)}.
 #'       When the point estimate falls within this interval, the bar is shown in
 #'       steel blue. Overrides the top-level \code{trivial_range}.
+#'     \item \code{cinema}: CINeMA report of this outcome: a path to the CSV
+#'       exported by \code{\link{cinema}()} or the CINeMA web application, or a
+#'       data frame with columns \code{"Comparison"} and
+#'       \code{"Confidence rating"}. Needed only to colour by confidence rating
+#'       (see \code{palette}).
 #'   }
 #' @param trivial_range Default trivial range applied to every outcome that does
 #'   not specify its own \code{trivial_range}. Numeric vector \code{c(lo, hi)}.
@@ -51,10 +57,15 @@
 #' @param reference Reference treatment name.
 #' @param treatments Character vector of treatments to include. \code{NULL}
 #'   uses all treatments from the first outcome's \code{netmeta} object.
+#' @param reference_first Logical. Draw the reference panel first (default).
+#'   \code{FALSE} keeps the order of \code{treatments}.
 #' @param treat_labels Named character vector for renaming treatments.
 #' @param common Logical. Use common-effects model? Default \code{FALSE}.
 #' @param fixed Deprecated. Use \code{common} instead.
-#' @param digits Decimal places for displayed values (default 1).
+#' @param digits Decimal places for displayed values (default 1). Absolute
+#'   risks are shown in percent (see \code{as_percent}), HR and other ratio
+#'   measures without absolute conversion as the back-transformed ratio, and
+#'   MD/SMD on their own scale.
 #' @param as_percent Logical. Multiply binary absolute effects by 100 for
 #'   percentage display? Default \code{TRUE}.
 #' @param ncol Number of columns in the facet grid (default 3).
@@ -70,7 +81,12 @@
 #' @param palette Colour scheme for the bars. One of \code{"GrYlRd"}
 #'   (default; green / yellow / red continuous gradient over the signed
 #'   p-value) or \code{"GrRd"} (green / white / red continuous gradient).
-#' @param show_legend Logical. Attach a p-value colour legend to the right of
+#'   \code{"pastel"}, \code{"classic"} or \code{"colorblind"} colour the bars by
+#'   the CINeMA confidence rating versus the reference instead (same colours as
+#'   \code{\link{color_league}()}); every outcome then needs \code{cinema}, and
+#'   comparisons without a rating are grey. These colours say nothing about the
+#'   direction of the effect, and \code{trivial_range} is not used.
+#' @param show_legend Logical. Attach a colour legend to the right of
 #'   the plot? Requires the \pkg{patchwork} package. Default \code{TRUE}.
 #' @param file Output file path. \code{NULL} returns the ggplot object.
 #'   Supported extensions: \code{".pdf"}, \code{".png"}, \code{".svg"}.
@@ -95,6 +111,7 @@ vitruvian <- function(outcomes,
                       reference,
                       trivial_range = NULL,
                       treatments   = NULL,
+                      reference_first = TRUE,
                       treat_labels = NULL,
                       common       = FALSE,
                       fixed        = NULL,
@@ -116,6 +133,11 @@ vitruvian <- function(outcomes,
     message("Argument 'fixed' is deprecated in vitruvian(); use 'common' instead.")
     common <- fixed
   }
+
+  valid_palettes <- c("GrYlRd", "GrRd", .CINEMA_PALETTES)
+  if (!palette %in% valid_palettes)
+    stop("`palette` must be one of: ", paste(valid_palettes, collapse = ", "))
+  is_cinema <- palette %in% .CINEMA_PALETTES
 
   outcomes <- lapply(outcomes, function(oc) {
     if (is.character(oc$x)) oc$x <- readRDS(oc$x)
@@ -154,6 +176,10 @@ vitruvian <- function(outcomes,
     te_mat   <- .nm_mat(nx, "TE",   common)
     pval_mat <- .nm_mat(nx, "pval", common)
 
+    ratings <- if (is_cinema) .outcome_ratings(oc, treatments, ref) else
+      rep(NA_character_, length(treatments))
+    names(ratings) <- treatments
+
     is_binary <- nx$sm %in% c("OR", "RR", "RD")
     is_or     <- nx$sm == "OR"
     is_rr     <- nx$sm == "RR"
@@ -181,6 +207,11 @@ vitruvian <- function(outcomes,
     # Requires: cer = numeric (0–1); for MD also pooled_sd = numeric.
     smd_to_or <- !is_binary && is.numeric(cer) &&
                  (is_smd || (is_md && is.numeric(pooled_sd)))
+
+    # Unit of the value labels: absolute risk, back-transformed ratio
+    # (HR etc., whose abs_val is on the log scale), or the raw effect.
+    val_unit <- if (is_binary || smd_to_or) "risk" else
+      if (.is_ratio_measure(nx$sm))         "ratio" else "raw"
 
     ref_abs <- if (is_binary || smd_to_or) {
       if (as_percent) cer * 100 else cer
@@ -232,8 +263,10 @@ vitruvian <- function(outcomes,
         outcome   = outcome_names[k],   # internal ID (unique)
         abs_val   = abs_val,
         ref_abs   = ref_abs,
+        val_unit  = val_unit,
         signed_pv = signed_pv,
         trivial   = trivial,
+        rating    = ratings[[trt]],
         is_ref    = is_ref,
         stringsAsFactors = FALSE
       )
@@ -243,18 +276,21 @@ vitruvian <- function(outcomes,
   plot_df <- do.call(rbind, rows)
 
   # ---- 4. Assign fill colours ----
-  plot_df$fill_color <- ifelse(
-    plot_df$is_ref,
-    ref_color,
+  bar_color <- if (is_cinema) {
+    .rating_colors(plot_df$rating, palette)$bg
+  } else {
     pval_to_color_gradient(plot_df$signed_pv, trivial = plot_df$trivial,
                            palette = palette)
-  )
+  }
+  plot_df$fill_color <- ifelse(plot_df$is_ref, ref_color, bar_color)
 
   # ---- 5. Factor ordering ----
   plot_df$outcome     <- factor(plot_df$outcome, levels = outcome_names)
   plot_df$outcome_idx <- as.integer(plot_df$outcome)   # numeric x for continuous polar scale
 
-  trt_order          <- c(reference, setdiff(treatments, reference))
+  trt_order          <- if (isTRUE(reference_first) || !reference %in% treatments) {
+    c(reference, setdiff(treatments, reference))
+  } else treatments
   trt_labels_ordered <- trt_display[trt_order]
   plot_df$trt_label  <- factor(plot_df$trt_label, levels = trt_labels_ordered)
 
@@ -266,16 +302,22 @@ vitruvian <- function(outcomes,
   if (is.null(width))  width  <- ncol * panel_size + legend_w
   if (is.null(height)) height <- nrow_panels * panel_size
 
-  # Value labels (shown as badges): always displayed as integers
+  # Value labels (shown as badges): `digits` decimals; "%" only for absolute
+  # risks, ratio measures back-transformed, MD/SMD as they are
+  pct <- if (as_percent) "%" else ""
   plot_df$val_label <- ifelse(
     !is.na(plot_df$abs_val),
-    paste0(sprintf("%.0f", plot_df$abs_val), if (as_percent) "%" else ""),
+    paste0(
+      .fmt_fixed(ifelse(plot_df$val_unit == "ratio", exp(plot_df$abs_val),
+                        plot_df$abs_val), digits),
+      ifelse(plot_df$val_unit == "risk", pct, "")
+    ),
     NA_character_
   )
   # Reference value labels (blue badge; NA for continuous outcomes where ref_abs=0)
   plot_df$ref_val_label <- ifelse(
     !is.na(plot_df$ref_abs) & plot_df$ref_abs > 0,
-    paste0(sprintf("%.0f", plot_df$ref_abs), if (as_percent) "%" else ""),
+    paste0(.fmt_fixed(plot_df$ref_abs, digits), pct),
     NA_character_
   )
 
@@ -434,7 +476,7 @@ vitruvian <- function(outcomes,
       fill = ref_color, alpha = ref_alpha,
       width = 1.0, colour = NA
     ) +
-    # ---- Main bars: coloured by p-value ----
+    # ---- Main bars: coloured by p-value or confidence rating ----
     ggplot2::geom_col(
       ggplot2::aes(fill = I(fill_color)),
       width = 1.0, colour = "white", linewidth = 0.25
@@ -537,9 +579,10 @@ vitruvian <- function(outcomes,
       plot.margin        = ggplot2::unit(c(0.5, 0.5, 0.5, 0.5), "cm")
     )
 
-  # ---- 8. Attach p-value colour legend ----
+  # ---- 8. Attach colour legend ----
   if (show_legend && requireNamespace("patchwork", quietly = TRUE)) {
-    leg <- pval_legend_ggplot(base_size = 7, palette = palette)
+    leg <- if (is_cinema) .rating_legend_ggplot(base_size = 7, palette = palette) else
+      pval_legend_ggplot(base_size = 7, palette = palette)
     p <- patchwork::wrap_plots(p, leg,
                                widths = c(width - legend_w, legend_w),
                                nrow = 1)
@@ -588,6 +631,9 @@ vitruvian <- function(outcomes,
 
 #' Estimate CER from reference arm data in a netmeta object
 #'
+#' Each reference arm enters once, also in multi-arm trials, and studies that
+#' are not in the model are ignored.
+#'
 #' @param x A \code{netmeta} object.
 #' @param reference Reference treatment name.
 #' @param method \code{"metaprop"} (default) pools via GLMM / logit back-transform
@@ -595,36 +641,37 @@ vitruvian <- function(outcomes,
 #'   proportion (sum events / sum n).
 #' @keywords internal
 .estimate_cer <- function(x, reference, method = "metaprop") {
-  d <- tryCatch(x$data, error = function(e) NULL)
-  if (is.null(d)) {
+  arms <- nma_arm_table(x)
+  if (is.null(arms)) {
     warning("Cannot estimate CER from netmeta object; using 0.5 as fallback.")
     return(0.5)
   }
 
-  treat_col <- grep("^treat[12]$", colnames(d), value = TRUE)
-  n_col     <- grep("^n[12]$",     colnames(d), value = TRUE)
-  event_col <- grep("^event[12]$", colnames(d), value = TRUE)
-
-  if (length(treat_col) < 2 || length(n_col) < 2 || length(event_col) < 2) {
+  if (all(is.na(arms$event)) || all(is.na(arms$n))) {
     warning("Cannot locate event/n columns; using 0.5 as CER fallback.")
     return(0.5)
   }
 
-  ref_events <- c()
-  ref_n      <- c()
-
-  for (i in 1:2) {
-    mask <- d[[treat_col[i]]] == reference & !is.na(d[[event_col[i]]]) &
-      !is.na(d[[n_col[i]]])
-    ref_events <- c(ref_events, d[[event_col[i]]][mask])
-    ref_n      <- c(ref_n,      d[[n_col[i]]][mask])
-  }
+  ref_arms   <- arms[arms$treat == reference & !is.na(arms$event) &
+                       !is.na(arms$n), ]
+  ref_events <- ref_arms$event
+  ref_n      <- ref_arms$n
 
   if (length(ref_events) == 0 || sum(ref_n) == 0) {
     warning("No reference arm data found; using 0.5 as CER fallback.")
     return(0.5)
   }
 
+  .pool_event_rate(ref_events, ref_n, method)
+}
+
+#' Pool the event rate of single arms
+#'
+#' @param ref_events,ref_n Events and participants, one value per study.
+#' @param method See \code{.estimate_cer()}.
+#' @return A proportion.
+#' @noRd
+.pool_event_rate <- function(ref_events, ref_n, method = "metaprop") {
   if (method == "simple") {
     return(sum(ref_events) / sum(ref_n))
   }

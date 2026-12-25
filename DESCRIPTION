@@ -1,6 +1,6 @@
 Package: nmatools
 Title: Network Meta-Analysis Tools
-Version: 0.3.0
+Version: 0.3.1
 Authors@R: c(
     person("Yuki", "Furukawa", email = "142593927+ykfrkw@users.noreply.github.com",
            role = c("aut", "cre")),
@@ -58,10 +58,10 @@ Imports:
     bslib,
     metafor,
     zip,
-    jsonlite
+    jsonlite,
+    patchwork (>= 1.1.0)
 Suggests:
     testthat (>= 3.0.0),
-    patchwork (>= 1.1.0),
     rstudioapi,
     withr,
     rjags,

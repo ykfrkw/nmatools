@@ -1,0 +1,103 @@
+/* Purpose: Layout of the "Several outcomes" stage.
+   Inputs: tags of module_E_outcomes.R and _outcomes_figures.R.
+   Outputs: the outcome list, notes, Kilim table and its legend.
+   Depends: shell.css (tokens, .export-layout). */
+.outcome-box {
+  border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 16px; margin-bottom: 24px;
+}
+.outcome-box h3 { font-size: 15px; font-weight: 600; line-height: 1.4; margin: 0 0 8px; }
+.outcome-note { color: var(--sub); font-size: 13px; line-height: 1.45; }
+.outcome-add, .outcome-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; }
+.outcome-add {
+  background: var(--panel); border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+}
+.outcome-add > p { margin: 0 8px 8px 0; }
+.outcome-add .shiny-input-container { width: 220px; margin: 0; }
+.outcome-add label { color: var(--sub); font-weight: 400; }
+.outcome-tools { align-items: center; }
+.outcome-tools .shiny-input-container { width: auto; margin: 0; }
+.outcome-tools .input-group .form-control, .outcome-tools .shiny-file-input-progress { display: none; }
+.outcome-box .btn:not(.btn-sm) {
+  height: 36px; padding: 0 16px; display: inline-flex; align-items: center; gap: 4px;
+  font-size: 14px; color: var(--ink); background: white;
+  border: 1px solid var(--line); border-radius: var(--radius) !important;
+}
+.outcome-box .btn:hover { border-color: var(--primary); }
+
+.outcome-scroll, .kilim-scroll { overflow-x: auto; }
+.outcome-table { width: 100%; min-width: 900px; font-size: 13px; margin-bottom: 16px; }
+.outcome-table th { background: var(--panel); color: var(--sub); font-weight: 600; }
+.outcome-table :is(th, td) { padding: 8px; vertical-align: top; border-bottom: 1px solid var(--line); }
+.outcome-table .form-control { height: 32px; font-size: 13px; padding: 4px 8px; }
+.outcome-risk { width: 240px; }
+.outcome-risk .form-control { width: 96px; }
+.outcome-actions { white-space: nowrap; text-align: right; }
+.outcome-actions .btn { background: white; color: var(--ink); border: 1px solid var(--line); }
+.outcome-open { font-weight: 600; }
+
+.outcome-empty { color: var(--sub); padding: 24px 0; }
+.outcome-caution {
+  background: #FFF8E6; color: #7A4F00; border-left: 3px solid #EFD99C;
+  padding: 8px 12px; margin-bottom: 16px; font-size: 13px;
+}
+.outcome-caution p { margin: 0; }
+
+.kilim-table { font-size: 13px; line-height: 1.4; margin-bottom: 12px; border-collapse: collapse; }
+.kilim-table :is(th, td) {
+  padding: 8px 12px; border: 1px solid var(--line); text-align: center; min-width: 110px;
+}
+.kilim-table thead th { background: var(--panel); font-weight: 600; }
+.kilim-table tbody th { text-align: left; font-weight: 600; }
+.kilim-table td { white-space: pre-line; }
+.kilim-table .is-missing { color: var(--sub); }
+.outcome-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+.outcome-legend-title { font-weight: 600; flex-basis: 100%; }
+.outcome-legend i {
+  display: inline-block; width: 16px; height: 16px; margin-right: 4px;
+  border: 1px solid var(--line); border-radius: 4px; vertical-align: -3px;
+}
+.outcomes-link { display: block; margin-top: 16px; font-size: 13px; color: #2D6FA3; text-decoration: underline; }
+.export-bundle .shiny-input-container { width: 100%; }
+.export-bundle .btn-primary:disabled {
+  background: var(--line); border-color: var(--line); color: var(--sub); opacity: 1;
+}
+
+/* Drag and drop: the handle moves its row or column, the others make room. */
+.drag-handle {
+  border: 0; background: none; color: inherit; font: inherit; white-space: pre-line;
+  cursor: grab; touch-action: none; user-select: none;
+}
+.outcome-grip { width: 32px; }
+.outcome-grip .drag-handle { height: 32px; width: 24px; padding: 0; color: var(--sub); border-radius: 4px; }
+.outcome-grip .drag-handle:hover { background: var(--panel); color: var(--ink); }
+.kilim-table th.is-draggable { padding: 0; }
+.kilim-table .drag-handle { width: 100%; padding: 8px 12px; }
+.kilim-table tbody .drag-handle { text-align: left; }
+.kilim-table .drag-handle:hover { background: #DCE9F5; }
+.is-dragging, .is-dragging .drag-handle { cursor: grabbing !important; }
+.is-dragging .drag-part { transition: transform .16s ease; }
+.is-dragging .drag-lifted {
+  transition: none; position: relative; z-index: 2; opacity: .92;
+  box-shadow: 0 4px 12px rgba(21, 35, 58, .22);
+}
+.is-dragging :is(tr, td, th, li).drag-lifted { background-color: white; }
+@media (prefers-reduced-motion: reduce) { .is-dragging .drag-part { transition: none; } }
+
+.drag-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: 320px; overflow-y: auto; }
+.drag-list li { padding-bottom: 4px; }
+.drag-list .drag-handle {
+  width: 100%; min-height: 32px; padding: 4px 8px; text-align: left; font-size: 13px;
+  background: white; border: 1px solid var(--line); border-radius: 4px;
+}
+.drag-list .drag-handle::before { content: "\2807\2807"; color: var(--sub); margin-right: 8px; }
+.drag-list .drag-handle:hover { border-color: var(--primary); }
+.drag-list .drag-lifted { box-shadow: none !important; background: none !important; }
+.drag-list .drag-lifted .drag-handle { box-shadow: 0 4px 12px rgba(21, 35, 58, .22); }
+
+.pvalue-scale { width: 100%; max-width: 480px; padding: 0 16px; }
+.pvalue-bar { height: 16px; border: 1px solid var(--line); border-radius: 4px; }
+.pvalue-ticks { position: relative; height: 20px; font-size: 12px; }
+.pvalue-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.pvalue-sides { display: flex; justify-content: space-between; color: var(--sub); font-size: 12px; }
+.kilim-table .drag-handle:focus-visible { outline-offset: -3px; }

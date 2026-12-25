@@ -25,7 +25,7 @@ with the following fields:
 \item \code{x}: A \code{netmeta} object, or a character path to an
 \code{.rds} file containing one.
 \item \code{name}: Outcome name (used to construct column names
-internally).
+internally). Must be unique; use \code{label} for the text shown.
 \item \code{reference}: Reference treatment name.
 \item \code{small_values}: \code{"desirable"} or \code{"undesirable"}.
 Whether small values of the effect estimate are good (e.g., OR < 1
@@ -40,6 +40,11 @@ scale (before exponentiation for OR/RR/HR). A numeric vector of length 2
 scale for MD/SMD. When the point estimate falls within this interval,
 the cell is shown in steel blue regardless of p-value. Overrides the
 top-level \code{trivial_range} for this outcome.
+\item \code{cinema}: CINeMA report of this outcome: a path to the CSV
+exported by \code{\link{cinema}()} or the CINeMA web application, or a
+data frame with columns \code{"Comparison"} and
+\code{"Confidence rating"}. Needed only to colour by confidence rating
+(see \code{palette}).
 }}
 
 \item{trivial_range}{Default trivial range applied to every outcome that does
@@ -68,7 +73,12 @@ outcome if not specified).}
 green / white / red gradient over the signed p-value),
 \code{"GrYlRd"} (green / yellow / red gradient), or
 \code{"SchneiderThoma2026"} (4-colour categorical scheme based on the
-95\% CI relative to \code{trivial_range}; \code{trivial_range} required).}
+95\% CI relative to \code{trivial_range}; \code{trivial_range} required).
+\code{"pastel"}, \code{"classic"} or \code{"colorblind"} colour the cells by
+the CINeMA confidence rating versus the reference instead (same colours as
+\code{\link{color_league}()}); every outcome then needs \code{cinema}, and
+comparisons without a rating are grey. These colours say nothing about the
+direction or size of the effect, and \code{trivial_range} is not used.}
 
 \item{file}{Output file path (must end in \code{.xlsx}).}
 }
@@ -79,5 +89,7 @@ Invisibly returns the \code{openxlsx} workbook object.
 Creates a Kilim plot: a summary table showing NMA results across
 multiple outcomes, with cells coloured by the signed p-value (green =
 beneficial, red = harmful, blue = trivial effect). Reference cells are
-uncoloured. Output is an Excel (\code{.xlsx}) file.
+uncoloured. Cells can be coloured by CINeMA confidence rating instead (see
+\code{palette}). Ratio measures (OR, RR, HR, IRR, ROM, DOR) are shown
+back-transformed, all others on their own scale. Output is an Excel (\code{.xlsx}) file.
 }

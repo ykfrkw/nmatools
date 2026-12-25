@@ -81,7 +81,8 @@ Must contain the same treatments as \code{x}.}
 
 \item{bracket}{Opening bracket character for CI (default \code{"("}).}
 
-\item{separator}{Separator between CI bounds (default \code{" to "}).}
+\item{separator}{Kept for backward compatibility and not used: CI bounds are
+always separated by \code{"; "}.}
 
 \item{wrap_ci}{Logical. Put CI on a new line below the estimate?
 Default \code{TRUE}.}

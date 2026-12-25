@@ -54,9 +54,10 @@ Internally the function computes three arguments from the CINeMA ratings —
 yourself. **User-supplied values always win.** Passing `col.square` explicitly,
 for example, overrides the CINeMA-derived colors entirely.
 
-Colors are assigned in `x$trts` order, excluding the reference — this is the
-default row order `forest.netmeta()` uses. If you reorder rows with `sortvar`
-through `...`, make sure the row order still matches the color vector.
+Colors are matched to the rows by treatment name, so they stay correct when you
+reorder rows with `sortvar` (for example `sortvar = "-Pscore"`, in quotes) or when
+the network was fitted with `netmeta(seq = )`. A color vector you supply yourself
+must be in the plotted order.
 
 Because the extra arguments pass straight through, the usual `forest()`
 customizations work unchanged:
@@ -123,8 +124,8 @@ The wrapper applies several `netgraph()` defaults, each overridable through
 `col.points = "black"`, `bg.points = "gray"`,
 `thickness = "number.of.studies"`, `multiarm = FALSE`,
 `number.of.studies = TRUE`, and `pos.number.of.studies = 0.45`. Node size
-(`cex.points`) defaults to a per-treatment participant total computed from
-`x$data`; supply `cex.points` yourself to override it.
+(`cex.points`) defaults to the number of participants allocated to each treatment
+(each trial arm counted once), computed from `x$data`; supply `cex.points` yourself to override it.
 
 > **Gotcha — do not pass `xlim`/`ylim` through `...`.** `netgraph()` sets the
 > plot limits internally to fit the node layout it computes. Overriding `xlim`

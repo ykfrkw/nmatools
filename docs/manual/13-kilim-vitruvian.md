@@ -9,6 +9,9 @@ treatment versus a reference. The Vitruvian plot (Ostinelli et al. 2022) is a
 set of per-treatment polar charts showing **absolute** effects, one spoke per
 outcome.
 
+To make both without writing code, use the **Several outcomes** screen of the
+[`cinema()` app](10-gui-report-export.md#108-several-outcomes-kilim-and-vitruvian-plots).
+
 Both take a common `outcomes` argument: a list in which each element is itself a
 list describing one outcome (its `netmeta` object, reference, direction of
 benefit, label, and so on).
@@ -38,12 +41,13 @@ Each element of `outcomes` is a list with these fields:
 | Field | Meaning |
 |---|---|
 | `x` | a `netmeta` object, or a character path to an `.rds` file holding one |
-| `name` | internal outcome name (used to build column names) |
+| `name` | internal outcome name (used to build column names); must be unique |
 | `reference` | reference treatment name |
 | `small_values` | `"desirable"` (lower is better, e.g. dropout) or `"undesirable"` (higher is better, e.g. remission) |
 | `digits` | decimal places (default 2) |
 | `label` | column header text (`\n` inserts a line break) |
 | `trivial_range` | optional per-outcome trivial range; overrides the top-level value |
+| `cinema` | CINeMA report of the outcome (CSV path or data frame); only to color by confidence, see [13.3](#133-coloring-by-cinema-confidence) |
 
 ```r
 kilim(
@@ -102,7 +106,10 @@ kilim(
 *Schneider-Thoma 2026 categorical coloring, driven by the relationship between
 each 95% CI and the trivial range.*
 
-> **`trivial_range` is scale-dependent.** For ratio measures (OR, RR, HR) the
+Ratio measures (OR, RR, HR, IRR, ROM, DOR) are printed back-transformed; MD, SMD
+and RD are printed on their own scale.
+
+> **`trivial_range` is scale-dependent.** For ratio measures (OR, RR, HR, …) the
 > range is on the **log** scale, e.g. `log(c(1/1.1, 1.1))` for odds ratios of
 > 0.91 to 1.10. For MD/SMD it is on the raw scale. A `trivial_range` may be set
 > once at the top level (applied to every outcome) or overridden per outcome by
@@ -167,7 +174,8 @@ red.*
 
 If `cer` is omitted, the reference event rate is estimated automatically —
 `cer = "metaprop"` uses `meta::metaprop()` (a GLMM), and `cer = "simple"` uses
-a plain average. Supplying numeric `cer` values keeps the printed numbers
+the plain pooled proportion. Each reference arm counts once, also in multi-arm
+trials. Supplying numeric `cer` values keeps the printed numbers
 identical to the source publication. When `width`/`height` are omitted they are
 computed from `ncol` and the number of treatments (each panel is 4×4 inches).
 
@@ -204,6 +212,10 @@ as the binary spokes via the SMD approximation `lnOR = pi / sqrt(3) * SMD`
 from `seTE`, `n1`, and `n2`). Without `cer`, raw MD/SMD values are plotted with
 no conversion.
 
+Value labels show `digits` decimals. Only absolute risks carry a "%"; HR and other
+ratio measures without an absolute conversion are labelled with the
+back-transformed ratio, MD/SMD with the plain estimate.
+
 The bundled W2I data has no continuous outcome, so the following is an
 interface sketch only:
 
@@ -232,6 +244,41 @@ vitruvian(
 object (and, in an interactive session, renders a fixed-size PNG to the RStudio
 Viewer so that resizing the window does not reflow the layout). Set `file` to a
 path ending in `.png`, `.pdf`, or `.svg` to write to disk.
+
+## 13.3 Coloring by CINeMA confidence
+
+Both functions can color by the **CINeMA confidence rating** of each comparison
+with the reference instead of the p-value. Give every outcome its own report in
+`cinema` and choose one of the CINeMA palettes (`"pastel"`, `"classic"`,
+`"colorblind"`; the same colors as [`color_league()`](11-league-tables.md)):
+
+```r
+my_outcomes <- list(
+  list(x = net_lt, name = "remission_lt", label = "Remission",
+       reference = "Pharmacotherapy", small_values = "undesirable", cer = 0.28,
+       cinema = "cinema_remission.csv"),
+  list(x = net_dlt, name = "dropout_lt", label = "Dropout",
+       reference = "Pharmacotherapy", small_values = "desirable", cer = 0.39,
+       cinema = "cinema_dropout.csv")
+)
+kilim(my_outcomes, palette = "pastel", file = "kilim_confidence.xlsx")
+vitruvian(my_outcomes, reference = "Pharmacotherapy", palette = "pastel",
+          file = "vitruvian_confidence.png")
+```
+
+![Vitruvian charts colored by confidence](images/vitruvian_confidence.png)
+
+*Illustration only: apart from long-term remission, the ratings in this figure
+are invented.*
+
+The CSV is the one the [`cinema()` app](10-gui-report-export.md) exports, one per
+outcome (assess the outcomes one at a time), or the report of the CINeMA web
+application. Treatment names must match those of the `netmeta` object; a
+comparison without a rating is drawn in gray, with a warning.
+
+The color shows how far the estimate can be trusted, **not** whether the effect
+is beneficial or significant. Read it with the numbers, or show the p-value
+version next to it.
 
 ---
 

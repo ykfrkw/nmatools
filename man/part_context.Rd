@@ -55,15 +55,19 @@ A data frame (compatible with \code{\link{table_min_context}()})
 with columns:
 \itemize{
 \item \code{treatment}: treatment name.
-\item \code{abs_effect}: signed absolute effect (positive = beneficial).
+\item \code{abs_effect}: signed absolute effect (positive = beneficial,
+negative = harmful, whatever \code{small_values} is).
 \item \code{group}: integer group number (0 = same bin as reference;
 positive = more beneficial; negative = more harmful).
 \item \code{cinema}: CINeMA rating (if \code{cinema} provided).
-\item \code{n_total}, \code{n_quality}: participant count and quality
-tier (if \code{n_thresholds} not \code{NULL}).
+\item \code{n_total}, \code{n_quality}: participants allocated to the
+treatment (each trial arm counted once) and quality tier (if
+\code{n_thresholds} not \code{NULL}).
 }
 Attributes: \code{"reference"}, \code{"thresholds"} (sorted),
 \code{"zero_bin"} (bin index of Group 0),
+\code{"direction"} (sign applied to the raw effect: 1, or -1 when
+\code{small_values = "desirable"}),
 \code{"threshold_labels"} (human-readable bin labels).
 Rows: reference first, then by \code{abs_effect} descending.
 }
@@ -83,7 +87,11 @@ The NMA log-OR (or log-RR) is converted to an absolute risk difference
 \code{small_values = "undesirable"} (default) the ARD is used as-is;
 when \code{small_values = "desirable"} the sign is flipped so that
 positive \code{abs_effect} always means the beneficial direction.
-Thresholds should be expressed in the same \code{abs_effect} units.
+Thresholds must be given on this same scale: for a dropout outcome,
+\code{c(-0.05, 0.10)} means "at least 10 percentage points fewer dropouts"
+is Group +1 and "more than 5 percentage points more dropouts" is Group -1.
+Multiply \code{abs_effect} by \code{attr(result, "direction")} to get the
+raw difference (treatment minus reference) back.
 
 \strong{Continuous outcome} (\code{outcome_type = "continuous"}):
 The effect estimate (MD or SMD) is used directly (sign-flipped when
