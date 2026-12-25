@@ -1,3 +1,29 @@
+# nmatools 0.3.1 (development)
+
+* The `cinema()` app, corrected results. **Ratings and estimates can differ from those of
+  earlier versions; re-run assessments made with 0.3.0 or before.** The rules were checked
+  against the source of the official CINeMA and ROB-MEN applications.
+    - Networks with multi-arm studies: the REML / ML heterogeneity variance now accounts for the
+      correlation between contrasts of the same study. It used to depend on the reference
+      treatment (bundled example: 0.190, 0.075 or 0 instead of 0.102). This changes random-effects
+      confidence and prediction intervals. Networks of two-arm studies, DL, and common-effect
+      estimates are not affected.
+    - Imprecision and Heterogeneity count the official lines: no effect, and the clinically
+      important effect in the opposite direction. Crossing the threshold on the estimate's own
+      side was counted as a concern before, and Heterogeneity did not count crossing no effect.
+    - A clinical threshold below 1 for a ratio (such as 0.8) works like its inverse. It used to
+      switch the Heterogeneity check off.
+    - Common-effect model: Incoherence, the exported league table and the P-score order use the
+      common-effect results; they used the random-effects ones.
+    - Within-study bias and Indirectness split a contribution over studies by their weight in the
+      network model (with tau^2 and multi-arm adjustment), as `netcontrib(study = TRUE)` does.
+    - The sensitivity-based rule for within-study bias aligns effects when studies list a pair
+      in different orders.
+    - ROB-MEN network meta-regression: the common slope acts against the reference with the right
+      sign, and the covariate of a multi-arm study uses the adjusted variances, as the official
+      application does.
+    - Participants of a multi-arm study are counted once in "Total N" and the network graph.
+
 # nmatools 0.3.0 (development)
 
 * Fourth UI round (owner feedback): the CINeMA judgement rule for within-study bias

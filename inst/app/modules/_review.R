@@ -45,13 +45,13 @@ explain_judgement <- function(domain, high = NA_real_, biased = NA_real_, crossi
       sprintf("Evidence with suspected reporting bias contributes %.1f%%.", biased),
     if (is.na(high)) "No indirectness data are available for Domain 3." else
       sprintf("Studies with high indirectness contribute %.1f%% of this estimate.", high),
-    sprintf("The 95%% confidence interval crosses %d clinical %s.", crossings,
-            if (crossings == 1) "boundary" else "boundaries"),
+    sprintf("The 95%% CI crosses %d of 2 lines: no effect and important effect the other way.",
+            crossings),
     if (common) "The common-effect model assumes zero heterogeneity (τ² = 0)." else
-      if (is.na(extra)) sprintf("Without a prediction interval, the CI crosses %d boundaries.",
+      if (is.na(extra)) sprintf("Without a prediction interval, the CI crosses %d of 2 decision lines.",
                                 crossings) else
-      sprintf("The prediction interval crosses %d additional clinical %s.", extra,
-              if (extra == 1) "boundary" else "boundaries"),
+      sprintf("The prediction interval crosses %d more decision %s than the CI.", extra,
+              if (extra == 1) "line" else "lines"),
     if (is.na(p)) "No test is available to rule out incoherence in Domain 6." else
       sprintf("The %s gives p = %.3g.", path, p),
     sprintf("Confidence falls %d %s from High after accounting for concerns.",

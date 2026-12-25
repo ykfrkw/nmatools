@@ -182,19 +182,7 @@ moduleB_server <- function(id, processed_data,
 
       net_err <- NULL
       net <- tryCatch(
-        netmeta(
-          TE       = df$y,
-          seTE     = df$se,
-          treat1   = df$t1,
-          treat2   = df$t2,
-          studlab  = df$studlab,
-          reference.group     = ref_trt,
-          sm                  = sm_use,
-          common              = (mt_use == "common"),
-          random              = (mt_use == "random"),
-          method.tau          = tau_get(),
-          details.chkmultiarm = FALSE
-        ),
+        fit_network(df, ref_trt, sm_use, mt_use, tau_get()),
         error = function(e) { net_err <<- conditionMessage(e); NULL }
       )
       if (is.null(net)) return(list(error = net_err))
@@ -254,12 +242,12 @@ moduleB_server <- function(id, processed_data,
                                        small_values  = NULL,
                                        model_type    = model_type)
       } else {
-        d1 <- compute_domain1_wsb(comps, contrib, df, d1_choice, model_type)
+        d1 <- compute_domain1_wsb(comps, contrib, df, net, d1_choice, model_type)
       }
 
       # Domain 3: Indirectness (contribution-weighted)
       d3 <- if ("indirectness" %in% names(df)) {
-        compute_domain3_indirectness(comps, contrib, df,
+        compute_domain3_indirectness(comps, contrib, df, net,
                                      input$d3_agg_rule %||% DEFAULT_DOMAIN_RULE, model_type)
       } else {
         data.frame(comparison = comp_labels,
@@ -274,7 +262,7 @@ moduleB_server <- function(id, processed_data,
       delta_used  <- if (is_ratio_em) log(delta_in) else delta_in
       d4 <- compute_domain4_imprecision(comps, net, model_type, delta_used)
       d5 <- compute_domain5_heterogeneity(comps, net, model_type, delta_used)
-      d6 <- compute_domain6_incoherence(comps, nsplit, net, delta_used)
+      d6 <- compute_domain6_incoherence(comps, nsplit, net, delta_used, model_type)
 
       evidence_type <- get_evidence_type(comps$t1, comps$t2, nsplit, net)
 
@@ -767,12 +755,11 @@ moduleB_server <- function(id, processed_data,
 
         sv <- function(x) { v <- tryCatch(x, error = function(e) NA_real_)
                              if (length(v) == 0) NA_real_ else v }
-        d_lo  <- sv(nsplit$direct.random$lower[idx[1]])
-        d_hi  <- sv(nsplit$direct.random$upper[idx[1]])
-        i_lo  <- sv(nsplit$indirect.random$lower[idx[1]])
-        i_hi  <- sv(nsplit$indirect.random$upper[idx[1]])
-        # netmeta v3.x: SIDE p-values are in compare.random$p
-        p_val <- sv(nsplit$compare.random$p[idx[1]])
+        d_lo  <- sv(get_model_part(nsplit, "direct", ad$model_type)$lower[idx[1]])
+        d_hi  <- sv(get_model_part(nsplit, "direct", ad$model_type)$upper[idx[1]])
+        i_lo  <- sv(get_model_part(nsplit, "indirect", ad$model_type)$lower[idx[1]])
+        i_hi  <- sv(get_model_part(nsplit, "indirect", ad$model_type)$upper[idx[1]])
+        p_val <- sv(get_model_part(nsplit, "compare", ad$model_type)$p[idx[1]])
         nma_lo <- sv(cr$te_df$lower[i])
         nma_hi <- sv(cr$te_df$upper[i])
 
@@ -824,21 +811,7 @@ moduleB_server <- function(id, processed_data,
 
 # %||% / get_contrib_matrix defined in utils.R
 
-# ----------------------------------------------------------------------------
-# build_study_iv_table: tag each pairwise row with its canonical (alphabetical)
-# direct comparison key and inverse-variance share within that direct comp.
-# Used to decompose comparison-level contribution down to study level.
-# ----------------------------------------------------------------------------
-build_study_iv_table <- function(df) {
-  df %>%
-    mutate(
-      direct_key = paste(pmin(t1, t2), pmax(t1, t2), sep = ":"),
-      iv_w       = 1 / (se ^ 2)
-    ) %>%
-    group_by(direct_key) %>%
-    mutate(iv_share = iv_w / sum(iv_w, na.rm = TRUE)) %>%
-    ungroup()
-}
+# build_study_iv_table() lives in _network_fit.R.
 
 # ----------------------------------------------------------------------------
 # study_contrib_per_target: for one NMA target comparison, return df rows
@@ -948,7 +921,8 @@ aggregate_wsb <- function(scores, weights, rule) {
 # For each NMA target comparison, decompose the comparison-level contribution
 # matrix down to study level by IV weight within each direct comparison, then
 # aggregate study rob (0=low, 1=some, 2=high) under the chosen rule.
-compute_domain1_wsb <- function(comps, contrib, df, rule = "average", model_type = NULL) {
+compute_domain1_wsb <- function(comps, contrib, df, net, rule = "average",
+                                model_type = get_model_type(net)) {
   comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
   cm <- get_contrib_matrix(contrib, model_type)
   if (is.null(cm)) {
@@ -959,7 +933,7 @@ compute_domain1_wsb <- function(comps, contrib, df, rule = "average", model_type
 
   rob_score   <- c("low" = 0, "some concerns" = 1, "high" = 2)
   df$rob_num  <- rob_score[as.character(df$rob)]
-  df_iv       <- build_study_iv_table(df)
+  df_iv       <- build_study_iv_table(df, net, model_type)
 
   results <- vapply(seq_len(nrow(comps)), function(i) {
     sc <- study_contrib_per_target(df_iv, cm, comps$t1[i], comps$t2[i])
@@ -1009,7 +983,9 @@ compute_domain1_wsb_sens <- function(comps, contrib, df,
     a <- pairs_tab$a[i]; b <- pairs_tab$b[i]
     sub <- df[(df$t1 == a & df$t2 == b) | (df$t1 == b & df$t2 == a), , drop = FALSE]
     if (nrow(sub) == 0) next
-    te_vec <- if (!is.na(te_col)) sub[[te_col]] else rep(NA_real_, nrow(sub))
+    # Every effect as a versus b: rows may list the pair in either order.
+    te_vec <- if (!is.na(te_col)) ifelse(sub$t1 == a, sub[[te_col]], -sub[[te_col]])
+              else rep(NA_real_, nrow(sub))
     se_vec <- if (!is.na(se_col)) sub[[se_col]] else rep(NA_real_, nrow(sub))
     j <- judge_rob_direct_sens(
       rob_vec       = as.character(sub$rob),
@@ -1047,8 +1023,8 @@ compute_domain1_wsb_sens <- function(comps, contrib, df,
 # ----------------------------------------------------------------------------
 # Domain 3: Indirectness (per-study, contribution-weighted)
 # ----------------------------------------------------------------------------
-compute_domain3_indirectness <- function(comps, contrib, df, rule = "average",
-                                         model_type = NULL) {
+compute_domain3_indirectness <- function(comps, contrib, df, net, rule = "average",
+                                         model_type = get_model_type(net)) {
   comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
   cm <- get_contrib_matrix(contrib, model_type)
   if (is.null(cm)) {
@@ -1059,7 +1035,7 @@ compute_domain3_indirectness <- function(comps, contrib, df, rule = "average",
 
   indir_score   <- c("low" = 0, "some concerns" = 1, "high" = 2)
   df$indir_num  <- indir_score[as.character(df$indirectness)]
-  df_iv         <- build_study_iv_table(df)
+  df_iv         <- build_study_iv_table(df, net, model_type)
 
   results <- vapply(seq_len(nrow(comps)), function(i) {
     sc <- study_contrib_per_target(df_iv, cm, comps$t1[i], comps$t2[i])
@@ -1071,14 +1047,7 @@ compute_domain3_indirectness <- function(comps, contrib, df, rule = "average",
              stringsAsFactors = FALSE)
 }
 
-# ----------------------------------------------------------------------------
-# count_zone_crossings: count how many zone boundaries (±delta) a CI or PrI crosses.
-# ----------------------------------------------------------------------------
-count_zone_crossings <- function(lo, hi, delta) {
-  if (any(is.na(c(lo, hi, delta))) || delta <= 0) return(0L)
-  d <- abs(delta)
-  sum(c(-d, d) > lo & c(-d, d) < hi)
-}
+# The line-crossing rules of Domains 4 and 5 live in _cinema_zones.R.
 
 # ----------------------------------------------------------------------------
 # count_common_zones: count zones shared by the direct CI and indirect CI.
@@ -1093,80 +1062,37 @@ count_common_zones <- function(d_lo, d_hi, i_lo, i_hi, delta) {
 }
 
 # ----------------------------------------------------------------------------
-# Domain 4: Imprecision — zone-based (Nikolakopoulou 2020)
-#   No concerns    — Zone A (CI entirely in beneficial direction) or Zone B (equivalence zone)
-#   Some concerns  — CI includes null but does not reach Zone C
-#   Major concerns — CI extends into Zone C (unfavourable direction)
+# Domain 4: Imprecision - lines crossed by the confidence interval (_cinema_zones.R)
+# Domain 5: Heterogeneity - further lines crossed by the prediction interval;
+#           common-effect model: No concerns (tau^2 = 0)
 # ----------------------------------------------------------------------------
-compute_domain4_imprecision <- function(comps, net, model_type, delta) {
-  comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
-  te_mat    <- if (model_type == "random") net$TE.random    else net$TE.common
-  lower_mat <- if (model_type == "random") net$lower.random else net$lower.common
-  upper_mat <- if (model_type == "random") net$upper.random else net$upper.common
-  d <- abs(delta)
-
-  results <- sapply(seq_len(nrow(comps)), function(i) {
-    te <- tryCatch(te_mat[comps$t1[i], comps$t2[i]],    error = function(e) NA_real_)
-    lo <- tryCatch(lower_mat[comps$t1[i], comps$t2[i]], error = function(e) NA_real_)
-    hi <- tryCatch(upper_mat[comps$t1[i], comps$t2[i]], error = function(e) NA_real_)
-    if (any(is.na(c(te, lo, hi)))) return("Not assessed")
-
-    if (te < 0) {
-      in_fav   <- hi < -d
-      in_unfav <- hi > d
-    } else {
-      in_fav   <- lo > d
-      in_unfav <- lo < -d
-    }
-    in_equiv <- lo >= -d && hi <= d
-
-    if (in_fav || in_equiv) "No concerns"
-    else if (!in_unfav)     "Some concerns"
-    else                    "Major concerns"
-  })
-
-  data.frame(comparison = comp_labels, domain4 = unname(results),
-             stringsAsFactors = FALSE)
+read_cell <- function(matrix, row, column) {
+  tryCatch(matrix[row, column], error = function(e) NA_real_) %||% NA_real_
 }
 
-# ----------------------------------------------------------------------------
-# Domain 5: Heterogeneity — zone crossing (Nikolakopoulou 2020)
-#   PrI crossings − CI crossings = 0 → No concerns
-#                               = 1 → Some concerns
-#                               = 2 → Major concerns
-#   Common-effects model: No concerns (τ² = 0)
-# ----------------------------------------------------------------------------
-compute_domain5_heterogeneity <- function(comps, net, model_type, delta) {
-  comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
-
-  if (model_type == "common") {
-    return(data.frame(comparison = comp_labels,
-                      domain5    = rep("No concerns", nrow(comps)),
-                      stringsAsFactors = FALSE))
+compute_domain4_imprecision <- function(comps, net, model_type, delta) {
+  read <- function(part, i) {
+    read_cell(get_model_part(net, part, model_type), comps$t1[i], comps$t2[i])
   }
+  results <- vapply(seq_len(nrow(comps)), function(i) {
+    judge_imprecision(read("TE", i), read("lower", i), read("upper", i), delta)
+  }, character(1))
+  data.frame(comparison = paste(comps$t1, comps$t2, sep = " vs "),
+             domain4 = results, stringsAsFactors = FALSE)
+}
 
-  has_predict <- !is.null(net$lower.predict) && is.matrix(net$lower.predict)
-  rating_map  <- c("No concerns", "Some concerns", "Major concerns")
-
-  results <- sapply(seq_len(nrow(comps)), function(i) {
-    lo_ci <- tryCatch(net$lower.random[comps$t1[i], comps$t2[i]], error = function(e) NA_real_)
-    hi_ci <- tryCatch(net$upper.random[comps$t1[i], comps$t2[i]], error = function(e) NA_real_)
-    if (any(is.na(c(lo_ci, hi_ci)))) return("Not assessed")
-
-    ci_cross <- count_zone_crossings(lo_ci, hi_ci, delta)
-    if (!has_predict) return(rating_map[min(ci_cross + 1L, 3L)])
-
-    lo_pri <- tryCatch(net$lower.predict[comps$t1[i], comps$t2[i]], error = function(e) NA_real_)
-    hi_pri <- tryCatch(net$upper.predict[comps$t1[i], comps$t2[i]], error = function(e) NA_real_)
-    if (any(is.na(c(lo_pri, hi_pri)))) return(rating_map[min(ci_cross + 1L, 3L)])
-
-    pri_cross <- count_zone_crossings(lo_pri, hi_pri, delta)
-    diff     <- max(0L, pri_cross - ci_cross)
-    rating_map[min(diff + 1L, 3L)]
-  })
-
-  data.frame(comparison = comp_labels, domain5 = unname(results),
-             stringsAsFactors = FALSE)
+compute_domain5_heterogeneity <- function(comps, net, model_type, delta) {
+  results <- if (model_type == "common") {
+    rep("No concerns", nrow(comps))
+  } else {
+    vapply(seq_len(nrow(comps)), function(i) {
+      read <- function(matrix) read_cell(matrix, comps$t1[i], comps$t2[i])
+      judge_heterogeneity(read(net$TE.random), read(net$lower.random), read(net$upper.random),
+                          read(net$lower.predict), read(net$upper.predict), delta)
+    }, character(1))
+  }
+  data.frame(comparison = paste(comps$t1, comps$t2, sep = " vs "),
+             domain5 = results, stringsAsFactors = FALSE)
 }
 
 # ----------------------------------------------------------------------------
@@ -1175,8 +1101,15 @@ compute_domain5_heterogeneity <- function(comps, net, model_type, delta) {
 #   Step 2: p ≤ 0.10 → count zones shared by direct and indirect CIs
 #           3 → No concerns; 2 → Some concerns; ≤1 → Major concerns
 #   No direct evidence: global design-by-treatment test (decomp.design)
+#   The SIDE results follow the chosen model. The global test is the random-effects
+#   one for both models, as in the official application (Q.inc.random in
+#   github.com/esm-ispm-unibe-ch/flow_contribution, hatmatrix.R).
 # ----------------------------------------------------------------------------
-compute_domain6_incoherence <- function(comps, nsplit, net, delta) {
+compute_domain6_incoherence <- function(comps, nsplit, net, delta,
+                                        model_type = get_model_type(net)) {
+  direct   <- get_model_part(nsplit, "direct", model_type)
+  indirect <- get_model_part(nsplit, "indirect", model_type)
+  compare  <- get_model_part(nsplit, "compare", model_type)
   comp_labels <- paste(comps$t1, comps$t2, sep = " vs ")
 
   # ----------------------------------------------------------------
@@ -1230,15 +1163,15 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta) {
                   lbls == paste(t2, t1, sep = ":"))
     if (length(idx) == 0) return(global_row())
 
-    d_te <- safe_val(nsplit$direct.random$TE[idx[1]])
-    i_te <- safe_val(nsplit$indirect.random$TE[idx[1]])
+    d_te <- safe_val(direct$TE[idx[1]])
+    i_te <- safe_val(indirect$TE[idx[1]])
     has_direct   <- !is.na(d_te)
     has_indirect <- !is.na(i_te)
 
     if (!(has_direct && has_indirect)) return(global_row())
 
     p_side <- tryCatch({
-      v <- nsplit$compare.random$p[idx[1]]
+      v <- compare$p[idx[1]]
       if (length(v) == 0) NA_real_ else as.numeric(v)
     }, error = function(e) NA_real_)
     if (is.na(p_side))
@@ -1246,10 +1179,10 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta) {
     if (p_side > 0.10)
       return(list(rating = "No concerns", p = p_side, path = "side-splitting test"))
 
-    d_lo <- safe_val(nsplit$direct.random$lower[idx[1]])
-    d_hi <- safe_val(nsplit$direct.random$upper[idx[1]])
-    i_lo <- safe_val(nsplit$indirect.random$lower[idx[1]])
-    i_hi <- safe_val(nsplit$indirect.random$upper[idx[1]])
+    d_lo <- safe_val(direct$lower[idx[1]])
+    d_hi <- safe_val(direct$upper[idx[1]])
+    i_lo <- safe_val(indirect$lower[idx[1]])
+    i_hi <- safe_val(indirect$upper[idx[1]])
 
     n_common <- count_common_zones(d_lo, d_hi, i_lo, i_hi, delta)
 

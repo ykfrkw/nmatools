@@ -10,7 +10,7 @@ get_shares <- function(sc, column) {
 # build_share_calculator(), so a judgement change does not redo them.
 build_share_calculator <- function(ad) {
   cm <- get_contrib_matrix(ad$contrib, ad$model_type)
-  studies <- build_study_iv_table(ad$df)
+  studies <- build_study_iv_table(ad$df, ad$net, ad$model_type)
   cache_comparisons(function(i) {
     sc <- if (!is.null(cm)) study_contrib_per_target(studies, cm, ad$comps$t1[i], ad$comps$t2[i])
     list(rob = get_shares(sc, "rob"), indir = get_shares(sc, "indirectness"))
@@ -29,9 +29,9 @@ get_evidence <- function(ad, cr, rr, delta, sm, i, shares) {
     rb$pct_biased_fav_t1 + rb$pct_biased_fav_t2
   } else NA_real_
   ratio <- sm %in% c("OR", "RR")
-  threshold <- if (ratio) log(delta) else delta
+  threshold <- abs(if (ratio) log(delta) else delta)
   te <- cr$te_df[i, ]
-  crossings <- count_zone_crossings(te$lower, te$upper, threshold)
+  crossings <- count_ci_crossings(te$TE, te$lower, te$upper, threshold)
   net <- ad$net
   extra <- NA_real_
   pi_bounds <- NULL
@@ -40,7 +40,8 @@ get_evidence <- function(ad, cr, rr, delta, sm, i, shares) {
     lo <- net$lower.predict[t1, t2]
     hi <- net$upper.predict[t1, t2]
     if (!anyNA(c(lo, hi))) {
-      extra <- max(0, count_zone_crossings(lo, hi, threshold) - crossings)
+      extra <- max(0, count_prediction_crossings(te$TE, te$lower, te$upper, lo, hi, threshold) -
+                        crossings)
       pi_bounds <- c(lo, hi)
       bounds <- if (ratio) exp(c(lo, hi)) else c(lo, hi)
       prediction <- format_interval(bounds[1], bounds[2])
@@ -63,7 +64,7 @@ get_evidence <- function(ad, cr, rr, delta, sm, i, shares) {
     incoherence = if (is.na(ad$d6$d6_p[i])) "Not available" else
       sprintf("%s: p = %.3g", ad$d6$d6_path[i], ad$d6$d6_p[i]),
     estimate = format_te_ci(te$TE, te$lower, te$upper, sm),
-    bounds = if (ratio) sort(c(1 / delta, delta)) else c(-delta, delta)
+    bounds = if (ratio) sort(c(1 / delta, delta)) else c(-threshold, threshold)
   )
 }
 

@@ -1,6 +1,6 @@
 Package: nmatools
 Title: Network Meta-Analysis Tools
-Version: 0.3.0
+Version: 0.3.1
 Authors@R: c(
     person("Yuki", "Furukawa", email = "142593927+ykfrkw@users.noreply.github.com",
            role = c("aut", "cre")),
