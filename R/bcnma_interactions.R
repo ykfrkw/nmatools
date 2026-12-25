@@ -117,8 +117,11 @@ all.interactions <- function(combination, Nc, components = NULL) {
 #'   label (default 0.5)
 #' @param top_n      integer: how many top interactions to return (default all)
 #' @return data.frame sorted by |median_gamma| descending, with the Monte
-#'   Carlo standard error of each inclusion probability and the
-#'   identifiability status of each pair
+#'   Carlo standard error of each inclusion probability, the
+#'   identifiability `status` of each pair and, for aliased pairs, the number of
+#'   their set in `fit$identifiability$alias_sets`. Only separately estimable
+#'   pairs can be `selected`; `selected` is `NA`, with a warning, when `eta`,
+#'   `gamma` or the inclusion indicators have not converged
 #' @export
 summarise_interactions <- function(x, threshold = 0.5, top_n = NULL) {
   if (is.null(x$interaction_inclusion_prob)) {
@@ -139,9 +142,17 @@ summarise_interactions <- function(x, threshold = 0.5, top_n = NULL) {
     x$interaction_inclusion_mcse
   status <- x$identifiability$interaction_status$status
   summary_table$status <- if (is.null(status)) BCNMA_INTERACTION_STATUS[["estimable"]] else status
-  # Pairs fixed to 0 (not estimable / aliased) are never "selected".
+  summary_table$alias_set <- if (is.null(x$identifiability$main_status)) NA_integer_ else
+    x$identifiability$interaction_status$alias_set
+  # Pairs that are fixed to 0 or aliased are never "selected".
   is_estimable <- summary_table$status == BCNMA_INTERACTION_STATUS[["estimable"]]
   summary_table$selected <- is_estimable & summary_table$inclusion_prob >= threshold
+  problems <- .convergence_problems(x$convergence$ssvs, BCNMA_SELECTION_GROUPS)
+  if (length(problems) > 0) {
+    warning("The SSVS model has not converged (", paste(problems, collapse = "; "),
+            "): 'selected' is set to NA and the other columns are unreliable.", call. = FALSE)
+    summary_table$selected <- NA
+  }
   summary_table <- summary_table[order(abs(summary_table$median_gamma), decreasing = TRUE), ]
   rownames(summary_table) <- NULL
   if (!is.null(top_n)) summary_table <- utils::head(summary_table, top_n)

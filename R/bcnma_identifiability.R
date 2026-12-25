@@ -11,12 +11,18 @@
 #              effects (rank deficiency), is an error: d[j] would be
 #              identified by its prior only.
 #            * An interaction never co-present in any arm, or with zero
-#              within-study contrast, is "not estimable"; one aliased with
-#              the main effects or with earlier interactions (QR pivot) is
-#              "aliased". Both are fixed to gamma = 0 (left out of the SSVS
-#              model) and never reported as selected.
+#              within-study contrast, is "not estimable": fixed to gamma = 0
+#              (left out of the SSVS model).
+#            * An interaction is "estimable" only if dropping its column
+#              lowers the rank of the design. Otherwise it is a combination
+#              of other columns ("aliased"): the data identify only sums of
+#              such effects. All members of an alias set stay in the SSVS
+#              model, whose prior spreads the joint effect over them, so that
+#              nothing depends on the order of the components; they are never
+#              reported as selected.
 # Inputs:  `prep` (x_arm, n_arms, components), candidate SSVS pairs
-# Outputs: list(main_rank, design_rank, interaction_status, ssvs_pairs)
+# Outputs: list(main_rank, design_rank, interaction_status, main_status,
+#          alias_sets, ssvs_pairs)
 # Depends: base R (qr()), .within_study_contrast() (R/bcnma_fit.R),
 #          .build_interaction_array() (R/bcnma_interactions.R)
 
@@ -51,6 +57,38 @@ BCNMA_INTERACTION_STATUS <- c(
   sort(decomposition$pivot[seq(decomposition$rank + 1, ncol(design))])
 }
 
+#' Alias sets: groups of columns whose effects cannot be told apart
+#'
+#' Every linearly dependent column is written as a combination of independent
+#' ones (the QR basis); columns that occur in a common combination, directly
+#' or through a chain of combinations, form one set. The sets are the
+#' connected components of the column matroid, hence do not depend on the
+#' basis, i.e. on the column order. A column in no set is uniquely estimable:
+#' dropping it lowers the rank.
+#' @param design numeric matrix
+#' @return integer vector, one per column: set number (in order of first
+#'   appearance) or NA for a uniquely estimable column
+#' @noRd
+.alias_set_of_columns <- function(design) {
+  column_count <- ncol(design)
+  alias_set <- rep(NA_integer_, column_count)
+  decomposition <- qr(design, tol = BCNMA_RANK_TOLERANCE)
+  rank <- decomposition$rank
+  if (rank == column_count) return(alias_set)
+  is_basis <- seq_len(column_count) <= rank
+  r_matrix <- qr.R(decomposition)[seq_len(rank), , drop = FALSE]
+  coefficients <- backsolve(r_matrix[, is_basis, drop = FALSE], r_matrix[, !is_basis, drop = FALSE])
+  basis_columns <- decomposition$pivot[is_basis]
+  dependent_columns <- decomposition$pivot[!is_basis]
+  for (dependent in seq_along(dependent_columns)) {
+    members <- c(dependent_columns[dependent],
+                 basis_columns[abs(coefficients[, dependent]) > BCNMA_RANK_TOLERANCE])
+    linked_sets <- stats::na.omit(alias_set[members])
+    alias_set[c(members, which(alias_set %in% linked_sets))] <- dependent
+  }
+  match(alias_set, unique(stats::na.omit(alias_set)))
+}
+
 #' Stop when a component main effect is not identified by the contrasts
 #' @noRd
 .check_main_effects <- function(main_design, components) {
@@ -71,8 +109,10 @@ BCNMA_INTERACTION_STATUS <- c(
 #'
 #' @param prep            prepared data (x_arm, n_arms, components)
 #' @param candidate_pairs place() indices that would get SSVS priors
-#' @return list(main_rank, design_rank, interaction_status (data.frame),
-#'   ssvs_pairs (estimable candidate pairs))
+#' @return list(main_rank, design_rank, interaction_status (data.frame with the
+#'   alias_set number of each pair), main_status (data.frame; a main effect can
+#'   be aliased with interactions), alias_sets (list of labels), ssvs_pairs
+#'   (estimable and aliased candidate pairs))
 #' @noRd
 .classify_identifiability <- function(prep, candidate_pairs) {
   main_design <- .contrast_rows(prep$x_arm, prep$n_arms)
@@ -86,12 +126,16 @@ BCNMA_INTERACTION_STATUS <- c(
                    ifelse(!has_contrast, BCNMA_INTERACTION_STATUS[["zero_contrast"]],
                           BCNMA_INTERACTION_STATUS[["estimable"]]))
 
-  # Aliasing among candidate pairs that have a contrast, given all main effects
+  # Aliasing among all main effects and the candidate pairs with a contrast
   is_checked <- seq_along(status) %in% candidate_pairs & has_contrast
   checked_pairs <- which(is_checked)
   full_design <- cbind(main_design, pair_design[, checked_pairs, drop = FALSE])
-  dependent <- .dependent_columns(full_design) - ncol(main_design)
-  status[checked_pairs[dependent]] <- BCNMA_INTERACTION_STATUS[["aliased"]]
+  column_set  <- .alias_set_of_columns(full_design)
+  is_main     <- seq_along(column_set) <= ncol(main_design)
+  pair_set    <- rep(NA_integer_, length(status))
+  pair_set[checked_pairs] <- column_set[!is_main]
+  status[!is.na(pair_set)] <- BCNMA_INTERACTION_STATUS[["aliased"]]
+  column_labels <- c(prep$components, .interaction_pair_names(prep$components)[checked_pairs])
 
   n_studies_contrast <- vapply(seq_along(status), function(pair_index) {
     .count_studies_with_contrast(matrix(co_presence[, , pair_index], nrow = prep$n_studies),
@@ -100,12 +144,13 @@ BCNMA_INTERACTION_STATUS <- c(
   interaction_status <- data.frame(
     index = seq_along(status), component_pair = .interaction_pair_names(prep$components),
     status = status, n_studies_contrast = n_studies_contrast,
-    is_modelled = seq_along(status) %in% candidate_pairs &
-      status == BCNMA_INTERACTION_STATUS[["estimable"]],
-    stringsAsFactors = FALSE)
+    is_modelled = is_checked, alias_set = pair_set, stringsAsFactors = FALSE)
   list(main_rank = qr(main_design)$rank, design_rank = qr(full_design)$rank,
        n_design_columns = ncol(main_design) + length(candidate_pairs),
        interaction_status = interaction_status,
+       main_status = data.frame(component = prep$components, alias_set = column_set[is_main],
+                                stringsAsFactors = FALSE),
+       alias_sets = unname(split(column_labels, column_set)),
        ssvs_pairs = interaction_status$index[interaction_status$is_modelled])
 }
 
@@ -143,17 +188,78 @@ BCNMA_INTERACTION_STATUS <- c(
   if (is.null(identifiability)) return(invisible(NULL))
   n_modelled <- length(identifiability$ssvs_pairs)
   cat(sprintf(paste0("\nInteraction pairs in the SSVS model: %d of %d (others fixed to 0: ",
-                     "not modelled, not estimable or aliased; design rank %d of %d)\n"),
+                     "not modelled or not estimable; design rank %d of %d)\n"),
               n_modelled, x$Ninter, identifiability$design_rank,
               identifiability$n_design_columns))
+  .print_alias_sets(identifiability$alias_sets)
+}
+
+#' List the alias sets, shortened for large networks
+#' @noRd
+.print_alias_sets <- function(alias_sets) {
+  if (length(alias_sets) == 0) return(invisible(NULL))
+  cat("Not separately estimable (aliased): the data inform only sums of these effects and the",
+      "prior\nsplits them; they are never listed as selected\n")
+  for (set_index in seq_along(alias_sets)) {
+    cat(sprintf("  Set %d: %s\n", set_index, .shorten_list(alias_sets[[set_index]])))
+  }
   invisible(NULL)
 }
 
-#' One warning summarising interactions fixed to zero
+#' "a, b, c and 12 more"
+#' @noRd
+.shorten_list <- function(labels, max_shown = BCNMA_MAX_LISTED) {
+  if (length(labels) <= max_shown) return(paste(labels, collapse = ", "))
+  sprintf("%s and %d more", paste(labels[seq_len(max_shown)], collapse = ", "),
+          length(labels) - max_shown)
+}
+
+#' Does a comparison rest on how the prior splits aliased effects?
+#'
+#' The comparison is a linear combination of the main effects and the modelled
+#' interactions. The data determine it only if it lies in the row space of the
+#' within-study contrast design; e.g. A+B+C vs nothing can be determined when
+#' A+B vs nothing is not.
+#' @param x               fitted object (prep, identifiability)
+#' @param values1,values2 component values of the two combinations
+#' @return list(depends_on_aliased (logical or NA), aliased_terms (labels of the
+#'   aliased effects in the comparison))
+#' @noRd
+.aliased_dependence <- function(x, values1, values2) {
+  pairs <- x$identifiability$ssvs_pairs
+  if (is.null(x$prep) || is.null(x$identifiability$main_status)) {
+    return(list(depends_on_aliased = NA, aliased_terms = character(0)))
+  }
+  pair_presence <- function(values) pairs %in% all.interactions(which(values != 0), x$n_components)
+  comparison <- c(values1 - values2, pair_presence(values1) - pair_presence(values2))
+  prep <- x$prep
+  design <- cbind(.contrast_rows(prep$x_arm, prep$n_arms),
+                  .contrast_rows(.build_interaction_array(prep$x_arm)[, , pairs, drop = FALSE],
+                                 prep$n_arms))
+  residual <- qr.resid(qr(t(design), tol = BCNMA_RANK_TOLERANCE), comparison)
+  if (max(abs(residual)) < sqrt(BCNMA_RANK_TOLERANCE)) {
+    return(list(depends_on_aliased = FALSE, aliased_terms = character(0)))
+  }
+  labels    <- c(x$components, .interaction_pair_names(x$components)[pairs])
+  alias_set <- c(x$identifiability$main_status$alias_set,
+                 x$identifiability$interaction_status$alias_set[pairs])
+  list(depends_on_aliased = TRUE,
+       aliased_terms = unname(labels[abs(comparison) > BCNMA_ZERO_TOLERANCE & !is.na(alias_set)]))
+}
+
+#' Warnings on interactions fixed to zero and on aliased interactions
 #' @noRd
 .warn_unestimable_interactions <- function(identifiability, candidate_pairs) {
   candidate_status <- identifiability$interaction_status$status[candidate_pairs]
-  is_fixed <- candidate_status != BCNMA_INTERACTION_STATUS[["estimable"]]
+  is_aliased <- candidate_status == BCNMA_INTERACTION_STATUS[["aliased"]]
+  if (any(is_aliased)) {
+    warning(sprintf(paste0("%d of %d candidate interactions are not separately estimable ",
+                           "(aliased, %d set(s)). They stay in the SSVS model, where the prior ",
+                           "splits their joint effect, and are never reported as selected. "),
+                    sum(is_aliased), length(candidate_pairs), length(identifiability$alias_sets)),
+            "See fit$identifiability$alias_sets.", call. = FALSE)
+  }
+  is_fixed <- !is_aliased & candidate_status != BCNMA_INTERACTION_STATUS[["estimable"]]
   if (!any(is_fixed)) return(invisible(NULL))
   counts <- table(candidate_status[is_fixed])
   warning(sprintf("%d of %d candidate interactions are fixed to gamma = 0 (%s). ",

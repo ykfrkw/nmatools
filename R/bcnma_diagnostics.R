@@ -14,7 +14,11 @@
 
 BCNMA_RHAT_THRESHOLD <- 1.05
 BCNMA_MIN_EFFECTIVE_SIZE <- 400
-BCNMA_DIAGNOSED_GROUPS <- c("d", "gamma", "tau2", "beta", "eta")
+BCNMA_DIAGNOSED_GROUPS <- c("d", "gamma", "tau2", "beta", "eta", "Ind", "IndM")
+# Groups that must have converged before interactions (modifiers) are reported
+# as selected.
+BCNMA_SELECTION_GROUPS          <- c("gamma", "eta", "Ind")
+BCNMA_MODIFIER_SELECTION_GROUPS <- c("beta", "IndM")
 
 #' Largest Rhat and smallest n.eff per parameter group
 #'
@@ -29,6 +33,9 @@ BCNMA_DIAGNOSED_GROUPS <- c("d", "gamma", "tau2", "beta", "eta")
     group_rows <- posterior_summary[node_group == group, , drop = FALSE]
     rhat  <- suppressWarnings(as.numeric(group_rows[["Rhat"]]))
     n_eff <- suppressWarnings(as.numeric(group_rows[["n.eff"]]))
+    # An indicator with the same value in all draws has n.eff 0 and no Rhat;
+    # that is a certain result, not a failure.
+    n_eff[!is.na(n_eff) & n_eff <= 0 & is.na(rhat)] <- NA
     data.frame(group = group, n_parameters = nrow(group_rows),
                max_rhat  = if (all(is.na(rhat))) NA_real_ else max(rhat, na.rm = TRUE),
                min_n_eff = if (all(is.na(n_eff))) NA_real_ else min(n_eff, na.rm = TRUE),
@@ -37,20 +44,31 @@ BCNMA_DIAGNOSED_GROUPS <- c("d", "gamma", "tau2", "beta", "eta")
   do.call(rbind, rows)
 }
 
-#' Warn once per model when convergence thresholds are not met
+#' Which parameter groups miss the convergence thresholds
+#'
+#' @param convergence data.frame from .convergence_by_group() or NULL
+#' @param groups      parameter groups to check
+#' @return character, one description per failed threshold (empty if none)
 #' @noRd
-.warn_convergence <- function(convergence, model_label) {
-  if (is.null(convergence)) return(invisible(NULL))
+.convergence_problems <- function(convergence, groups = BCNMA_DIAGNOSED_GROUPS) {
+  convergence <- convergence[convergence$group %in% groups, , drop = FALSE]
+  if (is.null(convergence) || nrow(convergence) == 0) return(character(0))
   has_high_rhat <- !is.na(convergence$max_rhat) & convergence$max_rhat > BCNMA_RHAT_THRESHOLD
   has_low_n_eff <- !is.na(convergence$min_n_eff) &
     convergence$min_n_eff < BCNMA_MIN_EFFECTIVE_SIZE
-  if (!any(has_high_rhat | has_low_n_eff)) return(invisible(NULL))
-  problems <- c(
+  c(
     if (any(has_high_rhat)) sprintf("Rhat > %s for %s", BCNMA_RHAT_THRESHOLD,
                                     paste(convergence$group[has_high_rhat], collapse = ", ")),
     if (any(has_low_n_eff)) sprintf("n.eff < %s for %s", BCNMA_MIN_EFFECTIVE_SIZE,
                                     paste(convergence$group[has_low_n_eff], collapse = ", "))
   )
+}
+
+#' Warn once per model when convergence thresholds are not met
+#' @noRd
+.warn_convergence <- function(convergence, model_label) {
+  problems <- .convergence_problems(convergence)
+  if (length(problems) == 0) return(invisible(NULL))
   warning(sprintf("%s model convergence: %s. Run longer chains (n.iter) or more burn-in.",
                   model_label, paste(problems, collapse = "; ")), call. = FALSE)
 }
@@ -79,10 +97,11 @@ BCNMA_DIAGNOSED_GROUPS <- c("d", "gamma", "tau2", "beta", "eta")
 #' @noRd
 .print_convergence <- function(convergence) {
   if (is.null(convergence) || nrow(convergence) == 0) return(invisible(NULL))
-  worst_rhat  <- suppressWarnings(max(convergence$max_rhat, na.rm = TRUE))
+  worst_rhat  <- if (all(is.na(convergence$max_rhat))) NA else
+    max(convergence$max_rhat, na.rm = TRUE)
   worst_n_eff <- suppressWarnings(min(convergence$min_n_eff, na.rm = TRUE))
   cat(sprintf("Convergence: max Rhat %s, min n.eff %s (over %s; thresholds Rhat <= %s, ",
-              if (is.finite(worst_rhat)) sprintf("%.3f", worst_rhat) else "NA (1 chain)",
+              if (is.na(worst_rhat)) "NA (1 chain)" else sprintf("%.3f", worst_rhat),
               if (is.finite(worst_n_eff)) sprintf("%.0f", worst_n_eff) else "NA",
               paste(convergence$group, collapse = ", "), BCNMA_RHAT_THRESHOLD),
       sprintf("n.eff >= %s)\n", BCNMA_MIN_EFFECTIVE_SIZE), sep = "")

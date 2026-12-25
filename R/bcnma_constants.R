@@ -27,16 +27,21 @@ BCNMA_BASELINE_PRIOR_SD_PER_SD_MD <- 100
 # ---- Heterogeneity priors --------------------------------------------------
 # c(meanlog, precision) of a log-normal prior on the variance tau^2.
 BCNMA_TAU2_PRIOR_BIN <- c(-1.67, 1 / 1.472^2)
+# The SMD default is wide and centred high (median tau2 0.37); Rhodes et al.
+# (2015, doi:10.1016/j.jclinepi.2014.08.012) report a median of 0.03 for a
+# general setting. It is kept until the scale convention of their t
+# distributions is confirmed from the appendix (see manual chapter 17).
 BCNMA_TAU2_PRIOR_SMD <- c(-1.0, 1 / 0.8^2)
 # MD: half-normal prior on the SD tau with SD = this x median pooled SD.
 BCNMA_TAU_PRIOR_SD_PER_SD_MD <- 1
-BCNMA_TAU_PRIOR_FAMILIES <- c("lognormal_tau2", "half_normal_tau")
+BCNMA_TAU_PRIOR_FAMILIES <- c("lognormal_tau2", "half_normal_tau", "log_t_tau2")
 
 # ---- SSVS (spike-and-slab) interaction priors -----------------------------
 BCNMA_DEFAULT_INCLUSION_PROB <- 0.5
 # Slab variance = g x spike variance.
 BCNMA_DEFAULT_SLAB_RATIO     <- 100
-# eta (spike SD) ~ half-normal with this SD (precision 1000).
+# eta (spike SD) ~ half-normal with this SD (precision 1000) on the log-OR and
+# SMD scales; for MD it is multiplied by the median pooled SD.
 BCNMA_DEFAULT_ETA_PRIOR_SD   <- 1 / sqrt(1000)
 
 # ---- MCMC ------------------------------------------------------------------
@@ -46,8 +51,17 @@ BCNMA_RNG_NAME <- "base::Mersenne-Twister"
 BCNMA_MAX_SEED <- 1e8
 # Optional (Suggests) packages needed to fit a model.
 BCNMA_MCMC_PACKAGES <- c("rjags", "MCMCvis")
+# JAGS module with the deviance monitors of dic.samples(): "diag" (JAGS >= 5),
+# "dic" (JAGS 4), tried in this order.
+BCNMA_DIC_MODULES <- c("diag", "dic")
+
+# ---- Console output --------------------------------------------------------
+# Longest list of studies or effects printed in full in messages and tables.
+BCNMA_MAX_LISTED <- 10
 
 # ---- Numerical tolerances --------------------------------------------------
 BCNMA_ZERO_TOLERANCE <- 1e-12
+# Counts this close to a whole number are floating-point noise.
+BCNMA_COUNT_TOLERANCE <- 1e-6
 # Tolerance of qr() when ranking the within-study contrast design.
 BCNMA_RANK_TOLERANCE <- 1e-7

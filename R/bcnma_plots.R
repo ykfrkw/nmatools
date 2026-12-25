@@ -91,8 +91,10 @@ forest.bcnma_cont <- function(x, model = c("both", "additive", "ssvs", "lasso"),
 #'
 #' Scatter plot of median gamma (x-axis) vs. mean P(Ind = 1) (y-axis) for all
 #' pairwise interactions, labelling the top interactions by |gamma|.
-#' Interactions fixed to 0 (not modelled, not estimable or aliased) appear at
-#' (0, 0) and are never "selected".
+#' Interactions fixed to 0 (not modelled or not estimable) appear at (0, 0).
+#' They and the interactions that are not separately estimable (aliased) are
+#' never "selected". When the SSVS model has not converged no interaction is
+#' marked as selected and the subtitle says so.
 #'
 #' @param x         fitted bcnma object with an SSVS model
 #' @param top_n     integer: number of interaction pairs to label (default 10)
@@ -113,10 +115,12 @@ plot_interactions <- function(x, top_n = 10, threshold = 0.5) {
     ggplot2::scale_colour_manual(values = c("TRUE" = "#d62728", "FALSE" = "grey60"),
                                  labels = c("TRUE" = paste0(">= ", threshold),
                                             "FALSE" = paste0("< ", threshold)),
-                                 name = "Selected") +
+                                 na.value = "grey60", name = "Selected") +
     ggplot2::labs(x = sprintf("Median interaction coefficient (%s scale)",
                               if (x$sm == "OR") "log-OR" else x$sm),
-                  y = "Inclusion probability P(Ind = 1)", title = "SSVS interaction overview") +
+                  y = "Inclusion probability P(Ind = 1)", title = "SSVS interaction overview",
+                  subtitle = if (anyNA(interaction_table$selected))
+                    "NOT CONVERGED: selection is not shown; run longer chains") +
     ggplot2::theme_bw(base_size = 12)
   label_layer <- if (requireNamespace("ggrepel", quietly = TRUE)) {
     ggrepel::geom_text_repel(data = top_labels, ggplot2::aes(label = component_pair),
