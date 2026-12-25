@@ -408,6 +408,11 @@ td > .interval-chart, td > .compare-chart { min-width: 200px; }
   display: block; margin-top: 12px; text-align: center; color: #2D6FA3;
   font-size: 13px; text-decoration: underline;
 }
+.app-footer {
+  display: flex; flex-wrap: wrap; gap: 16px; margin-top: 32px; padding: 16px 0;
+  border-top: 1px solid var(--line); color: var(--sub); font-size: 13px;
+}
+.app-footer a { color: #2D6FA3; }
 .export-citations { margin-top: 32px; color: var(--sub); font-size: 13px; }
 .export-citations a { color: #2D6FA3; }
 

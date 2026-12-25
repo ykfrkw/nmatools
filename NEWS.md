@@ -29,6 +29,8 @@
   `vitruvian()` has a new argument `reference_first`; with `FALSE` the reference panel can
   stand anywhere, and `kilim(sort_by = "custom")` also places treatments found only in later
   outcomes. `patchwork` is now installed with the package.
+* The `cinema()` app has a footer with its version and a link to a public form for problems.
+  The link carries the version only.
 
 # nmatools 0.3.0 (development)
 

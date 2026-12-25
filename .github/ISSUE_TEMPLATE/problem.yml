@@ -1,0 +1,79 @@
+name: Report a problem
+description: A wrong number, an error message, or something that does not work in nmatools.
+title: "Problem: "
+labels: ["problem-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Anyone can read what you write here and open the files you attach, even after you delete them.
+
+        - Do not post patient-level data, names, or results that are not published yet.
+        - If your data are not public, change the study names and the numbers. Any made-up data that shows the same problem is enough.
+
+        An AI program may read your report first and sort it. A person decides on every change to the tool.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem is it?
+      options:
+        - A number or a rating looks wrong
+        - An error message
+        - It stops or does not respond
+        - It looks broken on the screen
+        - The exported file is wrong
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: screen
+    attributes:
+      label: Where did it happen?
+      options:
+        - Data
+        - Review (CINeMA, ROB-MEN)
+        - "Figures & export"
+        - Several outcomes
+        - R package (console)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Write it in your own words, in any language. Copy the error message if there is one.
+      placeholder: In the league table, A versus B was 1.46, but ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: For a wrong number, the value you expected and where it comes from (another program, a paper, a hand calculation).
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      description: The settings you chose and the buttons you pressed, in order.
+  - type: upload
+    id: data
+    attributes:
+      label: Data file that shows the problem
+      description: One small CSV file with made-up or already published data. It will be public.
+    validations:
+      required: false
+      accept: ".csv"
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Filled in for you when you come from the app. It is also at the bottom of the app.
+      placeholder: "0.3.1"
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Before you send
+      options:
+        - label: My text and my file contain no patient-level data, no names and no unpublished results.
+          required: true
