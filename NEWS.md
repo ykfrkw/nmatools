@@ -34,6 +34,9 @@
   `vitruvian()` has a new argument `reference_first`; with `FALSE` the reference panel can
   stand anywhere, and `kilim(sort_by = "custom")` also places treatments found only in later
   outcomes. `patchwork` is now installed with the package.
+    - The risk with the reference treatment and the pooled SD are now estimated from the data in
+      every network. Without multi-arm studies, or with the DL estimator, the screen said
+      "No arm data" and asked for a value. No estimate changes.
 
 # nmatools 0.3.0 (development)
 

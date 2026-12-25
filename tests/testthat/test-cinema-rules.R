@@ -71,6 +71,46 @@ test_that("arm data with zero cells and continuous outcomes give netmeta's own t
   }
 })
 
+test_that("the arm data stay with every fitted network and do not change the estimates", {
+  load_rules()
+  rows <- make_w2i_rows()
+  two_arm <- rows[ave(seq_along(rows$studlab), rows$studlab, FUN = length) == 1, ]
+  # Pairs in reverse order, rows shuffled: netmeta() turns these pairs round.
+  turned <- two_arm[rev(seq_len(nrow(two_arm))), ]
+  turned[c("t1", "t2", "event1", "event2", "n1", "n2")] <-
+    turned[c("t2", "t1", "event2", "event1", "n2", "n1")]
+  turned$y <- -turned$y
+  bundled <- load_w2i()
+  for (case in list(list(rows, "DL"), list(rows, "REML"), list(two_arm, "REML"),
+                    list(two_arm, "DL"), list(turned, "REML"))) {
+    data <- case[[1]]
+    net <- rules$fit_network(data, "CBT-I", "OR", "random", case[[2]])
+    arms <- nma_arm_table(net)
+    known <- bundled[match(paste(arms$studlab, arms$treat), paste(bundled$id, bundled$t)), ]
+    expect_setequal(arms$studlab, data$studlab)
+    expect_equal(arms$event, as.numeric(known$r))
+    expect_equal(arms$n, as.numeric(known$n))
+  }
+  plain <- rules$fit_network(drop_arms(two_arm), "CBT-I", "OR", "random", "REML")
+  with_arms <- rules$fit_network(two_arm, "CBT-I", "OR", "random", "REML")
+  for (part in c("TE.random", "lower.random", "upper.random", "lower.predict", "tau")) {
+    expect_identical(with_arms[[part]], plain[[part]])
+  }
+  # Contrasts without arm data, or with some arms unknown.
+  expect_true(all(is.na(nma_arm_table(plain)$event)))
+  two_arm$event1[1] <- NA
+  partly <- nma_arm_table(rules$fit_network(two_arm, "CBT-I", "OR", "random", "REML"))
+  expect_equal(sum(is.na(partly$event)), 1)
+})
+
+test_that("the pooled SD of a mean difference is known without multi-arm studies", {
+  load_rules()
+  rows <- data.frame(studlab = c("s1", "s2", "s3"), t1 = c("A", "A", "B"), t2 = c("B", "C", "C"),
+                     y = c(1, 2, 1.2), se = 4 * sqrt(2 / 50), n1 = 50, n2 = 50)
+  net <- rules$fit_network(rows, "A", "MD", "random", "REML")
+  expect_equal(.estimate_pooled_sd(net), 4)
+})
+
 test_that("Imprecision counts no effect and the important effect the other way", {
   load_rules()
   judge <- rules$judge_imprecision
