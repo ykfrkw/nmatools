@@ -93,9 +93,14 @@
 }
 
 # The stochastic node is the parameter the prior is defined on: tau2 for
-# log-normal priors (the form of Turner et al. 2015), tau for half-normal priors.
+# log-normal priors (the form of Turner et al. 2015), log(tau2) for log-t priors
+# (the form of Rhodes et al. 2015), tau for half-normal priors.
 .jags_heterogeneity_block <- function(tau_prior) {
-  prior_lines <- if (tau_prior$family == "half_normal_tau") {
+  prior_lines <- if (tau_prior$family == "log_t_tau2") {
+    paste0(sprintf("  log_tau2 ~ dt(%s, %s, %s)\n", .format_number(tau_prior$location),
+                   .format_precision(tau_prior$scale), .format_number(tau_prior$df)),
+           "  tau2 <- exp(log_tau2)\n  tau  <- sqrt(tau2)\n")
+  } else if (tau_prior$family == "half_normal_tau") {
     paste0(sprintf("  tau  ~ dnorm(0, %s) T(0,)\n", .format_precision(tau_prior$sd)),
            "  tau2 <- pow(tau, 2)\n")
   } else {
@@ -127,16 +132,25 @@
 # beta[q]: change in the effect of a modified component per code unit. One
 # line per term because priors (and monotone truncation) differ by term.
 # Selected modifiers (SSVS) share one indicator IndM[g] per (modifier,
-# component): IndM = 1 gives all its betas the slab precision, 0 the spike.
+# component): IndM = 1 gives all its betas the slab value, 0 the spike value.
+# Slab and spike values are separate nodes (product space, Carlin & Chib 1995)
+# because an indicator that depends on beta itself cannot switch when several
+# betas share it: they would all have to be near 0 at the same time.
 .jags_modifier_block <- function(modifier_priors, model) {
   if (is.null(modifier_priors) || model == "standard") return("")
   truncation <- ifelse(modifier_priors$truncation == "", "",
                        paste0(" ", modifier_priors$truncation))
   is_selected <- !is.na(modifier_priors$selection_group)
-  precision <- ifelse(is_selected, paste0("prec_mod[", modifier_priors$selection_group, "]"),
-                      .format_number(modifier_priors$precision))
-  prior_lines <- sprintf("  beta[%d] ~ dnorm(0, %s)%s\n", seq_len(nrow(modifier_priors)),
-                         precision, truncation)
+  q <- seq_len(nrow(modifier_priors))
+  prior_lines <- sprintf("  beta[%d] ~ dnorm(0, %s)%s\n", q,
+                         .format_number(modifier_priors$precision), truncation)
+  group <- modifier_priors$selection_group
+  prior_lines[is_selected] <- sprintf(paste0(
+    "  beta_slab[%d]  ~ dnorm(0, %s)\n",
+    "  beta_spike[%d] ~ dnorm(0, %s)\n",
+    "  beta[%d] <- IndM[%d] * beta_slab[%d] + (1 - IndM[%d]) * beta_spike[%d]\n"),
+    q, .format_precision(modifier_priors$slab_sd), q, .format_precision(modifier_priors$spike_sd),
+    q, group, q, group, q)[is_selected]
   paste0("\n  # Effect modifiers\n", paste(prior_lines, collapse = ""),
          .jags_modifier_selection_lines(modifier_priors[is_selected, , drop = FALSE]))
 }
@@ -144,33 +158,45 @@
 .jags_modifier_selection_lines <- function(selected_priors) {
   if (nrow(selected_priors) == 0) return("")
   groups <- selected_priors[!duplicated(selected_priors$selection_group), ]
-  lines <- sprintf(paste0("  IndM[%d] ~ dbern(%s)\n",
-                          "  prec_mod[%d] <- IndM[%d] * %s + (1 - IndM[%d]) * %s",
-                          "    # slab SD %s, spike SD %s\n"),
+  lines <- sprintf("  IndM[%d] ~ dbern(%s)    # slab SD %s, spike SD %s\n",
                    groups$selection_group, .format_number(groups$inclusion_prob),
-                   groups$selection_group, groups$selection_group,
-                   .format_precision(groups$slab_sd), groups$selection_group,
-                   .format_precision(groups$spike_sd),
                    .format_number(groups$slab_sd), .format_number(groups$spike_sd))
   paste0("  # Modifier selection (SSVS): IndM[g] = 1 means modification present\n",
          paste(lines, collapse = ""))
 }
 
 # Spike-and-slab (George & McCulloch 1993): Ind[m] = 1 puts gamma[m] in the
-# slab (SD eta * sqrt(g)), Ind[m] = 0 in the spike (SD eta).
+# slab (SD eta * sqrt(g)), Ind[m] = 0 in the spike (SD eta), with
+# eta ~ half-normal(eta_prior_sd).
+#
+# eta is written as eta_prior_sd * sqrt(eta_radius2) * eta_direction with
+# eta_radius2 ~ chi^2(3) and eta_direction ~ U(0, 1). This is the same
+# half-normal: |x| of a standard normal vector in 3 dimensions is its length
+# (chi with 3 df) times |cos| of its angle to the x axis, which is U(0, 1).
+# eta_radius2 is updated given gamma_raw and eta_direction given the data,
+# i.e. a centred and a non-centred parametrisation at once. Neither works
+# alone: sampled as one centred node, eta gets trapped near 0 with many
+# weakly informed pairs (JAGS 5); fully non-centred, eta and Ind get stuck
+# when the data determine some gamma well.
 .jags_ssvs_block <- function(ssvs_settings) {
   paste0(
     "\n  # SSVS interactions\n",
     "  for (m in 1:Nint) {\n",
-    "    IndA[m]  ~ dcat(p_incl[])\n",
-    "    Ind[m]   <- IndA[m] - 1\n",
-    "    gamma[m] ~ dnorm(0, prec_gamma[IndA[m]])\n",
+    "    IndA[m]      ~ dcat(p_incl[])\n",
+    "    Ind[m]       <- IndA[m] - 1\n",
+    "    gamma_raw[m] ~ dnorm(0, prec_gamma[IndA[m]])\n",
+    "    gamma[m]     <- eta_direction * gamma_raw[m]    # SD eta (spike), eta*sqrt(g) (slab)\n",
     "  }\n",
     sprintf("  p_incl[1] <- %s\n", .format_number(1 - ssvs_settings$inclusion_prob)),
     sprintf("  p_incl[2] <- %s\n", .format_number(ssvs_settings$inclusion_prob)),
-    sprintf("  eta ~ dnorm(0, %s) T(0,)\n", .format_precision(ssvs_settings$eta_prior_sd)),
-    "  prec_gamma[1] <- pow(eta, -2)    # spike\n",
-    sprintf("  prec_gamma[2] <- pow(eta, -2) / %s    # slab = g x spike variance\n",
+    "  eta_radius2   ~ dchisqr(3)\n",
+    "  eta_direction ~ dunif(0, 1)\n",
+    sprintf("  eta <- %s * sqrt(eta_radius2) * eta_direction    # half-normal(SD %s)\n",
+            .format_number(ssvs_settings$eta_prior_sd),
+            .format_number(ssvs_settings$eta_prior_sd)),
+    sprintf("  prec_gamma[1] <- %s / eta_radius2    # spike\n",
+            .format_precision(ssvs_settings$eta_prior_sd)),
+    sprintf("  prec_gamma[2] <- prec_gamma[1] / %s    # slab = g x spike variance\n",
             .format_number(ssvs_settings$slab_ratio))
   )
 }

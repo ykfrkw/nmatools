@@ -36,9 +36,11 @@ test_that("ordinal steps of one modifier x component share one indicator", {
   design <- suppressMessages(.build_modifier_design(specs, small_bin_data, prepare_small_bin()))
   expect_equal(design$terms$selection_group, c(1L, 1L))
   model_code <- .jags_modifier_block(design$priors, "additive")
-  expect_match(model_code, "beta[2] ~ dnorm(0, prec_mod[1])", fixed = TRUE)
+  expect_match(model_code, "beta_slab[2]  ~ dnorm(0, 4)", fixed = TRUE)
+  expect_match(model_code, "beta_spike[2] ~ dnorm(0, 10000)", fixed = TRUE)
   expect_match(model_code, "IndM[1] ~ dbern(0.5)", fixed = TRUE)
-  expect_match(model_code, "prec_mod[1] <- IndM[1] * 4 + (1 - IndM[1]) * 10000", fixed = TRUE)
+  expect_match(model_code, "beta[2] <- IndM[1] * beta_slab[2] + (1 - IndM[1]) * beta_spike[2]",
+               fixed = TRUE)
 })
 
 test_that("Bayes factors are posterior odds / prior odds, bounded at 0 and 1", {

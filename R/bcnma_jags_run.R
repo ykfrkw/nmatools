@@ -64,6 +64,20 @@
   })
 }
 
+#' Dispersed starting values of the SSVS spike SD, one set per chain
+#'
+#' eta = eta_prior_sd * sqrt(eta_radius2) * eta_direction starts at spread
+#' quantiles of its prior, so that Rhat can reveal chains that have not met.
+#' @param chain_inits output of .build_chain_inits()
+#' @return chain_inits with two more nodes per chain
+#' @noRd
+.add_eta_inits <- function(chain_inits) {
+  prior_quantiles <- (seq_along(chain_inits) - 0.5) / length(chain_inits)
+  Map(function(inits, quantile) {
+    c(inits, list(eta_radius2 = stats::qchisq(quantile, df = 3), eta_direction = quantile))
+  }, chain_inits, prior_quantiles)
+}
+
 #' Compile, burn in and sample one JAGS model
 #'
 #' @param model_code   character JAGS model
@@ -105,15 +119,40 @@
 #' Posterior mean deviance and pD per observed node (Plummer's pD)
 #'
 #' rjags::dic.samples() runs n.iter further iterations and needs at least two
-#' chains; with one chain DIC is not available (NULL).
+#' chains; with one chain DIC is not available (NULL). A failure (e.g. a JAGS
+#' build without the deviance module) is a warning and NULL as well: the
+#' posterior samples are already complete and must not be lost.
 #' @return list(deviance, penalty), named by node (e.g. `r[3,2]`), or NULL
 #' @noRd
 .sample_dic <- function(jags_object, mcmc, quiet) {
   if (mcmc$n.chains < 2) return(NULL)
   if (!quiet) message("  DIC: ", mcmc$n.iter, " further iterations...")
-  dic <- rjags::dic.samples(jags_object, n.iter = mcmc$n.iter, thin = mcmc$n.thin,
-                            type = "pD", progress.bar = if (quiet) "none" else "text")
-  list(deviance = dic$deviance, penalty = dic$penalty)
+  tryCatch({
+    .load_dic_module()
+    dic <- rjags::dic.samples(jags_object, n.iter = mcmc$n.iter, thin = mcmc$n.thin,
+                              type = "pD", progress.bar = if (quiet) "none" else "text")
+    list(deviance = dic$deviance, penalty = dic$penalty)
+  }, error = function(e) {
+    warning("DIC and pD are not available: ", conditionMessage(e), call. = FALSE)
+    NULL
+  })
+}
+
+#' Load the JAGS module that provides the deviance monitors
+#'
+#' It is "diag" from JAGS 5 on and "dic" before; rjags >= 5 no longer loads it
+#' by itself.
+#' @noRd
+.load_dic_module <- function() {
+  if (any(BCNMA_DIC_MODULES %in% rjags::list.modules())) return(invisible(TRUE))
+  for (module in BCNMA_DIC_MODULES) {
+    is_loaded <- tryCatch({
+      rjags::load.module(module, quiet = TRUE)
+      TRUE
+    }, error = function(e) FALSE)
+    if (is_loaded) return(invisible(TRUE))
+  }
+  stop("no JAGS module among ", paste(BCNMA_DIC_MODULES, collapse = ", "), " could be loaded.")
 }
 
 #' Restore the index of length-1 vector nodes
