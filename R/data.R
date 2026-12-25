@@ -130,18 +130,16 @@ build_w2i_netmeta <- function(outcome   = c("remission_lt", "dropout_lt",
     studlab = id
   )
 
+  # Pass the pairwise object, not only TE / seTE: netmeta() needs the events and
+  # sample sizes for the within-study covariances of multi-arm trials. Without
+  # them the REML tau^2 is wrong and depends on the reference treatment.
   netmeta::netmeta(
-    TE           = pw$TE,
-    seTE         = pw$seTE,
-    treat1       = pw$treat1,
-    treat2       = pw$treat2,
-    studlab      = pw$studlab,
-    data         = pw,
-    ref          = reference,
-    sm           = "OR",
-    common       = FALSE,
-    method.tau   = "REML",
-    small.values = small_values
+    pw,
+    reference.group = reference,
+    sm              = "OR",
+    common          = FALSE,
+    method.tau      = "REML",
+    small.values    = small_values
   )
 }
 

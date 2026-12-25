@@ -5,9 +5,12 @@
 #' very same argument names as [netmetawrap()], so a batch call reads like a
 #' single [netmetawrap()] call plus a list of what differs per outcome.
 #'
-#' Arguments are merged with [utils::modifyList()] in this order (lowest to
-#' highest precedence):
+#' Arguments are merged in this order (lowest to highest precedence):
 #' `.default_args` < `...` < the per-outcome entry in `params_list`.
+#' A value with higher precedence replaces the lower one as a whole; in
+#' particular a per-outcome `data` replaces the shared `data`. Only the
+#' forwarded argument lists (`netmeta_args`, `forest_args`, `netpairwise_args`,
+#' `netsplit_args`) are merged element by element with [utils::modifyList()].
 #'
 #' All column name arguments (`studlab`, `treat`, `n`, `event`, `mean_col`,
 #' `sd_col`) must be **quoted strings** here, e.g. `studlab = "id"`, because
@@ -165,7 +168,7 @@ run_nma_batch <- function(params_list, ..., .default_args = list()) {
   .batch_check_cols(.default_args, "`.default_args`")
   .batch_check_cols(dots, "`...`")
 
-  shared <- utils::modifyList(.default_args, dots)
+  shared <- .batch_merge_args(.default_args, dots)
 
   merged_list <- vector("list", length(params_list))
   for (idx in seq_along(params_list)) {
@@ -185,7 +188,7 @@ run_nma_batch <- function(params_list, ..., .default_args = list()) {
 
     .batch_check_keys(names(params), valid_args, where)
 
-    args <- utils::modifyList(shared, params)
+    args <- .batch_merge_args(shared, params)
 
     outcome <- args[["outcome"]]
     if (is.null(outcome) || !is.character(outcome) || length(outcome) != 1L ||
@@ -234,6 +237,19 @@ run_nma_batch <- function(params_list, ..., .default_args = list()) {
 
 
 # ── internal helpers ─────────────────────────────────────────────────────────
+
+# Merge two argument lists; `override` wins. Values are replaced whole (a data
+# frame is a list, so modifyList() would mix its columns with the shared data).
+# Only the *_args lists are merged element by element.
+.batch_merge_args <- function(base, override) {
+  for (key in names(override)) {
+    old <- base[[key]]
+    new <- override[[key]]
+    is_args_list <- grepl("_args$", key) && is.list(old) && is.list(new)
+    base[[key]] <- if (is_args_list) utils::modifyList(old, new) else new
+  }
+  base
+}
 
 # Column-role arguments of netmetawrap() that go through .nse_col().
 .batch_col_keys <- c("studlab", "treat", "n", "event", "mean_col", "sd_col")

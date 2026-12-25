@@ -27,7 +27,10 @@ outcome in `params_list`:
 
 When the same argument is supplied in more than one place, the most specific
 value wins. From lowest to highest precedence: `.default_args`, then `...`,
-then the per-element `params_list` entry.
+then the per-element `params_list` entry. The winning value replaces the other
+one as a whole, so a per-outcome `data` is used on its own and never mixed with
+the shared `data`. Only `netmeta_args`, `forest_args`, `netpairwise_args` and
+`netsplit_args` are merged element by element.
 
 Before any analysis starts, the specification is validated: an unrecognized
 argument name, a `params_list` element without an `outcome`, or a column-role
@@ -150,18 +153,44 @@ therefore of any `params_list` element):
 For continuous outcomes the argument is ignored (with a warning if you set
 `"always"`).
 
+**Odds ratios only.** The Mantel-Haenszel and non-central hypergeometric NMA of
+`netmeta` give odds ratios. With another `sm` (for example `"RR"`), `"auto"`
+therefore keeps the inverse-variance analysis and warns when the data are rare,
+and `"always"` stops with an error. Set `sm = "OR"` to use the workflow.
+
 ### What triggers the auto switch
 
 Under `"auto"` and `"always"`, nmatools computes rare-event diagnostics from the
-pairwise data and writes them to `rare_diagnostics_{outcome}.txt`. The
-`rare_flow` flag is raised when any of several sparse-data patterns hold — most
-importantly a low overall or per-treatment event rate (below 1%), a treatment
-with zero total events, a high fraction of zero-arm studies combined with a low
-event rate, or very few studies with events in all arms. When `rare_flow` is
-`TRUE`, the primary `netmetabin()` call becomes a **common-effect
-Mantel-Haenszel** model with `incr = 0` and no pooled continuity correction.
+pairwise data and writes them to `rare_diagnostics_{outcome}.txt`. The event
+rate is total events divided by total participants over all arms. The
+`rare_flow` flag is raised when **at least one** of these conditions holds:
 
-The W2I long-term-remission network is *not* rare: its overall event rate is
+1. **`rare_rate_flag`**: the overall event rate, or the event rate of **any one
+   treatment**, is below 1%.
+2. **`one_arm_total_zero`**: any treatment has zero events in all its trials.
+3. **`sparse_zero_pattern`**: at least **one** study has an arm with zero events
+   **and** the overall event rate is below 5%. One such arm is enough, however
+   many studies the network has.
+4. **`high_zero_fraction`**: at least 50% of studies have an arm with zero events
+   and the overall event rate is below 5% (already covered by condition 3).
+5. **`few_informative`**: at most one study has events in all its arms, at least
+   one study has an arm with zero events, and the overall event rate is below
+   10%.
+
+When `rare_flow` is `TRUE`, the primary `netmetabin()` call becomes a
+**common-effect Mantel-Haenszel** model with `incr = 0` and no pooled continuity
+correction.
+
+> **The switch drops the random effect.** The Mantel-Haenszel model ignores
+> between-study heterogeneity, so its intervals can be much narrower than those
+> of a random-effects model. nmatools therefore also saves the random-effects
+> inverse-variance result (continuity correction 0.5, REML) as
+> `sensitivity_iv_re_{outcome}.rds` / `.txt`, and says so in a message and in the
+> diagnostics file. Compare the two, above all when condition 3 fired in a large
+> network. Use `rare_events = "never"` to keep random effects as the primary
+> analysis.
+
+The W2I post-treatment dropout network is *not* rare: its overall event rate is
 about 10%, so `rare_flow` is `FALSE` and the standard workflow applies. The real
 diagnostics captured from a W2I run make this explicit:
 
@@ -200,7 +229,8 @@ files join the standard output set:
 | File | Contents |
 |------|----------|
 | `rare_diagnostics_{outcome}.txt` | The diagnostics report shown above |
-| `method_comparison_{outcome}.xlsx` | The four-method sensitivity panel as a table |
+| `sensitivity_iv_re_{outcome}.rds` / `.txt` | The random-effects inverse-variance analysis (continuity correction 0.5, REML) |
+| `method_comparison_{outcome}.xlsx` | The four-method sensitivity panel as a table; the `sm` column gives the effect measure |
 | `method_table_{outcome}.rds` | The same panel as a tidy R object |
 | `forest_rare_sensitivity_{outcome}.pdf` | Faceted sensitivity forest plot |
 
@@ -213,7 +243,19 @@ continuity correction 0.5). IV-RE-CC deliberately keeps DL rather than the
 package-wide REML default: it is a pre-specified comparator that mirrors the
 `pmatools` rare-event panel. Comparing the
 primary MH estimate against the three references shows how sensitive the
-conclusions are to the choice of method.
+conclusions are to the choice of method. All four rows are odds ratios.
+
+### Treatments and studies left out
+
+Mantel-Haenszel NMA cannot use an arm without events when no other study of the
+same design (the same set of treatments) has events for that treatment. A
+treatment with zero events in all its trials therefore disappears from the
+primary analysis, together with trials that have no other comparison left.
+nmatools lists these treatments, with their events, sample size and studies, in
+`rare_diagnostics_{outcome}.txt` and at the end of `netmeta_{outcome}.txt`, and
+the panel marks them "Treatment excluded (no usable events)". Report them in the
+paper: "no events in N participants" is a result. When the excluded treatment is
+the reference, the run stops and asks for another `reference.group`.
 
 ![Rare-event sensitivity forest](images/rare_sensitivity.png)
 *Four-method rare-event sensitivity forest (MH / NCH / IV-FE-CC / IV-RE-CC),

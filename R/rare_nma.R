@@ -79,6 +79,7 @@
   # rare_flow logic -- mirrors pmatools .rare_diagnostics_from_wide()
   rare_rate_flag <- isTRUE(event_rate_overall < event_rate_threshold) ||
     any(rate_by_treat < event_rate_threshold, na.rm = TRUE)
+  # One zero-event arm is enough here; high_zero_fraction is a subset of this.
   sparse_zero_pattern <- any(zero_arm_in_study) &&
     is.finite(event_rate_overall) && event_rate_overall < 0.05
   high_zero_fraction <- zero_study_fraction >= zero_study_fraction_threshold &&
@@ -94,7 +95,8 @@
       "Rare-event NMA workflow recommended.",
       "Primary analysis switches to common-effect Mantel-Haenszel NMA",
       "(no continuity correction). A 4-method sensitivity panel",
-      "(MH / NCH / IV-FE-CC / IV-RE-CC) is also produced."
+      "(MH / NCH / IV-FE-CC / IV-RE-CC) is also produced, and the",
+      "random-effects inverse-variance result is saved next to it."
     )
   } else {
     "Rare-event workflow not triggered; standard NMA workflow applies."
@@ -240,77 +242,255 @@ print.nma_rare_diagnostics <- function(x, ...) {
   list(spec = spec, fit = obj, error = err)
 }
 
-# Run the 4-method sensitivity panel and return a tidy tibble:
-#   one row per (method x non-reference treatment) with TE, seTE, lower, upper
-#   on the back-transformed scale (OR / RR).
-.run_rare_nma_sensitivity <- function(df_pw, sm, reference.group,
-                                      small.values) {
-  specs <- .rare_nma_method_specs()
-  fits  <- lapply(specs, .fit_one_rare_nma, df_pw = df_pw, sm = sm,
-                  reference.group = reference.group,
-                  small.values = small.values)
+# TRUE when estimates of this measure are analysed on the log scale.
+.is_ratio_measure <- function(sm) toupper(sm) %in% c("OR", "RR", "HR")
 
-  rows <- lapply(fits, function(z) {
-    spec <- z$spec
-    obj  <- z$fit
-    if (is.null(obj)) {
-      return(data.frame(
-        method_id   = spec$id,
-        method_label = spec$label,
-        treat       = NA_character_,
-        estimate    = NA_real_,
-        ci_low      = NA_real_,
-        ci_high     = NA_real_,
-        TE          = NA_real_,
-        seTE        = NA_real_,
-        model       = if (isTRUE(spec$random)) "random" else "common",
-        status      = z$error %||% "Method failed",
-        note        = spec$note,
-        stringsAsFactors = FALSE
-      ))
-    }
-    use_random <- isTRUE(spec$random)
-    TE_mat   <- if (use_random) obj$TE.random   else obj$TE.common
-    se_mat   <- if (use_random) obj$seTE.random else obj$seTE.common
-    lo_mat   <- if (use_random) obj$lower.random else obj$lower.common
-    hi_mat   <- if (use_random) obj$upper.random else obj$upper.common
-    if (is.null(TE_mat) || !(reference.group %in% colnames(TE_mat))) {
-      return(data.frame(
-        method_id   = spec$id,
-        method_label = spec$label,
-        treat       = NA_character_,
-        estimate    = NA_real_,
-        ci_low      = NA_real_,
-        ci_high     = NA_real_,
-        TE          = NA_real_,
-        seTE        = NA_real_,
-        model       = if (use_random) "random" else "common",
-        status      = "Reference group not in fit",
-        note        = spec$note,
-        stringsAsFactors = FALSE
-      ))
-    }
-    trts <- setdiff(rownames(TE_mat), reference.group)
+# Tidy rows of one fitted method: one row per non-reference treatment with TE,
+# seTE and the back-transformed estimate. `sm` is the measure of the fitted
+# object, not the requested one (MH / NCH always give odds ratios).
+.nma_method_rows <- function(z, sm, reference.group) {
+  spec <- z$spec
+  obj  <- z$fit
+  use_random <- isTRUE(spec$random)
+  failed_row <- function(status) {
     data.frame(
       method_id    = spec$id,
       method_label = spec$label,
-      treat        = trts,
-      estimate     = exp(TE_mat[trts, reference.group]),
-      ci_low       = exp(lo_mat[trts, reference.group]),
-      ci_high      = exp(hi_mat[trts, reference.group]),
-      TE           = TE_mat[trts, reference.group],
-      seTE         = se_mat[trts, reference.group],
+      sm           = obj$sm %||% sm,
+      treat        = NA_character_,
+      estimate     = NA_real_,
+      ci_low       = NA_real_,
+      ci_high      = NA_real_,
+      TE           = NA_real_,
+      seTE         = NA_real_,
       model        = if (use_random) "random" else "common",
-      status       = "",
+      status       = status,
       note         = spec$note,
       stringsAsFactors = FALSE
     )
+  }
+  if (is.null(obj)) return(failed_row(z$error %||% "Method failed"))
+
+  TE_mat <- if (use_random) obj$TE.random    else obj$TE.common
+  se_mat <- if (use_random) obj$seTE.random  else obj$seTE.common
+  lo_mat <- if (use_random) obj$lower.random else obj$lower.common
+  hi_mat <- if (use_random) obj$upper.random else obj$upper.common
+  if (is.null(TE_mat) || !(reference.group %in% colnames(TE_mat))) {
+    return(failed_row("Reference group not in fit"))
+  }
+  back <- if (.is_ratio_measure(obj$sm)) exp else identity
+  trts <- setdiff(rownames(TE_mat), reference.group)
+  data.frame(
+    method_id    = spec$id,
+    method_label = spec$label,
+    sm           = obj$sm,
+    treat        = trts,
+    estimate     = back(TE_mat[trts, reference.group]),
+    ci_low       = back(lo_mat[trts, reference.group]),
+    ci_high      = back(hi_mat[trts, reference.group]),
+    TE           = TE_mat[trts, reference.group],
+    seTE         = se_mat[trts, reference.group],
+    model        = if (use_random) "random" else "common",
+    status       = "",
+    note         = spec$note,
+    stringsAsFactors = FALSE
+  )
+}
+
+# Run the 4-method sensitivity panel and return a tidy tibble:
+#   one row per (method x non-reference treatment) with TE, seTE, lower, upper
+#   on the back-transformed scale.
+# MH and NCH exist for the odds ratio only, so the whole panel is on the OR
+# scale whatever `sm` is; otherwise it would mix two measures.
+.run_rare_nma_sensitivity <- function(df_pw, sm, reference.group,
+                                      small.values) {
+  if (toupper(sm) != "OR") {
+    message("[ netmetawrap ] The rare-event panel is on the odds ratio scale ",
+            "(requested sm = \"", sm, "\").")
+    sm <- "OR"
+  }
+  all_trts <- unique(c(as.character(df_pw$treat1), as.character(df_pw$treat2)))
+  rows <- lapply(.rare_nma_method_specs(), function(spec) {
+    z <- .fit_one_rare_nma(df_pw, spec, sm = sm,
+                           reference.group = reference.group,
+                           small.values = small.values)
+    out <- .nma_method_rows(z, sm, reference.group)
+    if (is.null(z$fit)) return(out)
+    # Say so when a method could not use a treatment, instead of omitting it.
+    lost <- setdiff(all_trts, c(z$fit$trts, reference.group))
+    if (length(lost) == 0L || all(is.na(out$treat))) return(out)
+    gone <- out[rep(1L, length(lost)), , drop = FALSE]
+    gone$treat  <- lost
+    gone[c("estimate", "ci_low", "ci_high", "TE", "seTE")] <- NA_real_
+    gone$status <- "Treatment excluded (no usable events)"
+    rbind(out, gone)
   })
 
   out <- do.call(rbind, rows)
   rownames(out) <- NULL
   tibble::as_tibble(out)
 }
+
+# -- Records written next to the primary analysis ------------------------------
+
+# Text lines naming what an MH / NCH fit left out: whole treatments, whole
+# studies, and single arms of studies that stay in.
+.describe_mh_exclusions <- function(df_pw, fit) {
+  arms <- .df_pw_to_arms(df_pw)
+  kept <- unique(rbind(
+    data.frame(studlab = as.character(fit$studlab), treat = fit$treat1),
+    data.frame(studlab = as.character(fit$studlab), treat = fit$treat2)
+  ))
+  is_kept <- paste(arms$studlab, arms$treat, sep = "\r") %in%
+    paste(kept$studlab, kept$treat, sep = "\r")
+  if (all(is_kept)) return(character(0))
+  collapse <- function(x) paste(x, collapse = ", ")
+
+  lost_trts <- setdiff(unique(arms$treat), kept$treat)
+  trt_lines <- vapply(lost_trts, function(trt) {
+    d <- arms[arms$treat == trt, , drop = FALSE]
+    sprintf("  Treatment %s: %d / %d events; studies: %s", trt,
+            as.integer(sum(d$event)), as.integer(sum(d$n)), collapse(d$studlab))
+  }, character(1L))
+
+  lost_studies <- setdiff(unique(arms$studlab), kept$studlab)
+  study_lines <- if (length(lost_studies) > 0L) {
+    paste0("  Studies not used at all: ", collapse(lost_studies))
+  }
+  single <- arms[!is_kept & !(arms$treat %in% lost_trts) &
+                   !(arms$studlab %in% lost_studies), , drop = FALSE]
+  arm_lines <- if (nrow(single) > 0L) {
+    paste0("  Arms dropped from studies that stay in: ",
+           collapse(sprintf("%s (%s, %d / %d)", single$studlab, single$treat,
+                            as.integer(single$event), as.integer(single$n))))
+  }
+  c(unname(trt_lines), study_lines, arm_lines)
+}
+
+# After a switch to MH: also save the random-effects IV analysis, because the
+# MH model ignores heterogeneity.
+.save_iv_re_sensitivity <- function(df_pw, sm, reference.group, small.values,
+                                    netmeta_args, output_dir, file_label,
+                                    rare_file) {
+  # The user's netmeta_args apply, except those that define the MH model.
+  keep <- setdiff(names(netmeta_args),
+                  c("method", "common", "random", "incr", "cc.pooled"))
+  args <- utils::modifyList(
+    .default_iv_args(sm, reference.group, small.values), netmeta_args[keep]
+  )
+  base <- file.path(output_dir, paste0("sensitivity_iv_re_", file_label))
+  lines <- tryCatch({
+    fit <- suppressWarnings(.call_netmetabin(df_pw, args))
+    saveRDS(fit, paste0(base, ".rds"))
+    utils::capture.output(print(fit), file = paste0(base, ".txt"))
+    sprintf(paste0("Random-effects inverse-variance analysis (CC = %s, %s, ",
+                   "tau^2 = %.4f) saved as %s.rds / .txt; the primary MH ",
+                   "model is common-effect and ignores heterogeneity."),
+            args$incr, args$method.tau, fit$tau^2, basename(base))
+  }, error = function(e) {
+    paste("Random-effects inverse-variance sensitivity analysis failed:",
+          conditionMessage(e))
+  })
+  message("[ netmetawrap ] ", lines)
+  if (file.exists(rare_file)) {
+    cat("", lines, file = rare_file, sep = "\n", append = TRUE)
+  }
+  invisible(NULL)
+}
+
+# Inverse variance with zero cells: warn, and save a note plus a comparison
+# with MH-NMA. Writes nothing when there are no zero cells.
+.report_zero_cells <- function(df_pw, fit, fit_args, reference.group,
+                               output_dir, file_label) {
+  arms <- .df_pw_to_arms(df_pw)
+  # A risk ratio needs no correction for arms in which everybody had the event.
+  is_rr <- identical(toupper(fit$sm), "RR")
+  by_study <- split(arms, arms$studlab)
+  no_event <- vapply(by_study, function(d) all(d$event == 0), logical(1L))
+  has_zero <- vapply(by_study, function(d) {
+    any(d$event == 0) || (!is_rr && any(d$event == d$n))
+  }, logical(1L))
+  if (!any(has_zero)) return(invisible(NULL))
+
+  corrected <- names(by_study)[has_zero & !no_event]
+  empty     <- names(by_study)[no_event]
+  incr      <- fit_args$incr
+  note <- c(
+    if (length(corrected) > 0L) sprintf(
+      "Studies with a zero cell, continuity correction %s added: %d of %d (%s).",
+      format(incr), length(corrected), length(by_study),
+      paste(corrected, collapse = ", ")
+    ),
+    if (length(empty) > 0L) sprintf(
+      "Studies without any events: %d (%s).",
+      length(empty), paste(empty, collapse = ", ")
+    ),
+    paste("Inverse-variance results depend on the correction; compare them",
+          "with the Mantel-Haenszel result, which needs no correction.")
+  )
+  warning("[ netmetawrap ] ", file_label, ": ", paste(note, collapse = " "),
+          " See zero_cells_", file_label, ".txt.", call. = FALSE)
+
+  primary_random <- isTRUE(fit$random)
+  iv_spec <- list(
+    id     = "IV_primary",
+    label  = sprintf("Inverse-variance, %s, CC = %s (primary)",
+                     if (primary_random) "random-effects" else "common-effect",
+                     format(incr)),
+    random = primary_random,
+    note   = "Primary analysis."
+  )
+  mh_spec      <- .rare_nma_method_specs()[[1L]]
+  mh_spec$note <- "Comparison without continuity correction; common-effect."
+  mh_fit <- .fit_one_rare_nma(df_pw, mh_spec, "OR", reference.group,
+                              fit_args$small.values)
+  tab <- rbind(
+    .nma_method_rows(list(spec = iv_spec, fit = fit), fit$sm, reference.group),
+    # MH gives odds ratios only: add the IV odds ratio to compare like with like.
+    if (!identical(toupper(fit$sm), "OR")) {
+      iv_spec$id    <- "IV_OR"
+      iv_spec$label <- sub("(primary)", "(same model, OR)", iv_spec$label,
+                           fixed = TRUE)
+      iv_spec$note  <- "Primary model refitted on the odds ratio scale."
+      or_args <- utils::modifyList(fit_args, list(sm = "OR"))
+      or_fit  <- tryCatch(suppressWarnings(.call_netmetabin(df_pw, or_args)),
+                          error = function(e) NULL)
+      .nma_method_rows(list(spec = iv_spec, fit = or_fit), "OR",
+                       reference.group)
+    },
+    .nma_method_rows(mh_fit, "OR", reference.group)
+  )
+  tab <- .format_rare_method_table(tab, reference.group)
+
+  # One sheet / text block per effect measure.
+  by_sm <- split(tab, factor(tab$sm, levels = unique(tab$sm)))
+  writexl::write_xlsx(
+    by_sm,
+    path = file.path(output_dir,
+                     paste0("zero_cell_comparison_", file_label, ".xlsx"))
+  )
+  blocks <- unlist(lapply(names(by_sm), function(m) {
+    d <- by_sm[[m]]
+    c("", paste0(m, " (95% CI):"),
+      sprintf("  %-30s %-24s %s", d$comparison %|na|% "-",
+              d$estimate_ci %|na|% d$status, d$method_label))
+  }))
+  excluded <- if (!is.null(mh_fit$fit)) {
+    .describe_mh_exclusions(df_pw, mh_fit$fit)
+  }
+  if (length(excluded) > 0L) {
+    excluded <- c("", "Not used by the Mantel-Haenszel comparison:", excluded)
+  }
+  writeLines(
+    c("Zero cells in an inverse-variance NMA",
+      "=====================================", note, blocks, excluded),
+    file.path(output_dir, paste0("zero_cells_", file_label, ".txt"))
+  )
+  invisible(tab)
+}
+
+# Replace NA elements of `a` by `b`.
+`%|na|%` <- function(a, b) ifelse(is.na(a), b, a)
 
 # -- Sensitivity forest plot ---------------------------------------------------
 
@@ -322,8 +502,10 @@ print.nma_rare_diagnostics <- function(x, ...) {
 #' @param method_table Tidy `data.frame` returned by the internal
 #'   `.run_rare_nma_sensitivity()` (saved as `method_table_{outcome}.rds` by
 #'   [netmetawrap()] when the rare-event workflow is triggered).
-#' @param sm Effect measure label (`"OR"` or `"RR"`); used as the
-#'   right-column heading and for back-transformation labelling.
+#' @param sm Effect measure used when `method_table` has no `sm` column (files
+#'   saved before version 0.3.0). MH and NCH rows are odds ratios in any case.
+#'   Estimates of different measures are drawn in separate panels, each with its
+#'   own heading.
 #' @param reference.group Reference treatment label (used for x-axis legend).
 #' @param file Optional output PDF path. When supplied, the plot is written
 #'   to this file at an A4-friendly size.
@@ -347,10 +529,21 @@ plot_rare_nma_sensitivity <- function(method_table,
     return(invisible(NULL))
   }
 
-  # Build one metagen object per treatment (row stack of methods).
-  build_one <- function(trt) {
+  if (!("sm" %in% names(method_table))) {
+    method_table$sm <- ifelse(method_table$method_id %in% c("MH", "NCH"),
+                              "OR", sm)
+  }
+  panels <- unique(as.data.frame(
+    method_table[!is.na(method_table$treat), c("treat", "sm")]
+  ))
+  panels <- panels[order(match(panels$treat, treats)), , drop = FALSE]
+
+  # Build one metagen object per treatment and effect measure (row stack of
+  # methods).
+  build_one <- function(trt, panel_sm) {
     sub <- method_table[!is.na(method_table$treat) &
-                          method_table$treat == trt, , drop = FALSE]
+                          method_table$treat == trt &
+                          method_table$sm == panel_sm, , drop = FALSE]
     sub <- sub[order(match(sub$method_id, c("MH", "NCH", "IV_FE_CC", "IV_RE_CC"))), ]
     valid <- is.finite(sub$TE) & is.finite(sub$seTE) & sub$seTE > 0
     if (!any(valid)) return(NULL)
@@ -361,7 +554,7 @@ plot_rare_nma_sensitivity <- function(method_table,
       TE         = sub$TE[valid],
       seTE       = sub$seTE[valid],
       studlab    = studlab[valid],
-      sm         = sm,
+      sm         = panel_sm,
       common     = FALSE,
       random     = FALSE,
       backtransf = TRUE,
@@ -373,11 +566,12 @@ plot_rare_nma_sensitivity <- function(method_table,
   }
 
   draw_panel <- function() {
-    n_trt <- length(treats)
-    op <- graphics::par(mfrow = c(n_trt, 1L), mar = c(2, 2, 3, 2))
+    op <- graphics::par(mfrow = c(nrow(panels), 1L), mar = c(2, 2, 3, 2))
     on.exit(graphics::par(op), add = TRUE)
-    for (trt in treats) {
-      m <- build_one(trt)
+    for (i in seq_len(nrow(panels))) {
+      trt      <- panels$treat[i]
+      panel_sm <- panels$sm[i]
+      m <- build_one(trt, panel_sm)
       if (is.null(m)) {
         graphics::plot.new()
         graphics::title(main = sprintf("%s vs %s \u2014 no valid estimates",
@@ -392,7 +586,7 @@ plot_rare_nma_sensitivity <- function(method_table,
           leftcols  = "studlab",
           leftlabs  = "Method",
           rightcols = c("effect", "ci"),
-          rightlabs = c(sm, "95% CI"),
+          rightlabs = c(panel_sm, "95% CI"),
           spacing   = 0.9,
           fs.study  = 9,
           fs.heading = 10,
@@ -415,7 +609,7 @@ plot_rare_nma_sensitivity <- function(method_table,
     return(invisible(NULL))
   }
 
-  height <- max(4, length(treats) * 2.2)
+  height <- max(4, nrow(panels) * 2.2)
   grDevices::pdf(file, width = 9, height = height)
   tryCatch(draw_panel(), finally = grDevices::dev.off())
   invisible(file)
@@ -437,7 +631,7 @@ plot_rare_nma_sensitivity <- function(method_table,
     sprintf("%.2f [%.2f; %.2f]", out$estimate, out$ci_low, out$ci_high),
     NA_character_
   )
-  cols <- c("method_id", "method_label", "model", "comparison",
+  cols <- c("method_id", "method_label", "sm", "model", "comparison",
             "estimate", "ci_low", "ci_high", "estimate_ci",
             "TE", "seTE", "status", "note")
   out[, intersect(cols, names(out)), drop = FALSE]
