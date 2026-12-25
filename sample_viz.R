@@ -732,8 +732,8 @@ table_min_context_multi(
 #   binary (OR/RR)      : ARD (absolute risk difference vs the reference arm)
 #   continuous (MD/SMD) : raw MD or SMD
 #
-# When small_values = "desirable", direction = -1; abs_effect being negative
-# (i.e. lower than reference) maps to higher group numbers.
+# When small_values = "desirable", the sign is flipped: positive abs_effect
+# always means beneficial, and thresholds are read on that scale.
 
 ## 7a. Long-term remission: SWD = ARD 10% (two groups)
 #   thresholds = c(0.10)
@@ -785,11 +785,10 @@ print(pc_lt_near)
 
 ## 7d. Long-term dropout: small_values = "desirable" (lower dropout is better)
 #   thresholds = c(-0.10, 0.10)
-#   abs_effect = ARD vs reference (positive = more dropout, negative = less)
-#   direction = -1 -> negative abs_effect favors the treatment.
-#     Group +1 : ARD < -0.10           (>=10% reduction in dropout = beneficial)
-#     Group  0 : -0.10 <= ARD < 0.10   (no clinically meaningful difference)
-#     Group -1 : ARD >= 0.10           (>=10% increase in dropout = harmful)
+#   abs_effect = reduction in dropout vs reference (positive = less dropout)
+#     Group +1 : abs_effect >= 0.10    (>=10% reduction in dropout = beneficial)
+#     Group  0 : -0.10 <= abs_effect < 0.10  (no clinically meaningful difference)
+#     Group -1 : abs_effect < -0.10    (>10% increase in dropout = harmful)
 pc_dlt <- part_context(
   x            = net_dlt,
   reference    = "Pharmacotherapy",

@@ -176,7 +176,10 @@ effect crosses clinically meaningful cut-points that the reviewer supplies in
 
 `outcome_type` is inferred from `x$sm` when left `NULL`. With
 `small_values = "desirable"` the sign of `abs_effect` is flipped so that a
-positive value always means the beneficial direction.
+positive value always means the beneficial direction, and `thresholds` are read
+on this same scale. For a dropout outcome, 10 percentage points *fewer* dropouts
+is `abs_effect = +0.10`. `attr(result, "direction")` is the sign that was applied
+(1 or -1); multiply `abs_effect` by it to get treatment minus reference back.
 
 The `thresholds` vector defines the bins. The bin that contains
 `abs_effect = 0` (the reference position, `findInterval(0, thresholds)`) becomes
@@ -220,9 +223,10 @@ Multiple thresholds create more bins. For example `thresholds = c(-0.05, 0.10)`
 yields a three-tier harmful / equivalent / beneficial classification, and
 `thresholds = c(0.07, 0.10)` inserts a near-threshold band just below the
 smallest worthwhile difference. When `small_values = "desirable"` (e.g.
-dropout), a negative ARD favors the treatment, so a range like
-`c(-0.10, 0.10)` reads as "≥10% reduction is beneficial (Group +1), within ±10%
-is no meaningful difference (Group 0), ≥10% increase is harmful (Group −1)".
+dropout), write the thresholds as benefits, not as raw differences: because of
+the sign flip, `c(-0.05, 0.10)` reads as "a reduction of 10 percentage points or
+more is beneficial (Group +1), an increase of more than 5 points is harmful
+(Group −1), anything between is no meaningful difference (Group 0)".
 
 ![Partially contextualized result table](images/context_part_table.png)
 

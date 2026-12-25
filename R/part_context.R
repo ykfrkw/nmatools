@@ -15,7 +15,11 @@
 #' \code{small_values = "undesirable"} (default) the ARD is used as-is;
 #' when \code{small_values = "desirable"} the sign is flipped so that
 #' positive \code{abs_effect} always means the beneficial direction.
-#' Thresholds should be expressed in the same \code{abs_effect} units.
+#' Thresholds must be given on this same scale: for a dropout outcome,
+#' \code{c(-0.05, 0.10)} means "at least 10 percentage points fewer dropouts"
+#' is Group +1 and "more than 5 percentage points more dropouts" is Group -1.
+#' Multiply \code{abs_effect} by \code{attr(result, "direction")} to get the
+#' raw difference (treatment minus reference) back.
 #'
 #' \strong{Continuous outcome} (\code{outcome_type = "continuous"}):
 #' The effect estimate (MD or SMD) is used directly (sign-flipped when
@@ -49,7 +53,8 @@
 #'   with columns:
 #'   \itemize{
 #'     \item \code{treatment}: treatment name.
-#'     \item \code{abs_effect}: signed absolute effect (positive = beneficial).
+#'     \item \code{abs_effect}: signed absolute effect (positive = beneficial,
+#'       negative = harmful, whatever \code{small_values} is).
 #'     \item \code{group}: integer group number (0 = same bin as reference;
 #'       positive = more beneficial; negative = more harmful).
 #'     \item \code{cinema}: CINeMA rating (if \code{cinema} provided).
@@ -59,6 +64,8 @@
 #'   }
 #'   Attributes: \code{"reference"}, \code{"thresholds"} (sorted),
 #'   \code{"zero_bin"} (bin index of Group 0),
+#'   \code{"direction"} (sign applied to the raw effect: 1, or -1 when
+#'   \code{small_values = "desirable"}),
 #'   \code{"threshold_labels"} (human-readable bin labels).
 #'   Rows: reference first, then by \code{abs_effect} descending.
 #' @export
@@ -93,8 +100,8 @@ part_context <- function(x,
   # Bin that straddles abs_effect = 0 → Group 0
   zero_bin <- findInterval(0, thresholds)   # integer 0 .. length(thresholds)
 
-  # Direction: undesirable → larger value = higher group (+)
-  #            desirable   → larger value = lower  group (-)
+  # Sign applied to the raw effect so that positive = beneficial:
+  #   undesirable → raw effect as is;  desirable → sign flipped
   direction <- if (small_values == "desirable") -1L else 1L
 
   # ---- 1. Infer outcome type ----
@@ -142,7 +149,7 @@ part_context <- function(x,
 
     te <- te_mat[trt, reference]   # log-OR/RR or raw MD/SMD
 
-    # Absolute effect: raw ARD (binary) or raw TE (continuous), no sign flip
+    # Raw absolute effect: ARD (binary) or TE (continuous)
     if (outcome_type == "binary") {
       abs_val <- if (x$sm == "OR") {
         .or_to_ar(exp(te), cer) - cer
@@ -155,13 +162,13 @@ part_context <- function(x,
       abs_val <- te
     }
 
+    # Sign-flip when small values are desirable: positive = beneficial.
+    # Thresholds are on this same scale, so the bins need no direction.
+    abs_val          <- abs_val * direction
     abs_effects[trt] <- abs_val
 
-    # Group number: (bin_idx - zero_bin) * direction
-    #   undesirable: larger abs_val → higher bin → positive group
-    #   desirable:   larger abs_val → higher bin → negative group (flipped)
     bin_idx     <- findInterval(abs_val, thresholds)
-    groups[trt] <- (as.integer(bin_idx) - as.integer(zero_bin)) * direction
+    groups[trt] <- as.integer(bin_idx) - as.integer(zero_bin)
   }
 
   # ---- 6. CINeMA ratings ----
@@ -208,13 +215,14 @@ part_context <- function(x,
   attr(result, "zero_bin")         <- zero_bin
   attr(result, "direction")        <- direction
   attr(result, "threshold_labels") <- .make_threshold_labels(
-    thresholds, zero_bin, direction, digits
+    thresholds, zero_bin, digits
   )
 
-  # Sort: reference first, then by group descending (Group +N first)
+  # Sort: reference first, then by abs_effect descending (most beneficial
+  # first; this also puts Group +N before Group -N)
   ref_row <- result[result$treatment == reference, ]
   non_ref <- result[result$treatment != reference, ]
-  non_ref <- non_ref[order(non_ref$group, decreasing = TRUE,
+  non_ref <- non_ref[order(non_ref$abs_effect, decreasing = TRUE,
                            na.last = TRUE), ]
   result  <- rbind(ref_row, non_ref)
   rownames(result) <- NULL
@@ -230,13 +238,11 @@ part_context <- function(x,
 #'
 #' @param thresholds Sorted numeric vector of cut-points.
 #' @param zero_bin   Integer index of the Group-0 bin (0-based).
-#' @param direction  1L (undesirable: larger = better) or -1L (desirable).
 #' @param digits     Decimal places.
 #' @return Named character vector: names are "Group +N" / "Group 0" /
 #'   "Group -N"; values are human-readable range labels.
 #' @keywords internal
-.make_threshold_labels <- function(thresholds, zero_bin,
-                                   direction = 1L, digits = 2) {
+.make_threshold_labels <- function(thresholds, zero_bin, digits = 2) {
   fmt    <- paste0("%+.", digits, "f")
   n      <- length(thresholds)
   n_bins <- n + 1L
@@ -254,9 +260,9 @@ part_context <- function(x,
   }
   range_labels[n_bins] <- paste0("\u2265 ", sprintf(fmt, thresholds[n]))
 
-  # bin indices 0..(n_bins-1); group number applies direction
+  # bin indices 0..(n_bins-1)
   bin_indices <- seq(0L, n_bins - 1L)
-  group_nums  <- (bin_indices - as.integer(zero_bin)) * as.integer(direction)
+  group_nums  <- bin_indices - as.integer(zero_bin)
   group_names <- ifelse(
     group_nums > 0L, paste0("Group +", group_nums),
     ifelse(group_nums == 0L, "Group 0", paste0("Group ", group_nums))
