@@ -76,6 +76,130 @@ kilim <- function(outcomes,
                   palette    = "GrRd",
                   file       = "kilim.xlsx") {
 
+  tab <- .kilim_table(outcomes, trivial_range = trivial_range, sort_by = sort_by,
+                      sort_order = sort_order, treat_labels = treat_labels,
+                      show_ci = show_ci, common = common, fixed = fixed,
+                      reference = reference, palette = palette)
+
+  # ---- Build xlsx workbook ----
+  display_df <- tab$cells
+
+  wb <- openxlsx::createWorkbook()
+  openxlsx::addWorksheet(wb, "Kilim")
+
+  # Write header
+  openxlsx::writeData(wb, sheet = 1,
+                      x = as.data.frame(t(tab$header), stringsAsFactors = FALSE),
+                      startRow = 1, colNames = FALSE)
+
+  # Write data
+  openxlsx::writeData(wb, sheet = 1, x = display_df,
+                      startRow = 2, colNames = FALSE)
+
+  n_rows <- nrow(display_df)
+  n_cols <- ncol(display_df)
+
+  # Base style: centre + wrap
+  base_sty <- openxlsx::createStyle(halign = "center", valign = "center",
+                                    wrapText = TRUE)
+  openxlsx::addStyle(wb, sheet = 1, style = base_sty,
+                     rows = seq_len(n_rows + 1L),
+                     cols = seq_len(n_cols),
+                     gridExpand = TRUE)
+
+  # Header style: bold + bottom border
+  hdr_sty <- openxlsx::createStyle(halign = "center", valign = "center",
+                                   textDecoration = "bold",
+                                   border = "bottom", borderStyle = "thin")
+  openxlsx::addStyle(wb, sheet = 1, style = hdr_sty,
+                     rows = 1L, cols = seq_len(n_cols),
+                     gridExpand = TRUE)
+
+  # Colours of the outcome columns (offset by the treatment_label column)
+  for (k in seq_len(n_cols - 1L)) {
+    bg_col <- tab$bg[, k]
+    tx_col <- tab$text[, k]
+    non_na <- which(!is.na(bg_col))
+    col_idx <- k + 1L
+    if (length(non_na) > 0) {
+      pairs <- unique(data.frame(bg = bg_col[non_na], tx = tx_col[non_na],
+                                 stringsAsFactors = FALSE))
+      for (j in seq_len(nrow(pairs))) {
+        sty <- openxlsx::createStyle(
+          fgFill     = pairs$bg[j],
+          fontColour = pairs$tx[j],
+          halign     = "center",
+          valign     = "center",
+          wrapText   = TRUE
+        )
+        idx_j <- non_na[bg_col[non_na] == pairs$bg[j] & tx_col[non_na] == pairs$tx[j]]
+        openxlsx::addStyle(wb, sheet = 1, style = sty,
+                           rows = idx_j + 1L, cols = col_idx,
+                           gridExpand = TRUE)
+      }
+    }
+  }
+
+  openxlsx::setColWidths(wb, sheet = 1, cols = seq_len(n_cols), widths = "auto")
+
+  # ---- Legend sheet ----
+  openxlsx::addWorksheet(wb, "Legend")
+
+  legend_rows <- tab$legend
+  hdr_label   <- tab$legend_title
+
+  openxlsx::writeData(wb, sheet = "Legend",
+                      x = data.frame(V1 = hdr_label),
+                      startRow = 1, colNames = FALSE)
+
+  openxlsx::writeData(wb, sheet = "Legend",
+                      x = data.frame(V1 = legend_rows$label),
+                      startRow = 2, colNames = FALSE)
+
+  hdr_leg_sty <- openxlsx::createStyle(textDecoration = "bold")
+  openxlsx::addStyle(wb, sheet = "Legend", style = hdr_leg_sty,
+                     rows = 1L, cols = 1L)
+
+  for (i in seq_len(nrow(legend_rows))) {
+    sty_leg <- openxlsx::createStyle(
+      fgFill     = legend_rows$bg[i],
+      fontColour = legend_rows$txt[i],
+      halign     = "left",
+      valign     = "center"
+    )
+    openxlsx::addStyle(wb, sheet = "Legend", style = sty_leg,
+                       rows = i + 1L, cols = 1L)
+  }
+  openxlsx::setColWidths(wb, sheet = "Legend", cols = 1L, widths = 30)
+
+  # ---- Save ----
+  openxlsx::saveWorkbook(wb, file = file, overwrite = TRUE)
+  message("Saved Kilim plot: ", file)
+
+  invisible(wb)
+}
+
+
+# ---------------------------------------------------------------------------
+# Internal helper
+# ---------------------------------------------------------------------------
+
+#' Text, colours and legend of a Kilim plot
+#'
+#' Everything kilim() shows, without the Excel file. The cinema() app draws its
+#' preview and picture from the same table.
+#'
+#' @inheritParams kilim
+#' @return A list: \code{header} (column titles), \code{cells} (data frame of
+#'   text, treatment label first), \code{bg} and \code{text} (colour matrices
+#'   of the outcome columns; \code{NA} = no colour), \code{legend} (data frame
+#'   \code{label}, \code{bg}, \code{txt}) and \code{legend_title}.
+#' @noRd
+.kilim_table <- function(outcomes, trivial_range = NULL, sort_by = "alphabet",
+                         sort_order = NULL, treat_labels = NULL, show_ci = TRUE,
+                         common = FALSE, fixed = NULL, reference = NULL,
+                         palette = "GrRd") {
+
   if (!is.list(outcomes) || length(outcomes) == 0)
     stop("`outcomes` must be a non-empty list.")
 
@@ -132,6 +256,10 @@ kilim <- function(outcomes,
     common     = common
   )
   treatments <- c(sorted_first, extra_trts)
+  # A custom order also places treatments found only in the other outcomes.
+  if (identical(sort_by, "custom") && !is.null(sort_order)) {
+    treatments <- c(intersect(sort_order, treatments), setdiff(treatments, sort_order))
+  }
 
   # ---- 5. Apply treat_labels ----
   display_labels <- treatments
@@ -253,48 +381,12 @@ kilim <- function(outcomes,
     df[[hi_raw_col_names[k]]]  <- hi_raw_cells
   }
 
-  # ---- 7. Build xlsx workbook ----
-  # Header row: "Treatment" + outcome labels
-  header_row <- c("Treatment", outcome_labels)
-
-  # Data rows: treatment_label + effect columns
-  display_df <- df[, c("treatment_label", effect_col_names), drop = FALSE]
-
-  wb <- openxlsx::createWorkbook()
-  openxlsx::addWorksheet(wb, "Kilim")
-
-  # Write header
-  openxlsx::writeData(wb, sheet = 1,
-                      x = as.data.frame(t(header_row), stringsAsFactors = FALSE),
-                      startRow = 1, colNames = FALSE)
-
-  # Write data
-  openxlsx::writeData(wb, sheet = 1, x = display_df,
-                      startRow = 2, colNames = FALSE)
-
-  n_rows <- nrow(display_df)
-  n_cols <- length(effect_col_names) + 1L  # +1 for treatment_label
-
-  # Base style: centre + wrap
-  base_sty <- openxlsx::createStyle(halign = "center", valign = "center",
-                                    wrapText = TRUE)
-  openxlsx::addStyle(wb, sheet = 1, style = base_sty,
-                     rows = seq_len(n_rows + 1L),
-                     cols = seq_len(n_cols),
-                     gridExpand = TRUE)
-
-  # Header style: bold + bottom border
-  hdr_sty <- openxlsx::createStyle(halign = "center", valign = "center",
-                                   textDecoration = "bold",
-                                   border = "bottom", borderStyle = "thin")
-  openxlsx::addStyle(wb, sheet = 1, style = hdr_sty,
-                     rows = 1L, cols = seq_len(n_cols),
-                     gridExpand = TRUE)
-
-  # Apply kilim colours to each outcome column
+  # ---- 7. Colours of each outcome column (NA = no colour) ----
   is_st2026 <- identical(palette, "SchneiderThoma2026")
   is_cinema <- palette %in% .CINEMA_PALETTES
 
+  bg_mat   <- matrix(NA_character_, nrow(df), length(outcomes))
+  text_mat <- bg_mat
   for (k in seq_along(outcomes)) {
     if (is_st2026) {
       st_cols <- schneider_thoma_colors(
@@ -323,31 +415,11 @@ kilim <- function(outcomes,
       non_na  <- which(!is.na(p))
     }
 
-    col_idx <- k + 1L  # offset by treatment_label column
-    if (length(non_na) > 0) {
-      pairs <- unique(data.frame(bg = bg_col[non_na], tx = tx_col[non_na],
-                                 stringsAsFactors = FALSE))
-      for (j in seq_len(nrow(pairs))) {
-        sty <- openxlsx::createStyle(
-          fgFill     = pairs$bg[j],
-          fontColour = pairs$tx[j],
-          halign     = "center",
-          valign     = "center",
-          wrapText   = TRUE
-        )
-        idx_j <- non_na[bg_col[non_na] == pairs$bg[j] & tx_col[non_na] == pairs$tx[j]]
-        openxlsx::addStyle(wb, sheet = 1, style = sty,
-                           rows = idx_j + 1L, cols = col_idx,
-                           gridExpand = TRUE)
-      }
-    }
+    bg_mat[non_na, k]   <- bg_col[non_na]
+    text_mat[non_na, k] <- tx_col[non_na]
   }
 
-  openxlsx::setColWidths(wb, sheet = 1, cols = seq_len(n_cols), widths = "auto")
-
-  # ---- 7b. Legend sheet ----
-  openxlsx::addWorksheet(wb, "Legend")
-
+  # ---- 8. Legend ----
   if (is_st2026) {
     legend_rows <- data.frame(
       label = c(
@@ -383,33 +455,8 @@ kilim <- function(outcomes,
     hdr_label <- "Colour scale (p-value vs reference)"
   }
 
-  openxlsx::writeData(wb, sheet = "Legend",
-                      x = data.frame(V1 = hdr_label),
-                      startRow = 1, colNames = FALSE)
-
-  openxlsx::writeData(wb, sheet = "Legend",
-                      x = data.frame(V1 = legend_rows$label),
-                      startRow = 2, colNames = FALSE)
-
-  hdr_leg_sty <- openxlsx::createStyle(textDecoration = "bold")
-  openxlsx::addStyle(wb, sheet = "Legend", style = hdr_leg_sty,
-                     rows = 1L, cols = 1L)
-
-  for (i in seq_len(nrow(legend_rows))) {
-    sty_leg <- openxlsx::createStyle(
-      fgFill     = legend_rows$bg[i],
-      fontColour = legend_rows$txt[i],
-      halign     = "left",
-      valign     = "center"
-    )
-    openxlsx::addStyle(wb, sheet = "Legend", style = sty_leg,
-                       rows = i + 1L, cols = 1L)
-  }
-  openxlsx::setColWidths(wb, sheet = "Legend", cols = 1L, widths = 30)
-
-  # ---- 8. Save ----
-  openxlsx::saveWorkbook(wb, file = file, overwrite = TRUE)
-  message("Saved Kilim plot: ", file)
-
-  invisible(wb)
+  cells <- df[, c("treatment_label", effect_col_names), drop = FALSE]
+  rownames(cells) <- NULL
+  list(header = c("Treatment", outcome_labels), cells = cells,
+       bg = bg_mat, text = text_mat, legend = legend_rows, legend_title = hdr_label)
 }

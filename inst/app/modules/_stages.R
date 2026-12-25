@@ -1,5 +1,6 @@
 get_stage_states <- function(current, completed) {
-  states <- c(data = "available", review = "locked", export = "locked")
+  # Saved outcomes can be loaded without an analysis, so that stage never locks.
+  states <- c(data = "available", review = "locked", export = "locked", outcomes = "available")
   if ("data" %in% completed) states[] <- "available"
   states[names(states) %in% completed] <- "done"
   states[current] <- "current"
@@ -8,7 +9,8 @@ get_stage_states <- function(current, completed) {
 
 build_stage_buttons <- function(states, review_count = NULL) {
   # No step numbers: they invite reading the bar as commands and gaps look broken.
-  labels <- c(data = "Data", review = "CINeMA / ROB-MEN", export = "Figures & export")
+  labels <- c(data = "Data", review = "CINeMA / ROB-MEN", export = "Figures & export",
+              outcomes = "Several outcomes")
   if (isTRUE(review_count > 0) && states[["review"]] != "locked") {
     labels[["review"]] <- paste0(labels[["review"]], " · ", review_count, " left")
   }

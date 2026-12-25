@@ -9,6 +9,7 @@ vitruvian(
   reference,
   trivial_range = NULL,
   treatments = NULL,
+  reference_first = TRUE,
   treat_labels = NULL,
   common = FALSE,
   fixed = NULL,
@@ -73,6 +74,9 @@ not specify its own \code{trivial_range}. Numeric vector \code{c(lo, hi)}.
 
 \item{treatments}{Character vector of treatments to include. \code{NULL}
 uses all treatments from the first outcome's \code{netmeta} object.}
+
+\item{reference_first}{Logical. Draw the reference panel first (default).
+\code{FALSE} keeps the order of \code{treatments}.}
 
 \item{treat_labels}{Named character vector for renaming treatments.}
 

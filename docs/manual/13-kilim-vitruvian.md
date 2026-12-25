@@ -9,6 +9,9 @@ treatment versus a reference. The Vitruvian plot (Ostinelli et al. 2022) is a
 set of per-treatment polar charts showing **absolute** effects, one spoke per
 outcome.
 
+To make both without writing code, use the **Several outcomes** screen of the
+[`cinema()` app](10-gui-report-export.md#108-several-outcomes-kilim-and-vitruvian-plots).
+
 Both take a common `outcomes` argument: a list in which each element is itself a
 list describing one outcome (its `netmeta` object, reference, direction of
 benefit, label, and so on).

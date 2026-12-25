@@ -560,7 +560,7 @@ pval_legend_ggplot <- function(base_size = 7, palette = "GrYlRd") {
     -1                           # p → 0  (deep red)
   )
   brk_lab <- c("p < 0.01", "p = 0.01", "p = 0.05", "p = 0.1",
-               "p = 1.00 (yellow)",
+               "p = 1.00",
                "p = 0.1", "p = 0.05", "p = 0.01", "p < 0.01")
 
   ggplot2::ggplot(df_leg, ggplot2::aes(x = 1, y = y, fill = color)) +

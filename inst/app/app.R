@@ -6,6 +6,7 @@
 #   B  - CINeMA analysis              (module_B_cinema.R)
 #   C  - ROB-MEN analysis             (module_C_robmen.R)
 #   D  - Dashboard & Export           (module_D_dashboard.R)
+#   E  - Several outcomes             (module_E_outcomes.R)
 # =============================================================================
 
 # Force a UTF-8 CTYPE locale before sourcing modules. Without this, an app
@@ -99,6 +100,9 @@ source("modules/module_A_data_input.R", encoding = "UTF-8")
 source("modules/module_B_cinema.R",     encoding = "UTF-8")
 source("modules/module_C_robmen.R",     encoding = "UTF-8")
 source("modules/module_D_dashboard.R",  encoding = "UTF-8")
+source("modules/_outcomes.R", encoding = "UTF-8")  # outcomes kept across analyses, and their file
+source("modules/_outcomes_figures.R", encoding = "UTF-8")  # Kilim and Vitruvian plots of them
+source("modules/module_E_outcomes.R", encoding = "UTF-8")
 source("modules/_stages.R", encoding = "UTF-8")
 ui <- fluidPage(
   theme = nma_theme, lang = "en", title = "nmatools",
@@ -110,6 +114,8 @@ ui <- fluidPage(
            function(asset) tags$script(src = versioned_asset(asset))),
     tags$link(rel = "stylesheet", href = versioned_asset("judgement_choice.css")),
     tags$link(rel = "stylesheet", href = versioned_asset("responsive.css")),
+    tags$link(rel = "stylesheet", href = versioned_asset("outcomes.css")),
+    tags$script(src = versioned_asset("outcomes.js")),
     tags$script(src = versioned_asset("judgement_choice.js")),
     tags$script(src = versioned_asset("domain_staged_panel.js")),
     tags$script(src = versioned_asset("domain_staged_rule.js")),
@@ -144,7 +150,8 @@ ui <- fluidPage(
   tabsetPanel(type = "hidden", id = "stage",
     tabPanel("data", moduleA_ui("module_a")),
     tabPanel("review", build_review_ui("module_b")),
-    tabPanel("export", moduleD_ui("module_d"))
+    tabPanel("export", moduleD_ui("module_d")),
+    tabPanel("outcomes", moduleE_ui("module_e"))
   )
 )
 
@@ -251,7 +258,12 @@ make_server <- function(initial_data = NULL, robmen_defaults = NULL) {
                    nma_settings_r = data_a$nma_settings,
                    go_to_cinema   = function() {
                      go_to_stage("review")
-                   })
+                   },
+                   go_to_outcomes = function() go_to_stage("outcomes"))
+    moduleE_server("module_e",
+                   cinema_module  = cinema_b,
+                   nma_settings_r = data_a$nma_settings,
+                   has_analysis   = reactive("data" %in% completed()))
 
     show_step <- function(step) session$sendCustomMessage("analysisStep", step)
     fail_run <- function(e) {
