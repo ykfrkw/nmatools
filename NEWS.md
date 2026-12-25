@@ -13,6 +13,11 @@
       side was counted as a concern before, and Heterogeneity did not count crossing no effect.
     - A clinical threshold below 1 for a ratio (such as 0.8) works like its inverse. It used to
       switch the Heterogeneity check off.
+    - Incoherence with a side-splitting p-value of 0.10 or less counts the zones on which the
+      direct and indirect intervals agree (both reach the zone, or neither does), as the
+      official application does. Only zones reached by both were counted, so two intervals on
+      the same side of the range of equivalence were rated "Major concerns" instead of
+      "No concerns". Ratings stay the same or become milder.
     - Common-effect model: Incoherence, the exported league table and the P-score order use the
       common-effect results; they used the random-effects ones.
     - Within-study bias and Indirectness split a contribution over studies by their weight in the
