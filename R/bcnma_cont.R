@@ -24,13 +24,17 @@
 #' MCMCvis; an informative error is raised when they are missing.
 #'
 #' @inheritParams bcnma_bin
-#' @param mean                unquoted column name for arm mean
+#' @param mean                unquoted column name for arm mean. Arms with a
+#'   missing mean are dropped with a warning (the study too if fewer than two
+#'   arms remain); arm 1 of a study is its first remaining row
 #' @param sd                  unquoted column name for arm standard deviation
 #' @param sm                  character: `"SMD"` (default) or `"MD"`. With
 #'   `"MD"`, each study's means are centred on its arm 1 (an exact location
 #'   shift absorbed by the study baseline) and the default priors scale with
 #'   the median within-study pooled SD s: `d[k] ~ N(0, (10 s)^2)` and a
-#'   half-normal prior on tau with SD s.
+#'   half-normal prior on tau with SD s; the default interaction
+#'   (`eta_prior_sd`) and modifier (`prior_sd`, `slab_sd`, `spike_sd`) priors
+#'   are multiplied by s too.
 #' @param pooled_sd           character: how to compute the within-study SD for
 #'   standardisation when `sm = "SMD"`. `"within"` (default) pools all arms
 #'   (df-weighted); `"control"` uses the SD of arm 1, i.e. the first row of the
@@ -41,20 +45,26 @@
 #'   error). Mixing change scores and final values on the SMD scale is not
 #'   handled and is left to the analyst.
 #' @param eta_prior_sd        numeric: SD of the half-normal prior on the
-#'   spike SD `eta` (default `1/sqrt(1000)`); see [bcnma_bin()]. The implied
-#'   slab SD (median about 0.21, 97.5th percentile about 0.71 at the
-#'   defaults) is on the SMD scale, or on the MD scale for `sm = "MD"`, where
-#'   it should be rescaled to the outcome.
+#'   spike SD `eta`; see [bcnma_bin()]. `NULL` (default): `1/sqrt(1000)` for
+#'   `sm = "SMD"`, and `s/sqrt(1000)` for `sm = "MD"` with s the median
+#'   within-study pooled SD, so that results do not depend on the unit of the
+#'   outcome. The implied slab SD (median about 0.21, 97.5th percentile about
+#'   0.71) is then in units of the outcome SD for both. A supplied value is used
+#'   as it is, on the SMD or raw MD scale.
 #' @param tau_prior           heterogeneity prior. `NULL` (default) uses the
 #'   outcome default: for `sm = "SMD"` a log-normal prior `c(meanlog = -1.0,
-#'   precision = 1/0.8^2)` on the variance tau^2 (a package default, not from
-#'   a published category; prefer an outcome-specific published prior, e.g.
-#'   Rhodes et al. 2015); for `sm = "MD"` a half-normal prior on the SD tau
-#'   whose SD equals the median within-study pooled SD. Otherwise numeric
+#'   precision = 1/0.8^2)` on the variance tau^2; for `sm = "MD"` a half-normal
+#'   prior on the SD tau whose SD equals the median within-study pooled SD. The
+#'   SMD default is a package default, not a published prior, and expects much
+#'   more heterogeneity than published SMD meta-analyses show: its prior median
+#'   of tau^2 is 0.37 (tau 0.61), against 0.03 for a general setting in Rhodes et
+#'   al. (2015). With few studies this widens the credible intervals: supply a
+#'   published prior for your outcome and comparison type. Otherwise numeric
 #'   `c(meanlog, precision)` (log-normal on tau^2), `list(family =
-#'   "lognormal_tau2", meanlog, precision)` or `list(family =
-#'   "half_normal_tau", sd)`. The prior used is stored in
-#'   `fit$model_settings$tau_prior`.
+#'   "lognormal_tau2", meanlog, precision)`, `list(family = "half_normal_tau",
+#'   sd)` or `list(family = "log_t_tau2", location, scale, df)` (Student-t on
+#'   log(tau^2), the form of Rhodes et al.; `scale` is the t scale, not its SD).
+#'   The prior used is stored in `fit$model_settings$tau_prior`.
 #' @param component_values    optional numeric matrix or data.frame of
 #'   component values (e.g. doses); `d[k]` becomes the SMD (or MD) per unit of
 #'   component k. See [bcnma_bin()] for the full specification.
@@ -109,7 +119,7 @@ bcnma_cont <- function(data,
                        active_components   = NULL,
                        inclusion_prob      = BCNMA_DEFAULT_INCLUSION_PROB,
                        g                   = BCNMA_DEFAULT_SLAB_RATIO,
-                       eta_prior_sd        = BCNMA_DEFAULT_ETA_PRIOR_SD,
+                       eta_prior_sd        = NULL,
                        tau_prior           = NULL,
                        n.chains            = 3,
                        n.adapt             = 2000,
@@ -134,13 +144,14 @@ bcnma_cont <- function(data,
   .validate_components(components)
   ssvs_pairs <- .candidate_interaction_pairs(interactions, active_components, components)
   component_values <- .validate_component_values(component_values, nrow(data), components)
-  modifier_specs   <- .normalise_modifier_specs(modifiers, data, components)
 
   if (!quiet) message("Preparing data...")
   prep <- .bcnma_cont_prepare_data(data, studlab_col, treat_col, mean_col, sd_col, n_col,
                                    components, component_separator, sm, pooled_sd,
                                    as.character(inactive))
   prep <- .apply_component_values(prep, component_values)
+  modifier_specs  <- .normalise_modifier_specs(modifiers, data, components,
+                                               outcome_scale = .outcome_scale(prep))
   identifiability <- .check_identifiability(prep, ssvs_pairs, interactions)
 
   options <- list(
@@ -150,7 +161,7 @@ bcnma_cont <- function(data,
     identifiability   = identifiability,
     inclusion_prob    = .resolve_inclusion_prob(inclusion_prob, lasso_prob),
     slab_ratio        = g,
-    eta_prior_sd      = eta_prior_sd,
+    eta_prior_sd      = .resolve_eta_prior_sd(eta_prior_sd, prep),
     tau_prior         = .tau_prior_spec(tau_prior, .default_tau_prior_cont(prep)),
     effect_prior_sd   = .location_prior_sd_cont(prep, "effect"),
     baseline_prior_sd = .location_prior_sd_cont(prep, "baseline"),
