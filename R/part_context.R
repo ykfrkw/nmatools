@@ -53,8 +53,9 @@
 #'     \item \code{group}: integer group number (0 = same bin as reference;
 #'       positive = more beneficial; negative = more harmful).
 #'     \item \code{cinema}: CINeMA rating (if \code{cinema} provided).
-#'     \item \code{n_total}, \code{n_quality}: participant count and quality
-#'       tier (if \code{n_thresholds} not \code{NULL}).
+#'     \item \code{n_total}, \code{n_quality}: participants allocated to the
+#'       treatment (each trial arm counted once) and quality tier (if
+#'       \code{n_thresholds} not \code{NULL}).
 #'   }
 #'   Attributes: \code{"reference"}, \code{"thresholds"} (sorted),
 #'   \code{"zero_bin"} (bin index of Group 0),
@@ -184,28 +185,8 @@ part_context <- function(x,
       stop("`n_thresholds` must be a numeric vector of length 2.")
     n_thresholds <- sort(n_thresholds)
 
-    d <- tryCatch(x$data, error = function(e) NULL)
-    if (!is.null(d)) {
-      t1_col <- grep("^treat1$", colnames(d), value = TRUE)
-      t2_col <- grep("^treat2$", colnames(d), value = TRUE)
-      n1_col <- grep("^n1$",     colnames(d), value = TRUE)
-      n2_col <- grep("^n2$",     colnames(d), value = TRUE)
-
-      for (trt in treatments) {
-        if (length(t1_col) && length(n1_col) && length(n2_col)) {
-          mask1 <- as.character(d[[t1_col]]) == trt
-          mask2 <- as.character(d[[t2_col]]) == trt
-          n_arms <- sum(d[[n1_col]][mask1], na.rm = TRUE) +
-                    sum(d[[n2_col]][mask2], na.rm = TRUE)
-          n_total[trt] <- as.integer(n_arms)
-        }
-        nt <- n_total[trt]
-        if (!is.na(nt)) {
-          n_quality[trt] <- if (nt >= n_thresholds[2]) "High" else
-                            if (nt >= n_thresholds[1]) "Moderate" else "Low"
-        }
-      }
-    }
+    n_total[treatments] <- as.integer(.nma_n_per_treatment(x, treatments))
+    n_quality[treatments] <- .n_quality_tier(n_total, n_thresholds)
   }
 
   # ---- 8. Build result ----

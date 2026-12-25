@@ -59,8 +59,9 @@ with columns:
 \item \code{group}: integer group number (0 = same bin as reference;
 positive = more beneficial; negative = more harmful).
 \item \code{cinema}: CINeMA rating (if \code{cinema} provided).
-\item \code{n_total}, \code{n_quality}: participant count and quality
-tier (if \code{n_thresholds} not \code{NULL}).
+\item \code{n_total}, \code{n_quality}: participants allocated to the
+treatment (each trial arm counted once) and quality tier (if
+\code{n_thresholds} not \code{NULL}).
 }
 Attributes: \code{"reference"}, \code{"thresholds"} (sorted),
 \code{"zero_bin"} (bin index of Group 0),

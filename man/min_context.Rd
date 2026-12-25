@@ -45,8 +45,8 @@ A data frame with columns:
 \item \code{group}: numeric group assignment.
 \item \code{cinema}: CINeMA confidence rating (or \code{NA} if
 \code{cinema} not provided).
-\item \code{n_total}: total participants across all trials including
-this treatment (only when \code{n_thresholds} is not \code{NULL}).
+\item \code{n_total}: participants allocated to this treatment, each trial
+arm counted once (only when \code{n_thresholds} is not \code{NULL}).
 \item \code{n_quality}: quality rating derived from \code{n_total}
 (only when \code{n_thresholds} is not \code{NULL}).
 }
@@ -74,8 +74,8 @@ comparison). These are removed from Group +1.
 The reference treatment is always assigned Group 0.
 
 When \code{n_thresholds} is supplied, the function also computes an
-\code{n_quality} column based on the total number of participants in all
-trials that include each treatment:
+\code{n_quality} column based on the number of participants allocated to each
+treatment (each trial arm counted once, studies not in the model ignored):
 \itemize{
 \item \code{"Low"}      - N < \code{n_thresholds[1]}
 \item \code{"Moderate"} - \code{n_thresholds[1]} \eqn{\le} N < \code{n_thresholds[2]}

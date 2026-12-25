@@ -21,8 +21,8 @@
 #' The reference treatment is always assigned Group 0.
 #'
 #' When \code{n_thresholds} is supplied, the function also computes an
-#' \code{n_quality} column based on the total number of participants in all
-#' trials that include each treatment:
+#' \code{n_quality} column based on the number of participants allocated to each
+#' treatment (each trial arm counted once, studies not in the model ignored):
 #' \itemize{
 #'   \item \code{"Low"}      - N < \code{n_thresholds[1]}
 #'   \item \code{"Moderate"} - \code{n_thresholds[1]} \eqn{\le} N < \code{n_thresholds[2]}
@@ -50,8 +50,8 @@
 #'     \item \code{group}: numeric group assignment.
 #'     \item \code{cinema}: CINeMA confidence rating (or \code{NA} if
 #'       \code{cinema} not provided).
-#'     \item \code{n_total}: total participants across all trials including
-#'       this treatment (only when \code{n_thresholds} is not \code{NULL}).
+#'     \item \code{n_total}: participants allocated to this treatment, each trial
+#'       arm counted once (only when \code{n_thresholds} is not \code{NULL}).
 #'     \item \code{n_quality}: quality rating derived from \code{n_total}
 #'       (only when \code{n_thresholds} is not \code{NULL}).
 #'   }
@@ -190,38 +190,8 @@ min_context <- function(x,
       stop("`n_thresholds` must be a numeric vector of length 2.")
     n_thresholds <- sort(n_thresholds)
 
-    d <- tryCatch(x$data, error = function(e) NULL)
-
-    if (!is.null(d)) {
-      # Identify N columns: n1/n2 (pairwise) or n (arm-based)
-      t1_col <- grep("^treat1$", colnames(d), value = TRUE)
-      t2_col <- grep("^treat2$", colnames(d), value = TRUE)
-      n1_col <- grep("^n1$",     colnames(d), value = TRUE)
-      n2_col <- grep("^n2$",     colnames(d), value = TRUE)
-
-      for (trt in treatments) {
-        if (length(t1_col) && length(n1_col) && length(n2_col)) {
-          # Pairwise data: each row = one comparison; sum n1 where treat1==trt
-          # and n2 where treat2==trt
-          mask1 <- as.character(d[[t1_col]]) == trt
-          mask2 <- as.character(d[[t2_col]]) == trt
-          n_arms <- sum(d[[n1_col]][mask1], na.rm = TRUE) +
-                    sum(d[[n2_col]][mask2], na.rm = TRUE)
-          n_total[trt] <- as.integer(n_arms)
-        }
-        # Map to quality label
-        nt <- n_total[trt]
-        if (!is.na(nt)) {
-          n_quality[trt] <- if (nt >= n_thresholds[2]) {
-            "High"
-          } else if (nt >= n_thresholds[1]) {
-            "Moderate"
-          } else {
-            "Low"
-          }
-        }
-      }
-    }
+    n_total[treatments] <- as.integer(.nma_n_per_treatment(x, treatments))
+    n_quality[treatments] <- .n_quality_tier(n_total, n_thresholds)
   }
 
   # ---- 8. Build result data frame ----

@@ -123,8 +123,8 @@ The wrapper applies several `netgraph()` defaults, each overridable through
 `col.points = "black"`, `bg.points = "gray"`,
 `thickness = "number.of.studies"`, `multiarm = FALSE`,
 `number.of.studies = TRUE`, and `pos.number.of.studies = 0.45`. Node size
-(`cex.points`) defaults to a per-treatment participant total computed from
-`x$data`; supply `cex.points` yourself to override it.
+(`cex.points`) defaults to the number of participants allocated to each treatment
+(each trial arm counted once), computed from `x$data`; supply `cex.points` yourself to override it.
 
 > **Gotcha — do not pass `xlim`/`ylim` through `...`.** `netgraph()` sets the
 > plot limits internally to fit the node layout it computes. Overriding `xlim`

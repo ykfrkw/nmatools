@@ -595,30 +595,21 @@ vitruvian <- function(outcomes,
 #'   proportion (sum events / sum n).
 #' @keywords internal
 .estimate_cer <- function(x, reference, method = "metaprop") {
-  d <- tryCatch(x$data, error = function(e) NULL)
-  if (is.null(d)) {
+  arms <- nma_arm_table(x)
+  if (is.null(arms)) {
     warning("Cannot estimate CER from netmeta object; using 0.5 as fallback.")
     return(0.5)
   }
 
-  treat_col <- grep("^treat[12]$", colnames(d), value = TRUE)
-  n_col     <- grep("^n[12]$",     colnames(d), value = TRUE)
-  event_col <- grep("^event[12]$", colnames(d), value = TRUE)
-
-  if (length(treat_col) < 2 || length(n_col) < 2 || length(event_col) < 2) {
+  if (all(is.na(arms$event)) || all(is.na(arms$n))) {
     warning("Cannot locate event/n columns; using 0.5 as CER fallback.")
     return(0.5)
   }
 
-  ref_events <- c()
-  ref_n      <- c()
-
-  for (i in 1:2) {
-    mask <- d[[treat_col[i]]] == reference & !is.na(d[[event_col[i]]]) &
-      !is.na(d[[n_col[i]]])
-    ref_events <- c(ref_events, d[[event_col[i]]][mask])
-    ref_n      <- c(ref_n,      d[[n_col[i]]][mask])
-  }
+  ref_arms   <- arms[arms$treat == reference & !is.na(arms$event) &
+                       !is.na(arms$n), ]
+  ref_events <- ref_arms$event
+  ref_n      <- ref_arms$n
 
   if (length(ref_events) == 0 || sum(ref_n) == 0) {
     warning("No reference arm data found; using 0.5 as CER fallback.")

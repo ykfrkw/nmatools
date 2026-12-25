@@ -16,6 +16,7 @@ using \code{meta::metaprop()}; \code{"simple"} uses the naive pooled
 proportion (sum events / sum n).}
 }
 \description{
-Estimate CER from reference arm data in a netmeta object
+Each reference arm enters once, also in multi-arm trials, and studies that
+are not in the model are ignored.
 }
 \keyword{internal}

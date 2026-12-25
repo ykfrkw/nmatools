@@ -67,8 +67,8 @@ flowchart TD
 ```
 
 When `n_thresholds` is supplied (the default `c(100, 400)`), the function adds
-an `n_total` column (total participants across all trials that include the
-treatment) and an `n_quality` tier derived from it: **Low** below the first
+an `n_total` column (participants allocated to the treatment, each trial arm
+counted once) and an `n_quality` tier derived from it: **Low** below the first
 threshold, **Moderate** between them, **High** at or above the second. Set
 `n_thresholds = NULL` to drop both columns. When `cinema` is supplied, a
 `cinema` column carries the confidence rating for each treatment's comparison
@@ -88,9 +88,9 @@ The returned data frame (rows sorted by group, descending):
 
 | treatment | group | cinema | n_total | n_quality |
 |---|---|---|---|---|
-| CBT-I | 1 | Moderate | 335 | Moderate |
-| Combination | 0 | Moderate | 186 | Moderate |
-| Pharmacotherapy | 0 | `<NA>` | 239 | Moderate |
+| CBT-I | 1 | Moderate | 292 | Moderate |
+| Combination | 0 | Moderate | 142 | Moderate |
+| Pharmacotherapy | 0 | `<NA>` | 193 | Moderate |
 
 CBT-I is significantly better than Pharmacotherapy for long-term remission
 (Group +1); Combination is not distinguishable from the reference (Group 0).
@@ -201,9 +201,9 @@ The returned data frame (reference first, then by `abs_effect` descending):
 
 | treatment | abs_effect | group | cinema | n_total | n_quality |
 |---|---|---|---|---|---|
-| Pharmacotherapy | 0.0000000 | 0 | `<NA>` | 239 | Moderate |
-| CBT-I | 0.1506708 | 1 | Moderate | 335 | Moderate |
-| Combination | 0.1240658 | 0 | Moderate | 186 | Moderate |
+| Pharmacotherapy | 0.0000000 | 0 | `<NA>` | 193 | Moderate |
+| CBT-I | 0.1506708 | 1 | Moderate | 292 | Moderate |
+| Combination | 0.1240658 | 0 | Moderate | 142 | Moderate |
 
 Here CBT-I raises the absolute remission rate by about 15 percentage points
 over Pharmacotherapy — past the 14-point smallest-worthwhile-difference — so it

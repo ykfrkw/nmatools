@@ -167,7 +167,8 @@ red.*
 
 If `cer` is omitted, the reference event rate is estimated automatically —
 `cer = "metaprop"` uses `meta::metaprop()` (a GLMM), and `cer = "simple"` uses
-a plain average. Supplying numeric `cer` values keeps the printed numbers
+the plain pooled proportion. Each reference arm counts once, also in multi-arm
+trials. Supplying numeric `cer` values keeps the printed numbers
 identical to the source publication. When `width`/`height` are omitted they are
 computed from `ncol` and the number of treatments (each panel is 4×4 inches).
 
