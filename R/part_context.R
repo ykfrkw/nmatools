@@ -211,6 +211,7 @@ part_context <- function(x,
   }
 
   attr(result, "reference")        <- reference
+  attr(result, "n_thresholds")     <- n_thresholds
   attr(result, "thresholds")       <- thresholds
   attr(result, "zero_bin")         <- zero_bin
   attr(result, "direction")        <- direction

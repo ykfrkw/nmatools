@@ -13,12 +13,24 @@
 #'   \item Group -1: Significantly worse than reference (p < alpha, unfavourable
 #'     direction).
 #'   \item Group +2: Subset of Group +1 that is significantly better than
-#'     \emph{every other} member of Group +1 (p < alpha for each pairwise
-#'     comparison). These are removed from Group +1.
+#'     \emph{every other} (\code{rule = "all"}, default) or \emph{at least one
+#'     other} (\code{rule = "any"}) member of Group +1 (p < alpha for the
+#'     pairwise comparison). These are removed from Group +1.
 #'   \item Group -2: Analogous for negative side.
 #'   \item The process repeats up to \code{max_iter = 10} levels.
 #' }
 #' The reference treatment is always assigned Group 0.
+#'
+#' \strong{Choice of rule.} The GRADE minimally contextualised framework
+#' (Brignardello-Petersen et al. 2020), as described in reviews that apply it
+#' (\doi{10.1186/s13643-024-02528-x}, \doi{10.1186/s13643-026-03109-w}), moves a
+#' treatment up when it is superior to \emph{at least one} other treatment of its
+#' category; that is \code{rule = "any"}. The default \code{rule = "all"} is
+#' stricter than GRADE: at most one treatment can move up from each group, so a
+#' network with two equally good best treatments has an empty Group +2. State
+#' which rule was used when reporting, and use \code{"any"} when citing GRADE.
+#' Those reviews stop at two groups on each side of the reference; Groups +3 and
+#' -3 or beyond come from repeating the same step.
 #'
 #' When \code{n_thresholds} is supplied, the function also computes an
 #' \code{n_quality} column based on the number of participants allocated to each
@@ -44,6 +56,14 @@
 #'   \code{"undesirable"} (default \code{"undesirable"}). Affects the direction
 #'   of group assignment.
 #' @param alpha Significance threshold (default 0.05).
+#' @param rule Rule for moving a treatment beyond Group +1 / -1:
+#'   \code{"all"} (default) requires a significant difference from every other
+#'   member of its group; \code{"any"} requires one from at least one other
+#'   member, which is the published GRADE rule. See Details.
+#' @references
+#' Brignardello-Petersen R, Florez ID, Izcovich A, et al. (2020). GRADE approach
+#' to drawing conclusions from a network meta-analysis using a minimally
+#' contextualised framework. BMJ 371:m3900. \doi{10.1136/bmj.m3900}
 #' @return A data frame with columns:
 #'   \itemize{
 #'     \item \code{treatment}: treatment name.
@@ -66,8 +86,11 @@ min_context <- function(x,
                         common       = FALSE,
                         fixed        = NULL,
                         small_values = "undesirable",
-                        alpha        = 0.05) {
+                        alpha        = 0.05,
+                        rule         = c("all", "any")) {
 
+  rule  <- match.arg(rule)
+  beats <- if (rule == "all") all else any
   small_values <- match.arg(small_values, c("desirable", "undesirable"))
 
   if (!is.null(fixed)) {
@@ -126,12 +149,13 @@ min_context <- function(x,
     in_level <- names(groups)[groups == level]
     if (length(in_level) < 2) break  # can't elevate if fewer than 2
 
-    # A treatment can be elevated to level+1 if it beats ALL other treatments
-    # in the current level (pairwise p < alpha in the favourable direction)
+    # A treatment can be elevated to level+1 if it beats all other treatments
+    # (rule = "all") or at least one other treatment (rule = "any") in the
+    # current level (pairwise p < alpha in the favourable direction)
     can_elevate <- sapply(in_level, function(trt) {
       others <- setdiff(in_level, trt)
       if (length(others) == 0) return(FALSE)
-      all(sapply(others, function(other) {
+      beats(sapply(others, function(other) {
         pv <- pval_mat[trt, other]
         te <- te_mat[trt, other]
         # favorable: trt better than other
@@ -153,7 +177,7 @@ min_context <- function(x,
     can_lower <- sapply(in_level, function(trt) {
       others <- setdiff(in_level, trt)
       if (length(others) == 0) return(FALSE)
-      all(sapply(others, function(other) {
+      beats(sapply(others, function(other) {
         pv <- pval_mat[trt, other]
         te <- te_mat[trt, other]
         # "worse" direction: trt worse than other
@@ -209,7 +233,8 @@ min_context <- function(x,
 
   result <- result[order(result$group, decreasing = TRUE), ]
   rownames(result) <- NULL
-  attr(result, "reference") <- reference
+  attr(result, "reference")    <- reference
+  attr(result, "n_thresholds") <- n_thresholds
   result
 }
 
@@ -225,8 +250,10 @@ min_context <- function(x,
 #' For \code{quality_col = "cinema"}: rows are \code{"High/Moderate"} and
 #' \code{"Low/Very low"} (plus \code{"No CINeMA"} if any ratings are missing).
 #'
-#' For \code{quality_col = "n_quality"}: rows are \code{"High/Moderate"} and
-#' \code{"Low"} (plus \code{"No data"} if N information is unavailable).
+#' For \code{quality_col = "n_quality"}: one row per tier, labelled with the
+#' \code{n_thresholds} that \code{df} was made with (plus \code{"No data"} if N
+#' information is unavailable). When \code{df} has lost that attribute, the rows
+#' are labelled \code{"High"}, \code{"Moderate"} and \code{"Low"}.
 #'
 #' Column names follow the pattern \code{"Group +1"}, \code{"Group 0"},
 #' \code{"Group -1"}, etc., sorted from highest to lowest group.
@@ -266,10 +293,9 @@ table_min_context <- function(df, quality_col = "cinema", file = NULL) {
     no_data_label  <- "No CINeMA"
     quality_header <- "CINeMA"
   } else {
-    combined_levels <- list(
-      "n \u2267 400"        = c("High"),
-      "100 \u2266 n < 400"  = c("Moderate"),
-      "n < 100"             = c("Low")
+    combined_levels <- stats::setNames(
+      list("High", "Moderate", "Low"),
+      .n_quality_labels(attr(df, "n_thresholds"))
     )
     no_data_label  <- "No data"
     quality_header <- "n"

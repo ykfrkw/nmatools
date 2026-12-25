@@ -596,7 +596,8 @@ vitruvian(
 # Treatments are grouped by statistical comparisons against the reference:
 #   Group  0 : not significantly different from reference
 #   Group +1 : significantly better than reference
-#   Group +2 : significantly better than every Group +1 treatment
+#   Group +2 : significantly better than every other Group +1 treatment
+#              (rule = "any": than at least one other, the GRADE rule)
 #   Group -1 : significantly worse than reference
 #   ...
 #

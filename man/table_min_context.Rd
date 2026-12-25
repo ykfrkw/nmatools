@@ -29,8 +29,10 @@ Rows represent combined quality levels; columns represent group numbers.
 For \code{quality_col = "cinema"}: rows are \code{"High/Moderate"} and
 \code{"Low/Very low"} (plus \code{"No CINeMA"} if any ratings are missing).
 
-For \code{quality_col = "n_quality"}: rows are \code{"High/Moderate"} and
-\code{"Low"} (plus \code{"No data"} if N information is unavailable).
+For \code{quality_col = "n_quality"}: one row per tier, labelled with the
+\code{n_thresholds} that \code{df} was made with (plus \code{"No data"} if N
+information is unavailable). When \code{df} has lost that attribute, the rows
+are labelled \code{"High"}, \code{"Moderate"} and \code{"Low"}.
 
 Column names follow the pattern \code{"Group +1"}, \code{"Group 0"},
 \code{"Group -1"}, etc., sorted from highest to lowest group.
