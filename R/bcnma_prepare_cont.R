@@ -18,7 +18,8 @@
 #' correction J, so every contrast of `y` is Hedges' g and every `d[j]` is on
 #' the SMD scale. The pooled SD is treated as known (its sampling error is
 #' ignored, as in arm-based SMD models). With `sm = "MD"` the raw scale is
-#' kept, but each study's means are centred on the observed mean of arm 1: an
+#' kept, but each study's means are centred on the mean of arm 1 (the first arm
+#' with an observed mean; arms without one are dropped): an
 #' exact location shift that the study baseline `u[i]` absorbs, so that the
 #' baseline prior does not need to cover the outcome's absolute level (e.g. a
 #' mean of 360 minutes).
@@ -37,11 +38,14 @@
                                      mean_col, sd_col, n_col,
                                      components, component_separator,
                                      sm, pooled_sd, inactive = character(0)) {
+  study_ids   <- data[[studlab_col]]
+  means       <- .numeric_column(data, mean_col)
+  sample_size <- .whole_counts(.numeric_column(data, n_col), study_ids, n_col)
   prep <- .parse_arm_structure(data, studlab_col, treat_col, components,
-                               component_separator, inactive)
-  arm_mean <- .arm_matrix(as.numeric(data[[mean_col]]), prep)
-  arm_sd   <- .arm_matrix(as.numeric(data[[sd_col]]), prep)
-  arm_size <- .arm_matrix(floor(as.numeric(data[[n_col]])), prep)
+                               component_separator, inactive, has_outcome = !is.na(means))
+  arm_mean <- .arm_matrix(means, prep)
+  arm_sd   <- .arm_matrix(.numeric_column(data, sd_col), prep)
+  arm_size <- .arm_matrix(sample_size, prep)
   .check_arm_sd_and_size(arm_sd, arm_size, prep)
   standard_error <- arm_sd / sqrt(arm_size)
   pooled <- .pooled_sd_by_study(arm_sd, arm_size, prep$n_arms, pooled_sd)
