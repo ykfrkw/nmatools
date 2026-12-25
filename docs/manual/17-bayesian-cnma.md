@@ -259,6 +259,10 @@ groups.
 
 For the CBT-I example (17 components, 136 pairs) the design has rank 121 of
 153: 4 pairs are never co-present, 71 are estimable and 61 are aliased.
+Keeping the aliased pairs shows the uncertainty honestly: full CBT-I
+(se+sd+cr+th+sr+sc) vs nothing has an OR of 4.7 [1.2; 17]. Fixing 28 of them
+to 0, a choice that depends on the order of `components`, would give
+4.5 [1.5; 12].
 
 ### Key arguments
 
