@@ -161,3 +161,25 @@ test_that("ROB-MEN exports carry the note on automated parts", {
   expect_true(any(grepl("automatically by nmatools", unlist(sheet))))
   unlink(file)
 })
+
+test_that("the netmetaviz CSV gives each comparison its own reason", {
+  merged <- data.frame(
+    comparison = c("A vs B", "A vs C", "B vs C"), n_studies = 1:3,
+    within_study_bias = "No concerns", reporting_bias = "Undetected",
+    indirectness = "No concerns", imprecision = "No concerns", heterogeneity = "No concerns",
+    incoherence = "No concerns", suggested_confidence = "High",
+    confidence = c("Low", "", "Moderate"), downgrade_reason = c("first", "", "third"))
+  table <- build_netmetaviz_table(merged)
+  expect_equal(table[["Reason(s) for downgrading"]], c("first", "", "third"))
+  expect_equal(table[["Confidence rating"]], c("Low", "High", "Moderate"))
+  expect_equal(table$Comparison, c("A:B", "A:C", "B:C"))
+  # A reason must not be lost because the first comparison has none.
+  merged$downgrade_reason[1] <- ""
+  expect_equal(build_netmetaviz_table(merged)[["Reason(s) for downgrading"]],
+               c("", "", "third"))
+  merged$downgrade_reason <- NULL
+  expect_equal(build_netmetaviz_table(merged)[["Reason(s) for downgrading"]], rep("", 3))
+  bundled <- read.csv(system.file("extdata", "w2i_cinema.csv", package = "nmatools"),
+                      check.names = FALSE)
+  expect_true(all(names(table) %in% names(bundled)))
+})

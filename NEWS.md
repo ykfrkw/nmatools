@@ -28,6 +28,9 @@
       sign, and the covariate of a multi-arm study uses the adjusted variances, as the official
       application does.
     - Participants of a multi-arm study are counted once in "Total N" and the network graph.
+* The {netmetaviz} CSV of the `cinema()` app gives each comparison its own reason for the
+  confidence rating. The reason of the first comparison was written in every row, or no reason
+  at all when the first comparison had none. Ratings were right; Word and Excel were not affected.
 * New screen in the `cinema()` app, **Several outcomes**: collect the analyses of two or more
   outcomes and make a Kilim and a Vitruvian plot, coloured by CINeMA confidence or by p-value.
   Outcomes and treatments are reordered by drag and drop. The list can be saved and loaded.
