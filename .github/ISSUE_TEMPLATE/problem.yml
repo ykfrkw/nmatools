@@ -8,10 +8,10 @@ body:
       value: |
         **This page is public.** Anyone can read what you write here and open the files you attach, even after you delete them.
 
-        - Do not post patient-level data, names, or results that are not published yet.
+        - Do not post patient-level data, names of patients, or results that are not published yet.
         - If your data are not public, change the study names and the numbers. Any made-up data that shows the same problem is enough.
 
-        An AI program may read your report first and sort it. A person decides on every change to the tool.
+        An AI (Claude, by the company Anthropic) may read your report and sort it. A person decides on every change to the tool.
   - type: dropdown
     id: kind
     attributes:
@@ -75,5 +75,5 @@ body:
     attributes:
       label: Before you send
       options:
-        - label: My text and my file contain no patient-level data, no names and no unpublished results.
+        - label: My text and my file contain no patient-level data, no patient names and no unpublished results.
           required: true
