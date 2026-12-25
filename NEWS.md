@@ -1,5 +1,8 @@
 # nmatools 0.3.0 (development)
 
+* `kilim()` and `vitruvian()` can colour by CINeMA confidence rating: add `cinema` (a report) to
+  every outcome and set `palette = "pastel"`, `"classic"` or `"colorblind"`. The p-value gradient
+  stays the default.
 * Tables and figures, corrected numbers. Outputs made with earlier versions can
   differ; please remake them.
   * Control event rate estimated from the data (`vitruvian()`, `part_context()`

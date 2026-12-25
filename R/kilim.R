@@ -3,7 +3,8 @@
 #' @description Creates a Kilim plot: a summary table showing NMA results across
 #'   multiple outcomes, with cells coloured by the signed p-value (green =
 #'   beneficial, red = harmful, blue = trivial effect). Reference cells are
-#'   uncoloured. Ratio measures (OR, RR, HR, IRR, ROM, DOR) are shown
+#'   uncoloured. Cells can be coloured by CINeMA confidence rating instead (see
+#'   \code{palette}). Ratio measures (OR, RR, HR, IRR, ROM, DOR) are shown
 #'   back-transformed, all others on their own scale. Output is an Excel (\code{.xlsx}) file.
 #'
 #' @param outcomes A list of outcome specifications. Each element is a list
@@ -27,6 +28,11 @@
 #'       scale for MD/SMD. When the point estimate falls within this interval,
 #'       the cell is shown in steel blue regardless of p-value. Overrides the
 #'       top-level \code{trivial_range} for this outcome.
+#'     \item \code{cinema}: CINeMA report of this outcome: a path to the CSV
+#'       exported by \code{\link{cinema}()} or the CINeMA web application, or a
+#'       data frame with columns \code{"Comparison"} and
+#'       \code{"Confidence rating"}. Needed only to colour by confidence rating
+#'       (see \code{palette}).
 #'   }
 #' @param trivial_range Default trivial range applied to every outcome that does
 #'   not specify its own \code{trivial_range}. Numeric vector \code{c(lo, hi)}
@@ -47,6 +53,11 @@
 #'   \code{"GrYlRd"} (green / yellow / red gradient), or
 #'   \code{"SchneiderThoma2026"} (4-colour categorical scheme based on the
 #'   95% CI relative to \code{trivial_range}; \code{trivial_range} required).
+#'   \code{"pastel"}, \code{"classic"} or \code{"colorblind"} colour the cells by
+#'   the CINeMA confidence rating versus the reference instead (same colours as
+#'   \code{\link{color_league}()}); every outcome then needs \code{cinema}, and
+#'   comparisons without a rating are grey. These colours say nothing about the
+#'   direction or size of the effect, and \code{trivial_range} is not used.
 #' @param file Output file path (must end in \code{.xlsx}).
 #' @return Invisibly returns the \code{openxlsx} workbook object.
 #' @export
@@ -68,7 +79,7 @@ kilim <- function(outcomes,
   if (!is.list(outcomes) || length(outcomes) == 0)
     stop("`outcomes` must be a non-empty list.")
 
-  valid_palettes <- c("GrYlRd", "GrRd", "SchneiderThoma2026")
+  valid_palettes <- c("GrYlRd", "GrRd", "SchneiderThoma2026", .CINEMA_PALETTES)
   if (!palette %in% valid_palettes)
     stop("`palette` must be one of: ", paste(valid_palettes, collapse = ", "))
 
@@ -282,6 +293,7 @@ kilim <- function(outcomes,
 
   # Apply kilim colours to each outcome column
   is_st2026 <- identical(palette, "SchneiderThoma2026")
+  is_cinema <- palette %in% .CINEMA_PALETTES
 
   for (k in seq_along(outcomes)) {
     if (is_st2026) {
@@ -293,6 +305,13 @@ kilim <- function(outcomes,
       )
       bg_col  <- st_cols$bg
       tx_col  <- st_cols$text
+      non_na  <- which(!is.na(df[[te_raw_col_names[k]]]))
+    } else if (is_cinema) {
+      oc      <- outcomes[[k]]
+      ref     <- if (!is.null(oc$reference)) oc$reference else reference
+      rating_cols <- .rating_colors(.outcome_ratings(oc, treatments, ref), palette)
+      bg_col  <- rating_cols$bg
+      tx_col  <- rating_cols$text
       non_na  <- which(!is.na(df[[te_raw_col_names[k]]]))
     } else {
       p       <- df[[p_col_names[k]]]
@@ -342,6 +361,11 @@ kilim <- function(outcomes,
       stringsAsFactors = FALSE
     )
     hdr_label <- "SchneiderThoma2026 colour scheme"
+  } else if (is_cinema) {
+    legend_cols <- .rating_colors(.RATING_LEGEND, palette)
+    legend_rows <- data.frame(label = .RATING_LEGEND, bg = legend_cols$bg,
+                              txt = legend_cols$text, stringsAsFactors = FALSE)
+    hdr_label <- "Confidence in the evidence (CINeMA)"
   } else {
     legend_rows <- data.frame(
       label    = c("p < 0.01 (beneficial, deep green)",

@@ -58,6 +58,11 @@ an arc label for the group name is displayed in the outer band.
 for OR/RR/HR or raw scale for MD/SMD. A numeric vector \code{c(lo, hi)}.
 When the point estimate falls within this interval, the bar is shown in
 steel blue. Overrides the top-level \code{trivial_range}.
+\item \code{cinema}: CINeMA report of this outcome: a path to the CSV
+exported by \code{\link{cinema}()} or the CINeMA web application, or a
+data frame with columns \code{"Comparison"} and
+\code{"Confidence rating"}. Needed only to colour by confidence rating
+(see \code{palette}).
 }}
 
 \item{reference}{Reference treatment name.}
@@ -100,9 +105,14 @@ panel (default \code{"#2c3e50"}).}
 
 \item{palette}{Colour scheme for the bars. One of \code{"GrYlRd"}
 (default; green / yellow / red continuous gradient over the signed
-p-value) or \code{"GrRd"} (green / white / red continuous gradient).}
+p-value) or \code{"GrRd"} (green / white / red continuous gradient).
+\code{"pastel"}, \code{"classic"} or \code{"colorblind"} colour the bars by
+the CINeMA confidence rating versus the reference instead (same colours as
+\code{\link{color_league}()}); every outcome then needs \code{cinema}, and
+comparisons without a rating are grey. These colours say nothing about the
+direction of the effect, and \code{trivial_range} is not used.}
 
-\item{show_legend}{Logical. Attach a p-value colour legend to the right of
+\item{show_legend}{Logical. Attach a colour legend to the right of
 the plot? Requires the \pkg{patchwork} package. Default \code{TRUE}.}
 
 \item{file}{Output file path. \code{NULL} returns the ggplot object.
@@ -127,7 +137,8 @@ Each spoke represents one outcome; bar height is the absolute effect
 (event rate for binary outcomes, mean difference for continuous).
 Bar colour encodes the p-value vs the reference treatment using a
 continuous diverging gradient (deep green = beneficial, white =
-non-significant, deep red = harmful). The reference treatment is shown
+non-significant, deep red = harmful), or the CINeMA confidence rating
+(see \code{palette}). The reference treatment is shown
 in a uniform grey-blue. A semi-transparent reference-rate area is
 overlaid on all non-reference charts to aid visual comparison.
 }

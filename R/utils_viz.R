@@ -156,6 +156,71 @@ get_cinema_rating <- function(treat1, treat2, cinema_df) {
 }
 
 # ---------------------------------------------------------------------------
+# Kilim / Vitruvian: colour by CINeMA confidence rating
+# ---------------------------------------------------------------------------
+
+# `palette` names of kilim() and vitruvian() that colour by confidence rating.
+.CINEMA_PALETTES <- c("pastel", "classic", "colorblind")
+
+# Cells whose comparison has no rating.
+.UNRATED_COLOR <- list(bg = "#D9D9D9", color = "#000000")
+
+# Ratings of `treatments` versus `ref` for one outcome, from its `cinema` field.
+# The comparison with itself is NA; a missing rating is NA with a warning.
+.outcome_ratings <- function(oc, treatments, ref) {
+  if (is.null(oc$cinema))
+    stop("Colouring by CINeMA rating needs a `cinema` field in every outcome; missing for \"",
+         oc$name, "\".")
+  cinema_df <- parse_cinema(oc$cinema)
+  ratings <- vapply(treatments, function(trt) {
+    if (trt == ref) NA_character_ else get_cinema_rating(trt, ref, cinema_df)
+  }, character(1), USE.NAMES = FALSE)
+  is_known <- tolower(trimws(ratings)) %in% names(default_cinema_palette())
+  ratings[!is_known] <- NA_character_
+  missing <- treatments[!is_known & treatments != ref & treatments %in% oc$x$trts]
+  if (length(missing) > 0)
+    warning("Outcome \"", oc$name, "\": no CINeMA rating versus ", ref, " for ",
+            paste(missing, collapse = ", "), "; shown in grey.", call. = FALSE)
+  ratings
+}
+
+# Background and text colours of a vector of ratings (NA = not rated).
+.rating_colors <- function(ratings, palette) {
+  pairs <- lapply(ratings, function(rating) {
+    cinema_to_color(rating, cinema_palette(palette)) %||% .UNRATED_COLOR
+  })
+  list(bg   = vapply(pairs, `[[`, character(1), "bg"),
+       text = vapply(pairs, `[[`, character(1), "color"))
+}
+
+.RATING_LEGEND <- c("High", "Moderate", "Low", "Very low", "Not rated")
+
+# Legend of the rating colours, the counterpart of pval_legend_ggplot().
+.rating_legend_ggplot <- function(base_size = 7, palette = "pastel") {
+  df_leg <- data.frame(y = rev(seq_along(.RATING_LEGEND)), label = .RATING_LEGEND,
+                       color = .rating_colors(.RATING_LEGEND, palette)$bg,
+                       stringsAsFactors = FALSE)
+  ggplot2::ggplot(df_leg, ggplot2::aes(x = 1, y = y, fill = color)) +
+    ggplot2::geom_tile(width = 1, height = 0.8, colour = "grey60", linewidth = 0.2) +
+    ggplot2::scale_fill_identity() +
+    ggplot2::scale_y_continuous(breaks = df_leg$y, labels = df_leg$label,
+                                limits = c(-3, 9), expand = c(0, 0)) +
+    ggplot2::scale_x_continuous(expand = c(0, 0)) +
+    # Title next to the swatches: a plot title would sit at the top of the page.
+    ggplot2::annotate("text", x = 0.5, y = 6.3, label = "Confidence in\nthe evidence",
+                      hjust = 0, size = (base_size + 1) / ggplot2::.pt, fontface = "bold") +
+    ggplot2::labs(x = NULL, y = NULL) +
+    ggplot2::theme_minimal(base_size = base_size) +
+    ggplot2::theme(
+      axis.text.x     = ggplot2::element_blank(),
+      axis.text.y     = ggplot2::element_text(size = base_size, colour = "grey20", hjust = 0),
+      axis.ticks      = ggplot2::element_blank(),
+      panel.grid      = ggplot2::element_blank(),
+      plot.margin     = ggplot2::unit(c(2, 2, 2, 2), "mm")
+    )
+}
+
+# ---------------------------------------------------------------------------
 # .nm_mat()
 # ---------------------------------------------------------------------------
 
