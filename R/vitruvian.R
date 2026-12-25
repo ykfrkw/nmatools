@@ -57,6 +57,8 @@
 #' @param reference Reference treatment name.
 #' @param treatments Character vector of treatments to include. \code{NULL}
 #'   uses all treatments from the first outcome's \code{netmeta} object.
+#' @param reference_first Logical. Draw the reference panel first (default).
+#'   \code{FALSE} keeps the order of \code{treatments}.
 #' @param treat_labels Named character vector for renaming treatments.
 #' @param common Logical. Use common-effects model? Default \code{FALSE}.
 #' @param fixed Deprecated. Use \code{common} instead.
@@ -109,6 +111,7 @@ vitruvian <- function(outcomes,
                       reference,
                       trivial_range = NULL,
                       treatments   = NULL,
+                      reference_first = TRUE,
                       treat_labels = NULL,
                       common       = FALSE,
                       fixed        = NULL,
@@ -285,7 +288,9 @@ vitruvian <- function(outcomes,
   plot_df$outcome     <- factor(plot_df$outcome, levels = outcome_names)
   plot_df$outcome_idx <- as.integer(plot_df$outcome)   # numeric x for continuous polar scale
 
-  trt_order          <- c(reference, setdiff(treatments, reference))
+  trt_order          <- if (isTRUE(reference_first) || !reference %in% treatments) {
+    c(reference, setdiff(treatments, reference))
+  } else treatments
   trt_labels_ordered <- trt_display[trt_order]
   plot_df$trt_label  <- factor(plot_df$trt_label, levels = trt_labels_ordered)
 
@@ -657,6 +662,16 @@ vitruvian <- function(outcomes,
     return(0.5)
   }
 
+  .pool_event_rate(ref_events, ref_n, method)
+}
+
+#' Pool the event rate of single arms
+#'
+#' @param ref_events,ref_n Events and participants, one value per study.
+#' @param method See \code{.estimate_cer()}.
+#' @return A proportion.
+#' @noRd
+.pool_event_rate <- function(ref_events, ref_n, method = "metaprop") {
   if (method == "simple") {
     return(sum(ref_events) / sum(ref_n))
   }

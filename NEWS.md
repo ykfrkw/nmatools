@@ -23,6 +23,12 @@
       sign, and the covariate of a multi-arm study uses the adjusted variances, as the official
       application does.
     - Participants of a multi-arm study are counted once in "Total N" and the network graph.
+* New screen in the `cinema()` app, **Several outcomes**: collect the analyses of two or more
+  outcomes and make a Kilim and a Vitruvian plot, coloured by CINeMA confidence or by p-value.
+  Outcomes and treatments are reordered by drag and drop. The list can be saved and loaded.
+  `vitruvian()` has a new argument `reference_first`; with `FALSE` the reference panel can
+  stand anywhere, and `kilim(sort_by = "custom")` also places treatments found only in later
+  outcomes. `patchwork` is now installed with the package.
 
 # nmatools 0.3.0 (development)
 

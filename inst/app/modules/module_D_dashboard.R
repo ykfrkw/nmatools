@@ -127,7 +127,9 @@ moduleD_ui <- function(id) {
     div(class = "export-layout",
       tags$nav(`aria-label` = "Figure type",
         h3("Figures"),
-        radioButtons(ns("figure"), NULL, EXPORT_FIGURES, selected = "league")
+        radioButtons(ns("figure"), NULL, EXPORT_FIGURES, selected = "league"),
+        actionLink(ns("goto_outcomes"), "Kilim and Vitruvian plots (several outcomes) →",
+                   class = "outcomes-link")
       ),
       tags$section(class = "export-centre",
         h3("Preview"),
@@ -185,7 +187,8 @@ build_review_warning <- function(ns, n_open) {
 # SERVER FUNCTION
 # --------------------------------------------------------------------------
 moduleD_server <- function(id, cinema_module, robmen_module,
-                           nma_settings_r = NULL, go_to_cinema = NULL) {
+                           nma_settings_r = NULL, go_to_cinema = NULL,
+                           go_to_outcomes = NULL) {
 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -196,6 +199,9 @@ moduleD_server <- function(id, cinema_module, robmen_module,
     })
     observeEvent(input$goto_review, {
       if (!is.null(go_to_cinema)) go_to_cinema()
+    })
+    observeEvent(input$goto_outcomes, {
+      if (!is.null(go_to_outcomes)) go_to_outcomes()
     })
 
     # ------------------------------------------------------------------
