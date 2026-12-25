@@ -11,6 +11,39 @@
 `%||%` <- function(a, b) if (!is.null(a)) a else b
 
 # ----------------------------------------------------------------------------
+# Which model a fitted network reports. Random unless only the common-effect
+# model was asked for.
+# ----------------------------------------------------------------------------
+get_model_type <- function(net) {
+  if (isTRUE(net$common) && !isTRUE(net$random)) "common" else "random"
+}
+
+# net$TE.random or net$TE.common, whichever model the network reports.
+get_model_part <- function(object, part, model_type) {
+  object[[paste(part, model_type, sep = ".")]]
+}
+
+# ----------------------------------------------------------------------------
+# count_participants: total N per treatment (named vector) from contrast rows.
+# A study lists each arm of a multi-arm trial in several rows; the arm is
+# counted once. Without arm sizes, half of the size of the contrast is used.
+# NULL when no sample size is known.
+# ----------------------------------------------------------------------------
+count_participants <- function(df) {
+  if (is.null(df)) return(NULL)
+  sizes <- if (all(c("n1", "n2") %in% names(df))) {
+    c(df$n1, df$n2)
+  } else if ("n" %in% names(df)) {
+    c(df$n / 2, df$n / 2)
+  }
+  if (is.null(sizes) || all(is.na(sizes))) return(NULL)
+  arms <- data.frame(study = rep(as.character(df$studlab), 2),
+                     treatment = c(as.character(df$t1), as.character(df$t2)), n = sizes)
+  arms <- stats::aggregate(n ~ study + treatment, data = arms, FUN = mean)
+  vapply(split(arms$n, arms$treatment), sum, numeric(1))
+}
+
+# ----------------------------------------------------------------------------
 # CINeMA colour palette (matches Excel default theme)
 # ----------------------------------------------------------------------------
 CINEMA_COLOURS <- c(
@@ -212,7 +245,7 @@ build_netmeta_forest <- function(net, opts = list()) {
     pr <- tryCatch(netmeta::netrank(net, small.values = small_v),
                    error = function(e) NULL)
     if (is.null(pr)) return(NULL)
-    pr$Pscore.random %||% pr$Pscore.common
+    get_model_part(pr, "Pscore", get_model_type(net))
   }
 
   if (is.numeric(sort_key) && length(sort_key) == length(net$trts)) {
@@ -226,7 +259,7 @@ build_netmeta_forest <- function(net, opts = list()) {
       reference  = opts$reference %||% net$reference.group %||% net$trts[1])
   } else if (identical(sort_key, "estimate")) {
     # Use the random/common TE column from netmeta's league table.
-    te_mat <- net$TE.random %||% net$TE.common
+    te_mat <- get_model_part(net, "TE", get_model_type(net))
     ref    <- opts$reference %||% net$reference.group %||% net$trts[1]
     if (!is.null(te_mat) && ref %in% rownames(te_mat))
       sortvar <- -te_mat[net$trts, ref]   # largest at top

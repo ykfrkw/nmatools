@@ -1,0 +1,196 @@
+# Tests for the statistical rules behind the CINeMA screen of cinema():
+# the network fit (_network_fit.R), the zone rules (_cinema_zones.R), and the
+# domain functions of module_B_cinema.R that use them.
+
+app_dir <- testthat::test_path("..", "..", "inst", "app")
+if (!dir.exists(app_dir)) app_dir <- system.file("app", package = "nmatools")
+rules <- new.env(parent = globalenv())
+load_rules <- function() {
+  for (package in c("shiny", "dplyr", "netmeta", "metafor")) skip_if_not_installed(package)
+  suppressPackageStartupMessages(library(dplyr))
+  for (file in c("utils.R", "_robmen_nmr_multiarm.R", "_network_fit.R", "_cinema_zones.R",
+                 "_d1_sens_judge.R", "_export_helpers.R", "_evidence.R", "module_B_cinema.R")) {
+    suppressMessages(source(file.path(app_dir, "modules", file), local = rules, encoding = "UTF-8"))
+  }
+}
+
+# The bundled W2I network has three-arm trials.
+make_w2i_rows <- function(sm = "OR") {
+  dat <- load_w2i()
+  pw <- meta::pairwise(treat = t, event = r, n = n, studlab = id, data = dat, sm = sm)
+  data.frame(studlab = pw$studlab, t1 = pw$treat1, t2 = pw$treat2, y = pw$TE, se = pw$seTE,
+             n1 = pw$n1, n2 = pw$n2, event1 = pw$event1, event2 = pw$event2, incr = pw$incr1,
+             rob = rep_len(c("low", "high", "some concerns"), nrow(pw)))
+}
+fit_w2i <- function(rows, reference = "CBT-I", model = "random") {
+  rules$fit_network(rows, reference, "OR", model, "REML")
+}
+drop_arms <- function(rows) rows[c("studlab", "t1", "t2", "y", "se", "rob")]
+
+test_that("tau^2 accounts for multi-arm studies, whatever the reference and the input", {
+  load_rules()
+  rows <- make_w2i_rows()
+  expected <- 0.102132
+  for (reference in unique(rows$t1)) {
+    expect_equal(fit_w2i(rows, reference)$tau^2, expected, tolerance = 1e-4)
+    expect_equal(fit_w2i(drop_arms(rows), reference)$tau^2, expected, tolerance = 1e-4)
+  }
+  # Estimates are those of netmeta() on the pairwise object itself.
+  pw <- meta::pairwise(treat = t, event = r, n = n, studlab = id, data = load_w2i(), sm = "OR")
+  direct <- netmeta::netmeta(pw, reference.group = "CBT-I", method.tau = "REML", common = FALSE)
+  for (net in list(fit_w2i(rows), fit_w2i(drop_arms(rows)))) {
+    expect_equal(net$lower.random, direct$lower.random, tolerance = 1e-4)
+    expect_equal(net$upper.predict, direct$upper.predict, tolerance = 1e-4)
+  }
+})
+
+test_that("arm data with zero cells and continuous outcomes give netmeta's own tau^2", {
+  load_rules()
+  arms <- load_w2i()
+  arms$r[1] <- 0
+  for (sm in c("OR", "RR")) {
+    pw <- meta::pairwise(treat = t, event = r, n = n, studlab = id, data = arms, sm = sm)
+    rows <- data.frame(studlab = pw$studlab, t1 = pw$treat1, t2 = pw$treat2, y = pw$TE,
+                       se = pw$seTE, n1 = pw$n1, n2 = pw$n2, event1 = pw$event1,
+                       event2 = pw$event2, incr = pw$incr1)
+    direct <- netmeta::netmeta(pw, reference.group = "CBT-I", method.tau = "REML")
+    expect_equal(rules$fit_network(rows, "CBT-I", sm, "random", "REML")$tau, direct$tau)
+  }
+  arms$mean <- arms$r / arms$n * 10 + seq_len(nrow(arms)) %% 3
+  arms$sd <- 4
+  for (sm in c("MD", "SMD")) {
+    pw <- meta::pairwise(treat = t, mean = mean, sd = sd, n = n, studlab = id, data = arms, sm = sm)
+    rows <- data.frame(studlab = pw$studlab, t1 = pw$treat1, t2 = pw$treat2, y = pw$TE,
+                       se = pw$seTE, n1 = pw$n1, n2 = pw$n2, mean1 = pw$mean1,
+                       mean2 = pw$mean2, sd1 = pw$sd1, sd2 = pw$sd2)
+    direct <- netmeta::netmeta(pw, reference.group = "CBT-I", method.tau = "REML")
+    expect_equal(rules$fit_network(rows, "CBT-I", sm, "random", "REML")$tau, direct$tau)
+    contrasts <- rules$fit_network(drop_arms(transform(rows, rob = "low")), "CBT-I", sm,
+                                   "random", "REML")
+    expect_equal(contrasts$tau, direct$tau, tolerance = if (sm == "MD") 1e-4 else 0.05)
+  }
+})
+
+test_that("Imprecision counts no effect and the important effect the other way", {
+  load_rules()
+  judge <- rules$judge_imprecision
+  delta <- 0.2
+  expect_equal(judge(0.5, 0.3, 0.7, delta), "No concerns")
+  # Crossing the line on the estimate's own side is not a concern.
+  expect_equal(judge(0.3, 0.1, 0.5, delta), "No concerns")
+  expect_equal(judge(-0.3, -0.5, -0.1, delta), "No concerns")
+  expect_equal(judge(0.3, -0.1, 0.7, delta), "Some concerns")
+  expect_equal(judge(0.3, -0.3, 0.9, delta), "Major concerns")
+  expect_equal(judge(0.05, -0.1, 0.19, delta), "No concerns")
+  expect_equal(judge(0, -0.5, 0.5, delta), "Major concerns")
+  expect_equal(judge(0.3, NA, 0.9, delta), "Not assessed")
+  # A ratio below 1 describes the same range as its inverse.
+  for (ci in list(c(0.3, -0.1, 0.7), c(0.3, -0.3, 0.9), c(-0.3, -0.5, -0.1))) {
+    expect_equal(judge(ci[1], ci[2], ci[3], log(0.8)), judge(ci[1], ci[2], ci[3], log(1 / 0.8)))
+  }
+})
+
+# Table of the official application: rows = lines crossed by the CI, columns = by the PrI.
+test_that("Heterogeneity counts the further lines the prediction interval crosses", {
+  load_rules()
+  judge <- function(est, ci, pi) rules$judge_heterogeneity(est, ci[1], ci[2], pi[1], pi[2], 0.2)
+  expect_equal(judge(0.6, c(0.3, 0.9), c(0.1, 1.1)), "No concerns")
+  expect_equal(judge(0.6, c(0.3, 0.9), c(-0.1, 1.3)), "Some concerns")
+  expect_equal(judge(0.6, c(0.3, 0.9), c(-0.3, 1.5)), "Major concerns")
+  expect_equal(judge(0.4, c(-0.1, 0.9), c(-0.15, 0.95)), "No concerns")
+  expect_equal(judge(0.4, c(-0.1, 0.9), c(-0.4, 1.2)), "Some concerns")
+  expect_equal(judge(0.4, c(-0.3, 1.1), c(-0.9, 1.7)), "No concerns")
+  # CI inside the range of equivalence: the PrI is compared with both ends of it.
+  expect_equal(judge(0.05, c(-0.05, 0.15), c(-0.15, 0.25)), "Some concerns")
+  expect_equal(judge(0.05, c(-0.05, 0.15), c(-0.25, 0.35)), "Major concerns")
+  expect_equal(judge(0.05, c(-0.05, 0.15), c(-0.08, 0.18)), "No concerns")
+})
+
+test_that("the domain functions read the fitted network", {
+  load_rules()
+  net <- fit_w2i(make_w2i_rows())
+  comps <- data.frame(t1 = "CBT-I", t2 = "Pharmacotherapy")
+  cell <- function(part) net[[part]]["CBT-I", "Pharmacotherapy"]
+  for (delta in log(c(1.1, 1.25, 3))) {
+    expect_equal(rules$compute_domain4_imprecision(comps, net, "random", delta)$domain4,
+                 rules$judge_imprecision(cell("TE.random"), cell("lower.random"),
+                                         cell("upper.random"), delta))
+    expect_equal(rules$compute_domain5_heterogeneity(comps, net, "random", delta)$domain5,
+                 rules$judge_heterogeneity(cell("TE.random"), cell("lower.random"),
+                                           cell("upper.random"), cell("lower.predict"),
+                                           cell("upper.predict"), delta))
+  }
+  expect_equal(rules$compute_domain5_heterogeneity(comps, net, "common", 0.2)$domain5,
+               "No concerns")
+})
+
+test_that("Incoherence uses the side-splitting p-value of the chosen model", {
+  load_rules()
+  net <- fit_w2i(make_w2i_rows())
+  split <- netmeta::netsplit(net)
+  parts <- strsplit(split$comparison[1], ":", fixed = TRUE)[[1]]
+  comps <- data.frame(t1 = parts[1], t2 = parts[2])
+  p <- function(model) rules$compute_domain6_incoherence(comps, split, net, 0.2, model)$d6_p
+  expect_equal(p("random"), split$compare.random$p[1])
+  expect_equal(p("common"), split$compare.common$p[1])
+  expect_false(isTRUE(all.equal(p("random"), p("common"))))
+})
+
+test_that("study shares add up to netcontrib(study = TRUE) for both models", {
+  load_rules()
+  rows <- make_w2i_rows()
+  net <- fit_w2i(rows)
+  contributions <- netmeta::netcontrib(net, study = TRUE)
+  for (model in c("random", "common")) {
+    studies <- rules$build_study_iv_table(rows, net, model)
+    expected <- contributions[[paste0("study.", model)]]
+    for (target in unique(expected$comparison)) {
+      pair <- strsplit(target, ":", fixed = TRUE)[[1]]
+      ours <- rules$study_contrib_per_target(studies, contributions[[model]], pair[1], pair[2])
+      total <- tapply(ours$study_contrib, ours$studlab, sum)
+      reference <- expected[expected$comparison == target, ]
+      expect_equal(as.numeric(total[reference$study]), reference$contribution, tolerance = 1e-6)
+    }
+  }
+})
+
+test_that("the sensitivity rule for within-study bias ignores the order of a pair", {
+  load_rules()
+  rows <- data.frame(studlab = paste0("s", 1:4), t1 = "A", t2 = "B",
+                     y = c(0.5, 0.5, 0.5, 0.5), se = 0.1,
+                     rob = c("low", "low", "high", "high"))
+  comps <- data.frame(t1 = "A", t2 = "B")
+  contribution <- list(random = matrix(c(1, 0), 1, 2, dimnames = list("A:B", c("A:B", "A:C"))))
+  judge <- function(df) rules$compute_domain1_wsb_sens(comps, contribution, df,
+                                                       model_type = "random")$domain1
+  reversed <- rows
+  reversed[3:4, c("t1", "t2")] <- list("B", "A")
+  reversed$y[3:4] <- -reversed$y[3:4]
+  expect_equal(judge(rows), "No concerns")
+  expect_equal(judge(reversed), judge(rows))
+})
+
+test_that("the exported league table shows the model of the analysis", {
+  load_rules()
+  net <- fit_w2i(make_w2i_rows(), model = "common")
+  trts <- sort(net$trts)
+  pairs <- combn(trts, 2)
+  merged <- data.frame(comparison = paste(pairs[1, ], pairs[2, ], sep = " vs "),
+                       confidence = "", suggested_confidence = "Low")
+  body <- rules$build_league_table_df(net, merged, sm = "OR")$df
+  expected <- sprintf("%.2f [%.2f, %.2f]", exp(net$TE.common[trts[1], trts[2]]),
+                      exp(net$lower.common[trts[1], trts[2]]),
+                      exp(net$upper.common[trts[1], trts[2]]))
+  expect_true(expected %in% unlist(body))
+  expect_false(isTRUE(all.equal(net$TE.common, net$TE.random)))
+})
+
+test_that("participants of a multi-arm study are counted once", {
+  load_rules()
+  arms <- load_w2i()
+  expect_equal(rules$count_participants(make_w2i_rows()),
+               vapply(split(arms$n, as.character(arms$t)), sum, numeric(1)))
+  only_total <- data.frame(studlab = "s1", t1 = c("A", "A", "B"), t2 = c("B", "C", "C"), n = 100)
+  expect_equal(rules$count_participants(only_total), c(A = 50, B = 50, C = 50))
+  expect_null(rules$count_participants(data.frame(studlab = "s", t1 = "A", t2 = "B", n = NA)))
+})

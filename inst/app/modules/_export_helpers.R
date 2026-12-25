@@ -193,9 +193,10 @@ build_league_table_df <- function(net,
   conf_final[!nzchar(conf_final)] <- "Not set"
   conf_lookup <- setNames(conf_final, merged$comparison)
 
-  te_mat <- net$TE.random %||% net$TE.common
-  lo_mat <- net$lower.random %||% net$lower.common
-  hi_mat <- net$upper.random %||% net$upper.common
+  model_type <- get_model_type(net)
+  te_mat <- get_model_part(net, "TE", model_type)
+  lo_mat <- get_model_part(net, "lower", model_type)
+  hi_mat <- get_model_part(net, "upper", model_type)
 
   body  <- matrix("", nrow = k, ncol = k)
   bg_m  <- matrix(NA_character_, nrow = k, ncol = k)

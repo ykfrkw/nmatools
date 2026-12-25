@@ -70,6 +70,11 @@ high-risk-of-bias studies (TE excl. high-RoB), and rates:
   changes *or* the inflation exceeds the threshold;
 - **No concerns** otherwise.
 
+**Contribution of a study.** The contribution of a direct comparison is split over
+its studies by their weight in the network model, 1 / (SE² + τ²), with the
+adjusted SE of multi-arm studies and τ² = 0 under the common-effect model. This is
+what the official application and `netmeta::netcontrib(study = TRUE)` do.
+
 **Right panel.** The contribution bar by risk of bias, the effect with and
 without high-risk studies, then the judgement (No / Some / Major concerns).
 
@@ -119,17 +124,31 @@ link and does not ask for it again.
      effects on the log scale.
    - For **SMD/MD**, enter δ on the **effect-size** scale (e.g. `0.2`).
 
-**Algorithm.** δ defines the equivalence-zone boundaries ±δ:
+**Algorithm.** Effects between the two thresholds (−δ and +δ) form the *range of
+equivalence*. For each estimate, two lines would change the decision if the
+interval crossed them:
 
-- **Zone A** — the CI lies entirely in the beneficial direction.
-- **Zone B** — the CI lies within the equivalence zone [−δ, +δ].
-- **Zone C** — the CI extends into the unfavourable direction.
+- **no effect** (0, or 1 for a ratio), and
+- **the clinically important effect in the opposite direction** to the estimate
+  (−δ for an estimate above 0, +δ for an estimate below 0).
 
-The rating follows:
+The threshold on the estimate's own side is not counted: crossing it changes the
+size of the effect, not its direction. The rating is the number of lines the 95%
+CI crosses:
 
-- **No concerns** — Zone A or Zone B.
-- **Some concerns** — the CI includes the null but does not reach Zone C.
-- **Major concerns** — the CI extends into Zone C.
+- **0 lines**, or the whole CI inside the range of equivalence → **No concerns**;
+- **1 line** → **Some concerns**;
+- **2 lines** → **Major concerns**.
+
+This is the rule of the official CINeMA web application
+(`Imprecision/Rules.purs` in
+[esm-ispm-unibe-ch/cinema](https://github.com/esm-ispm-unibe-ch/cinema)). A δ
+below 1 for a ratio (e.g. `0.8`) means the same thresholds as its inverse
+(`1.25`).
+
+*Example, δ = 0.2 on the SMD scale.* 0.30 [0.10, 0.50] crosses neither line (no
+concerns), 0.30 [−0.10, 0.70] crosses no effect (some concerns), and 0.30
+[−0.30, 0.90] crosses no effect and −0.2 (major concerns).
 
 Each row shows the estimate and its 95% CI against the δ zones; the right panel
 repeats them with the thresholds before the judgement.
@@ -143,12 +162,17 @@ repeats them with the thresholds before the judgement.
 *Figure 8.4 — Domain ⑤. Each card compares the 95% CI with the 95% prediction
 interval (PrI) and rates the additional imprecision the PrI introduces.*
 
-**Algorithm.** Count how many zone boundaries (±δ) the **CI** and the
-**prediction interval (PrI)** each cross, then take the difference:
+**Algorithm.** Count the lines of Domain ④ (no effect, and the important effect in
+the opposite direction) that the **CI** and the **prediction interval (PrI)** each
+cross, then take the difference:
 
 - **PrI crossings − CI crossings = 0** → **No concerns**;
 - **= 1** → **Some concerns**;
 - **= 2** → **Major concerns**.
+
+When the whole CI lies inside the range of equivalence, the PrI is compared with
+the two ends of that range (−δ and +δ) instead. This, too, is the rule of the
+official application (`Heterogeneity/Nodes.purs`).
 
 Under a **common-effect model** (τ² = 0) the rating is **No concerns**, since
 there is no additional heterogeneity to reflect.
@@ -177,6 +201,10 @@ for each comparison:
   interaction test is used: **p > 0.10 → No concerns; 0.05 < p ≤ 0.10 → Some
   concerns; p ≤ 0.05 → Major concerns**.
 - **Closed loops absent (the test cannot be computed)** — **Major concerns**.
+
+The SIDE p-value and the direct and indirect CIs come from the model of the
+analysis (random or common effect). The global test is the random-effects one for
+both models, as in the official application.
 
 Each row shows the test used and its p-value; the right panel shows the
 decision route and the NMA / direct / indirect confidence intervals before the
