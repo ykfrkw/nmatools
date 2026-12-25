@@ -31,13 +31,17 @@
   effect + stats::rnorm(length(effect), mean = 0, sd = sqrt(tau2))
 }
 
-#' Combinations and component pairs that no arm contains
+#' Combinations and pairs that no arm contains; dependence on aliased effects
 #'
-#' @return list(is_extrapolated = c(combo1, combo2), never_copresent_pairs)
+#' @param model "additive" or "ssvs" (only the latter has aliased interactions)
+#' @return list(is_extrapolated = c(combo1, combo2), never_copresent_pairs,
+#'   depends_on_aliased, aliased_terms)
 #' @noRd
-.combination_flags <- function(x, values1, values2) {
-  no_flags <- list(is_extrapolated = c(combo1 = NA, combo2 = NA),
-                   never_copresent_pairs = character(0))
+.combination_flags <- function(x, values1, values2, model = "additive") {
+  aliased <- if (model == "ssvs") .aliased_dependence(x, values1, values2) else
+    list(depends_on_aliased = FALSE, aliased_terms = character(0))
+  no_flags <- c(list(is_extrapolated = c(combo1 = NA, combo2 = NA),
+                     never_copresent_pairs = character(0)), aliased)
   if (is.null(x$prep)) return(no_flags)
   observed_presence <- .observed_combinations(x$prep)$values != 0
   is_observed <- function(values) {
@@ -50,15 +54,22 @@
   pair_indices <- unique(c(all.interactions(which(values1 != 0), x$n_components),
                            all.interactions(which(values2 != 0), x$n_components)))
   never_pairs <- pair_indices[!is_copresent[pair_indices]]
-  list(is_extrapolated = c(combo1 = !is_observed(values1), combo2 = !is_observed(values2)),
-       never_copresent_pairs = .interaction_pair_names(x$components)[never_pairs])
+  c(list(is_extrapolated = c(combo1 = !is_observed(values1), combo2 = !is_observed(values2)),
+         never_copresent_pairs = .interaction_pair_names(x$components)[never_pairs]), aliased)
 }
 
 .print_comparison_notes <- function(flags, core) {
   combo_labels <- list(combo1 = core$combo1_names, combo2 = core$combo2_names)
+  assumption <- if (core$model == "ssvs") "additivity plus the modelled interactions" else
+    "additivity"
   for (combo in names(which(flags$is_extrapolated))) {
-    cat(sprintf("  Note: [%s] is not observed in any arm: extrapolated under additivity.\n",
-                paste(combo_labels[[combo]], collapse = "+")))
+    cat(sprintf("  Note: [%s] is not observed in any arm: extrapolated under %s.\n",
+                paste(combo_labels[[combo]], collapse = "+"), assumption))
+  }
+  if (isTRUE(flags$depends_on_aliased)) {
+    cat("  Note: this comparison is NOT determined by the data alone. It contains effects that",
+        "are not\n  separately estimable; the SSVS prior decides how their sum is split:",
+        .shorten_list(flags$aliased_terms), "\n")
   }
   if (length(flags$never_copresent_pairs) > 0) {
     cat("  Note: component pairs never co-present in an arm:",

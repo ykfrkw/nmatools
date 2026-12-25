@@ -18,8 +18,8 @@ TRUE_BETA_CONT <- 0.3
 PROFICIENCY_CENTER <- 3
 SHORT_MCMC <- list(n.chains = 1, n.adapt = 500, n.burnin = 1000, n.iter = 3000)
 # Two-arm designs whose within-study contrasts (C; A + AB; B + C - A + BC;
-# B + AB) identify all three main effects and the A-B interaction (A-C and
-# B-C are aliased and fixed to 0 in SSVS fits).
+# B + AB) identify all three main effects; some effects are aliased with the
+# interactions in SSVS fits.
 SIM_DESIGNS <- list(c("A", "A+C"), c("B", "A+B"), c("A", "B+C"), c("A", "A+B"))
 SIM_COMPONENT_EFFECTS <- c(A = 0.2, B = 0.3, C = 0.4)
 TINY_MCMC  <- list(n.chains = 1, n.adapt = 100, n.burnin = 0, n.iter = 10)
@@ -107,7 +107,8 @@ simulate_identifiable_network <- function() {
 # runs fail the convergence thresholds, and the small networks have aliased
 # interactions (tested explicitly in
 # test-bcnma-identifiability.R). Any other warning still surfaces.
-EXPECTED_TEST_WARNINGS <- "Rhat|fixed to gamma = 0|convergence"
+IDENTIFIABILITY_WARNINGS <- "fixed to gamma = 0|not separately estimable"
+EXPECTED_TEST_WARNINGS   <- paste0("Rhat|convergence|has not converged|", IDENTIFIABILITY_WARNINGS)
 # Muffle only the MCMC-length warnings, so that a test can expect another one.
 muffle_mcmc_warnings <- function(expr) {
   withCallingHandlers(
@@ -123,7 +124,7 @@ muffle_mcmc_warnings_except_convergence <- function(expr) {
   withCallingHandlers(
     suppressMessages(expr),
     warning = function(w) {
-      if (grepl("fixed to gamma = 0", conditionMessage(w))) invokeRestart("muffleWarning")
+      if (grepl(IDENTIFIABILITY_WARNINGS, conditionMessage(w))) invokeRestart("muffleWarning")
     }
   )
 }

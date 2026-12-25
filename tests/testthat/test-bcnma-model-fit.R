@@ -29,6 +29,23 @@ test_that("per-arm residual deviance = node deviance + 2 x saturated log-lik", {
   expect_equal(arm_deviance$pD, c(0.5, 0.7))
 })
 
+test_that("a missing deviance module gives a warning and no DIC, not a lost fit", {
+  skip_if_not_installed("rjags")
+  local_mocked_bindings(.load_dic_module = function() stop("no module"))
+  expect_warning(dic <- .sample_dic(NULL, list(n.chains = 2, n.iter = 10, n.thin = 1), TRUE),
+                 "DIC and pD are not available: no module")
+  expect_null(dic)
+})
+
+test_that("the deviance module is loaded under its JAGS 4 or JAGS 5 name", {
+  skip_if_not_installed("rjags")
+  for (module in intersect(BCNMA_DIC_MODULES, rjags::list.modules())) {
+    rjags::unload.module(module, quiet = TRUE)
+  }
+  .load_dic_module()
+  expect_true(any(BCNMA_DIC_MODULES %in% rjags::list.modules()))
+})
+
 test_that("fits monitor resdev and report pD and DIC with two chains", {
   skip_if_not_installed("rjags")
   skip_if_not_installed("MCMCvis")

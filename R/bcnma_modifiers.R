@@ -17,7 +17,8 @@
 BCNMA_MODIFIER_TYPES   <- c("continuous", "ordinal")
 BCNMA_MONOTONE_OPTIONS <- c("none", "increasing", "decreasing")
 # beta ~ N(0, 1): per covariate SD (continuous, standardised internally) or
-# per ordinal step, on the log-OR / SMD scale.
+# per ordinal step, on the log-OR / SMD scale. For MD, this SD and the slab
+# and spike SDs below are multiplied by the median pooled SD.
 BCNMA_MODIFIER_PRIOR_SD <- 1
 # Spike-and-slab selection of modifiers (selection = "ssvs"): slab and spike
 # SD of beta on the code scale (per covariate SD / per ordinal step).
@@ -89,14 +90,17 @@ BCNMA_MODIFIER_INCLUSION_PROB <- 0.5
 
 #' Validate and fill defaults for the `modifiers` argument
 #'
+#' @param outcome_scale multiplier of the default prior SDs (.outcome_scale());
+#'   SDs given by the user are kept as they are
 #' @return list of normalised specs (possibly empty)
 #' @noRd
-.normalise_modifier_specs <- function(modifiers, data, components) {
+.normalise_modifier_specs <- function(modifiers, data, components, outcome_scale = 1) {
   if (is.null(modifiers) || length(modifiers) == 0) return(list())
   if (!is.list(modifiers)) stop("'modifiers' must be a list of modifier specifications.")
   # A single spec passed without the outer list is accepted for convenience
   if (!is.null(modifiers$column)) modifiers <- list(modifiers)
-  specs  <- lapply(modifiers, .normalise_one_modifier, data = data, components = components)
+  specs  <- lapply(modifiers, .normalise_one_modifier, data = data, components = components,
+                   outcome_scale = outcome_scale)
   labels <- vapply(specs, function(spec) spec$label, character(1))
   if (anyDuplicated(labels)) {
     stop("Modifier labels must be unique: ", paste(labels, collapse = ", "))
@@ -104,7 +108,7 @@ BCNMA_MODIFIER_INCLUSION_PROB <- 0.5
   specs
 }
 
-.normalise_one_modifier <- function(spec, data, components) {
+.normalise_one_modifier <- function(spec, data, components, outcome_scale) {
   if (!is.list(spec) || is.null(spec$column)) {
     stop("Each modifier must be a list with a 'column'.")
   }
@@ -122,8 +126,8 @@ BCNMA_MODIFIER_INCLUSION_PROB <- 0.5
   spec$label    <- if (is.null(spec$label)) spec$column else as.character(spec$label)
   spec$monotone <- if (is.null(spec$monotone)) "none" else
     match.arg(spec$monotone, BCNMA_MONOTONE_OPTIONS)
-  spec <- .normalise_modifier_selection(spec)
-  spec$prior_sd <- if (is.null(spec$prior_sd)) BCNMA_MODIFIER_PRIOR_SD else spec$prior_sd
+  spec <- .normalise_modifier_selection(spec, outcome_scale)
+  if (is.null(spec$prior_sd)) spec$prior_sd <- BCNMA_MODIFIER_PRIOR_SD * outcome_scale
   is_valid_prior_sd <- is.numeric(spec$prior_sd) && length(spec$prior_sd) == 1 &&
     spec$prior_sd > 0
   if (!is_valid_prior_sd) {
@@ -159,7 +163,7 @@ BCNMA_MODIFIER_INCLUSION_PROB <- 0.5
 #' between a spike N(0, spike_sd^2) and a slab N(0, slab_sd^2) for all its
 #' beta terms; the slab SD then replaces `prior_sd`.
 #' @noRd
-.normalise_modifier_selection <- function(spec) {
+.normalise_modifier_selection <- function(spec, outcome_scale) {
   spec$selection <- if (is.null(spec$selection)) "none" else
     match.arg(spec$selection, BCNMA_MODIFIER_SELECTIONS)
   if (spec$selection == "none") return(spec)
@@ -176,15 +180,16 @@ BCNMA_MODIFIER_INCLUSION_PROB <- 0.5
   }
   spec$inclusion_prob <- if (is.null(spec$inclusion_prob)) BCNMA_MODIFIER_INCLUSION_PROB else
     spec$inclusion_prob
-  spec$slab_sd  <- if (is.null(spec$slab_sd)) BCNMA_MODIFIER_SLAB_SD else spec$slab_sd
-  spec$spike_sd <- if (is.null(spec$spike_sd)) BCNMA_MODIFIER_SPIKE_SD else spec$spike_sd
+  if (is.null(spec$slab_sd)) spec$slab_sd <- BCNMA_MODIFIER_SLAB_SD * outcome_scale
+  if (is.null(spec$spike_sd)) spec$spike_sd <- BCNMA_MODIFIER_SPIKE_SD * outcome_scale
   is_valid <- is.numeric(spec$inclusion_prob) && length(spec$inclusion_prob) == 1 &&
     spec$inclusion_prob > 0 && spec$inclusion_prob < 1 &&
     is.numeric(spec$slab_sd) && is.numeric(spec$spike_sd) && spec$spike_sd > 0 &&
     spec$slab_sd > spec$spike_sd
   if (!is_valid) {
-    stop(sprintf("Modifier '%s': need 0 < inclusion_prob < 1 and 0 < spike_sd < slab_sd.",
-                 spec$label), call. = FALSE)
+    stop(sprintf(paste0("Modifier '%s': need 0 < inclusion_prob < 1 and 0 < spike_sd < ",
+                        "slab_sd (here %s and %s; MD defaults scale with the pooled SD)."),
+                 spec$label, format(spec$spike_sd), format(spec$slab_sd)), call. = FALSE)
   }
   spec$prior_sd <- spec$slab_sd
   spec

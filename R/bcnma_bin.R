@@ -26,9 +26,10 @@
 #'
 #' The additive model is always fitted too. Before fitting, the within-study
 #' contrasts are checked for identifiability: non-identifiable main effects
-#' are an error, and interactions that are not estimable or are aliased are
-#' fixed to zero (see `fit$identifiability`). Use [bcnma_model_code()] to
-#' print the exact JAGS code.
+#' are an error, interactions that are not estimable are fixed to zero, and
+#' interactions that are not separately estimable (aliased) stay in the SSVS
+#' model but are never reported as selected (see `fit$identifiability`). Use
+#' [bcnma_model_code()] to print the exact JAGS code.
 #'
 #' Requires the JAGS system library and the suggested packages rjags and
 #' MCMCvis; an informative error is raised when they are missing.
@@ -37,8 +38,12 @@
 #' @param studlab             unquoted column name for study identifier
 #' @param treat               unquoted column name for the treatment string
 #'   (components joined by `component_separator`)
-#' @param event               unquoted column name for event count (integer)
-#' @param n                   unquoted column name for arm sample size (integer)
+#' @param event               unquoted column name for event count. Counts that
+#'   are not whole numbers are rounded with a message; arms with a missing
+#'   count are dropped with a warning (the study too if fewer than two arms
+#'   remain)
+#' @param n                   unquoted column name for arm sample size (rounded
+#'   like `event`)
 #' @param components          character vector of component abbreviations;
 #'   their order defines `d[1]`, `d[2]`, ...
 #' @param component_separator character separating components in `treat`
@@ -59,7 +64,9 @@
 #' @param g                   numeric: slab variance / spike variance
 #'   (default 100)
 #' @param eta_prior_sd        numeric: SD of the half-normal prior on the spike
-#'   SD `eta` (default `1/sqrt(1000)`, i.e. precision 1000). The slab SD is
+#'   SD `eta`. `NULL` (default): `1/sqrt(1000)`, i.e. precision 1000 (for mean
+#'   differences multiplied by the median pooled SD, see [bcnma_cont()]). A
+#'   supplied value is used as it is, on the analysis scale. The slab SD is
 #'   `eta * sqrt(g)`; at the defaults its prior median is about 0.21 and its
 #'   97.5th percentile about 0.71 (log-OR). These defaults decide what counts
 #'   as a "large" interaction, so a sensitivity analysis over `eta_prior_sd`
@@ -73,7 +80,9 @@
 #'   a Turner category that matches your outcome and comparison type where
 #'   possible. Otherwise numeric `c(meanlog, precision)` (log-normal on
 #'   tau^2), `list(family = "lognormal_tau2", meanlog, precision)` or
-#'   `list(family = "half_normal_tau", sd)`.
+#'   `list(family = "half_normal_tau", sd)` or
+#'   `list(family = "log_t_tau2", location, scale, df)` (Student-t on
+#'   log(tau^2)).
 #' @param n.chains            integer: number of MCMC chains (default 3)
 #' @param n.adapt             integer: JAGS adaptation iterations (default 2000)
 #' @param n.burnin            integer: burn-in iterations after adaptation
@@ -109,7 +118,10 @@
 #' `levels` (required, lowest first) and `monotone` (`"none"`,
 #' `"increasing"`, `"decreasing"`); cumulative coding, so `beta_l` is the
 #' increment from level l to l+1. `NA` is allowed only in arms where the
-#' modified component is absent. The term `beta_q * (z[i,k,q] - z[i,1,q])` is
+#' modified component is absent. For mean differences (`sm = "MD"` in
+#' [bcnma_cont()]) the default `prior_sd`, `slab_sd` and `spike_sd` are
+#' multiplied by the median pooled SD; supplied values are used as they are, on
+#' the scale of the outcome. The term `beta_q * (z[i,k,q] - z[i,1,q])` is
 #' added to the consistency equation, so `d[k]` of a modified component is
 #' its effect at the center (continuous) or reference level (ordinal), and
 #' modifiers act on presence, not on the dose. Modifier effects are
@@ -146,7 +158,8 @@
 #'     by [place()])}
 #'   \item{interaction_inclusion_prob, interaction_effects}{named numeric:
 #'     `mean(Ind[m])` and `median(gamma[m])` per pair (0 when fixed)}
-#'   \item{identifiability}{design ranks and `interaction_status` per pair}
+#'   \item{identifiability}{design ranks, `interaction_status` per pair and
+#'     `alias_sets` (effects of which the data identify only sums)}
 #'   \item{model_code, model_settings}{exact JAGS code and the settings
 #'     (priors) that produced it}
 #'   \item{seed, inits, mcmc_settings}{reproducibility information}
@@ -204,7 +217,7 @@ bcnma_bin <- function(data,
                       active_components   = NULL,
                       inclusion_prob      = BCNMA_DEFAULT_INCLUSION_PROB,
                       g                   = BCNMA_DEFAULT_SLAB_RATIO,
-                      eta_prior_sd        = BCNMA_DEFAULT_ETA_PRIOR_SD,
+                      eta_prior_sd        = NULL,
                       tau_prior           = NULL,
                       n.chains            = 3,
                       n.adapt             = 2000,
@@ -226,12 +239,13 @@ bcnma_bin <- function(data,
   .validate_components(components)
   ssvs_pairs <- .candidate_interaction_pairs(interactions, active_components, components)
   component_values <- .validate_component_values(component_values, nrow(data), components)
-  modifier_specs   <- .normalise_modifier_specs(modifiers, data, components)
 
   if (!quiet) message("Preparing data...")
   prep <- .bcnma_bin_prepare_data(data, studlab_col, treat_col, event_col, n_col,
                                   components, component_separator, as.character(inactive))
   prep <- .apply_component_values(prep, component_values)
+  modifier_specs  <- .normalise_modifier_specs(modifiers, data, components,
+                                               outcome_scale = .outcome_scale(prep))
   identifiability <- .check_identifiability(prep, ssvs_pairs, interactions)
 
   options <- list(
@@ -241,7 +255,7 @@ bcnma_bin <- function(data,
     identifiability   = identifiability,
     inclusion_prob    = .resolve_inclusion_prob(inclusion_prob, lasso_prob),
     slab_ratio        = g,
-    eta_prior_sd      = eta_prior_sd,
+    eta_prior_sd      = .resolve_eta_prior_sd(eta_prior_sd, prep),
     tau_prior         = .tau_prior_spec(tau_prior, .default_tau_prior_bin()),
     effect_prior_sd   = BCNMA_EFFECT_PRIOR_SD_BIN,
     baseline_prior_sd = BCNMA_BASELINE_PRIOR_SD_BIN,

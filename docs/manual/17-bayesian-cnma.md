@@ -24,9 +24,10 @@ specific components.
 
 These functions were developed as the standalone package **bcnma**
 ([github.com/ykfrkw/bcnma](https://github.com/ykfrkw/bcnma)), which is now
-superseded by nmatools. Function names, arguments, and results are unchanged:
-existing scripts work after replacing `library(bcnma)` with
-`library(nmatools)`. The rest of nmatools (the frequentist `netmeta` pipeline,
+superseded by nmatools. Function names are unchanged, but some arguments,
+fields and **results** are not: read "Breaking changes / results change" in
+[NEWS.md](../../NEWS.md) before you replace `library(bcnma)` with
+`library(nmatools)` in an existing script. The rest of nmatools (the frequentist `netmeta` pipeline,
 the GUI, and the visualizations) is independent of this chapter.
 
 | Function | Outcome | Effect measure | Likelihood |
@@ -66,6 +67,20 @@ token in neither `components` nor `inactive` is an error (earlier versions
 silently ignored it). Arm 1 of each study (its first row in `data`) is the
 within-study comparator, and every study needs at least two arms (a study
 with a single row is an error).
+
+How the columns are read:
+
+- **Counts** (`event`, `n`) that are not whole numbers, for example imputed
+  ones, are rounded to the nearest integer, with a message naming the studies
+  (0.29 × 100 is 29, not 28).
+- **Factors and text** in a numeric column are read by their labels; a value
+  that is not a number (`"12*"`) is an error.
+- **Missing outcome** (event count or mean): the arm is dropped with a
+  warning and the other arms of the study are kept; a study left with fewer
+  than two arms is dropped. The first remaining arm becomes arm 1.
+- **Missing study id**, events above *n*, or *n* ≤ 0: an error.
+- The **same treatment twice in one study** is analysed as two randomised
+  arms, with a warning: combine duplicates and subgroups first.
 
 | study | treatment_component | r | n |
 |---|---|---|---|
@@ -151,10 +166,34 @@ the raw scale but centres each study's means on its arm 1 (an exact location
 shift that the study baseline absorbs), and scales the default priors by the
 median within-study pooled SD *s*: `d[k] ~ N(0, (10 s)^2)` and a half-normal
 prior on the SD tau with scale *s* (instead of the log-normal prior on tau²
-used for SMD and OR). Supply `tau_prior = list(family = "half_normal_tau",
+used for SMD and OR). The default priors of interactions (`eta_prior_sd`) and
+effect modifiers (`prior_sd`, `slab_sd`, `spike_sd`) are multiplied by *s* as
+well, so the results are the same whether the outcome is entered in minutes or
+in hours. Values that you supply yourself are used as they are, in the unit of
+the outcome. Supply `tau_prior = list(family = "half_normal_tau",
 sd = ...)` or `list(family = "lognormal_tau2", meanlog = ..., precision =
 ...)` to override it; the prior used is stored in
 `fit$model_settings$tau_prior`.
+
+> [!IMPORTANT]
+> **Heterogeneity prior for SMD: supply a published one.** The default,
+> log-normal(−1, 0.8²) on tau², is a package default and not a published
+> prior. Its median is tau² = 0.37 (tau = 0.61; 95% range of tau² 0.08 to
+> 1.8). Rhodes et al. (2015) report a predictive median of 0.03 (95% range
+> 0.0002 to 5.16) for a general setting and 0.058 for mental health outcomes
+> of non-pharmacological interventions. With few studies the default therefore
+> gives a larger tau and wider credible intervals than their priors.
+>
+> Their distributions are Student-t distributions with 5 df for log(tau²) and
+> can be entered as `tau_prior = list(family = "log_t_tau2", location = ...,
+> scale = ..., df = 5)`. Check the parameters against the online appendix
+> first, because the printed article is not consistent: for the general
+> setting, t(−3.44, 2.59², 5), the printed 95% range follows if 2.59 is a
+> standard deviation, but not if it is the scale of a t distribution with 5 df
+> (0.00004 to 25); and the entry for mental health outcomes of
+> non-pharmacological interventions has location −3.85 with a median of 0.058,
+> although exp(−3.85) = 0.021. For this reason nmatools does not offer these
+> priors by name yet.
 
 ### Interaction models
 
@@ -174,9 +213,19 @@ mixture, not a lasso penalty. The fitted object stores the SSVS results as
 `N(0, g eta^2)` in the slab, with `eta ~ half-normal(eta_prior_sd)`. At the
 defaults (`eta_prior_sd = 1/sqrt(1000)`, `g = 100`) the prior slab SD
 `eta * sqrt(g)` has median about 0.21 and 97.5th percentile about 0.71 on
-the log-OR (or SMD) scale. These values decide what counts as a "large"
+the log-OR (or SMD) scale, and the same in units of the median pooled SD for
+MD. These values decide what counts as a "large"
 interaction: report a sensitivity analysis over `eta_prior_sd` and `g`.
 `print()` shows the posterior slab SD.
+
+In the JAGS code `eta` is the product `eta_prior_sd * sqrt(eta_radius2) *
+eta_direction` with `eta_radius2 ~ dchisqr(3)` and `eta_direction ~ dunif(0,
+1)`. This is the same half-normal prior (the length of a three-dimensional
+standard normal vector times the cosine of its angle to one axis), written so
+that the sampler can move `eta` both when the data say little and when they
+say much about the interactions. With the direct form, `eta ~ dnorm(0, ...)
+T(0,)`, JAGS 5 got trapped near `eta = 0` in networks with many component
+pairs, and the SSVS results were then those of the additive model.
 
 The additive model is always fitted as well, so `print(fit)` shows the
 additive and the SSVS estimates side by side.
@@ -192,15 +241,28 @@ pairwise interactions — and its rank is computed by QR decomposition:
   would be identified by the prior alone). Merge components that always occur
   together.
 - An **interaction** whose components never occur together in an arm, or
-  whose co-presence never varies within a study, is *not estimable*; one that
-  is a linear combination of the main effects and earlier interactions
-  (place() order) is *not separately estimable (aliased)*. Both are fixed to
-  `gamma = 0`, left out of the SSVS model, never listed as selected, and
-  summarised in one warning. The full classification is in
-  `fit$identifiability$interaction_status`.
+  whose co-presence never varies within a study, is *not estimable*. It is
+  fixed to `gamma = 0` and left out of the SSVS model.
+- An interaction is *estimable* only if removing its column lowers the rank of
+  the design. Otherwise it is *not separately estimable (aliased)*: the data
+  identify only a sum of its effect and others. If A, B, C and A+B+C are
+  observed but no pair, for example, the A-B, A-C and B-C interactions cannot
+  be told apart. All members of such an **alias set** stay in the SSVS model,
+  where the prior spreads the joint effect over them, so the result does not
+  depend on the order of `components`. They are never listed as selected,
+  whatever their inclusion probability.
+
+`fit$identifiability` holds the full classification: `interaction_status` (one
+row per pair, with the number of its alias set), `main_status` (main effects
+can be aliased with interactions) and `alias_sets`. Warnings summarise both
+groups.
 
 For the CBT-I example (17 components, 136 pairs) the design has rank 121 of
-153: 4 pairs are never co-present and 28 are aliased.
+153: 4 pairs are never co-present, 71 are estimable and 61 are aliased.
+Keeping the aliased pairs shows the uncertainty honestly: full CBT-I
+(se+sd+cr+th+sr+sc) vs nothing has an OR of 4.7 [1.2; 17]. Fixing 28 of them
+to 0, a choice that depends on the order of `components`, would give
+4.5 [1.5; 12].
 
 ### Key arguments
 
@@ -210,9 +272,9 @@ For the CBT-I example (17 components, 136 pairs) the design has rank 121 of
 | `inactive` | `NULL` | Tokens of `treat` that are not components. |
 | `active_components` | `NULL` | Required for `"ssvs_informative"`. |
 | `inclusion_prob` | `0.5` | Prior probability that an interaction is in the slab. |
-| `eta_prior_sd` | `1/sqrt(1000)` | SD of the half-normal prior on the spike SD `eta`. |
+| `eta_prior_sd` | `NULL`: `1/sqrt(1000)` (for MD × median pooled SD) | SD of the half-normal prior on the spike SD `eta`. |
 | `g` | `100` | Spike-slab variance ratio (slab variance = `g` × spike variance). |
-| `tau_prior` | `NULL`: log-normal `c(-1.67, 1/1.472^2)` on τ² (binary), `c(-1.0, 1/0.8^2)` on τ² (SMD), half-normal on τ with SD = median pooled SD (MD) | Prior on the between-study heterogeneity; log-normal priors are on the **variance** τ² (JAGS node `tau2`) and `tau = sqrt(tau2)` is reported as the SD. The binary and SMD defaults are package defaults labelled *not from a (verified) published category*: prefer a published, outcome-specific prior (Turner et al. 2015 for log-OR; Rhodes et al. 2015 for SMD). |
+| `tau_prior` | `NULL`: log-normal `c(-1.67, 1/1.472^2)` on τ² (binary), `c(-1.0, 1/0.8^2)` on τ² (SMD), half-normal on τ with SD = median pooled SD (MD) | Prior on the between-study heterogeneity; log-normal priors are on the **variance** τ² (JAGS node `tau2`) and `tau = sqrt(tau2)` is reported as the SD. The binary and SMD defaults are package defaults labelled *not from a (verified) published category*: prefer a published, outcome-specific prior (Turner et al. 2015 for log-OR; Rhodes et al. 2015 for SMD, see the box above). Families: `"lognormal_tau2"`, `"half_normal_tau"`, `"log_t_tau2"`. |
 | `n.chains`, `n.adapt`, `n.burnin`, `n.iter`, `n.thin` | `3`, `2000`, `5000`, `20000`, `1` | MCMC settings (4 chains are advisable for SSVS models). |
 | `seed` | `NULL` | Random seed for reproducibility. |
 | `component_values` | `NULL` | Optional component values (doses); see below. |
@@ -231,8 +293,13 @@ summarise_interactions(fit)      # data frame of all pairs, sorted by |gamma|
 
 **Convergence.** For each model, `print()` reports the largest Rhat and the
 smallest effective sample size (n.eff) over the parameter groups `d`,
-`gamma`, `tau2`, `beta` and `eta` (`fit$convergence`), and the fit warns when
-Rhat > 1.05 or n.eff < 400. Rhat needs at least two chains. The posterior
+`gamma`, `tau2`, `beta`, `eta` and the inclusion indicators `Ind` / `IndM`
+(`fit$convergence`), and the fit warns when Rhat > 1.05 or n.eff < 400. When
+`eta`, `gamma` or `Ind` miss these thresholds, `print()` shows a warning
+**instead of** the table of selected interactions, and `selected` in
+`summarise_interactions()` is `NA`: run longer chains before you interpret
+anything from the SSVS model. The table of selected modifiers is headed by the
+same warning. Rhat needs at least two chains. The posterior
 inclusion probabilities of `summarise_interactions()` come with their Monte
 Carlo standard error (`inclusion_prob_mcse` = sqrt(p(1 − p) / n.eff)).
 
@@ -288,6 +355,12 @@ the data contains** is "extrapolated under additivity" (`$is_extrapolated`),
 and component pairs that **never occur together in an arm** are listed
 (`$never_copresent_pairs`). Such comparisons rest entirely on the additivity
 assumption (and, for the SSVS model, on the interaction prior).
+
+For the SSVS model a third note says when the comparison is **not determined
+by the data alone** (`$depends_on_aliased`, `$aliased_terms`): it contains
+effects that are not separately estimable, and the prior decides how their sum
+is split. In the example above, A+B vs nothing is such a comparison; A+B+C vs
+nothing is not, because that combination was observed.
 
 The full posterior draws are returned in `$effect_samples`; the raw samples
 are in `fit$samps_additive` and `fit$samps_ssvs` (columns `d[k]`, `ORd[k]`,
@@ -365,6 +438,7 @@ modifiers = list(
        type       = "continuous",
        center     = 3,                  # default: mean over arms with the component
        prior_sd   = 1,                  # beta ~ N(0, prior_sd^2) per covariate SD; default 1
+                                        # (MD: 1 x median pooled SD)
        label      = "prof"),            # name in outputs and in `at` (default: column)
   list(column     = "therapist_level",
        components = "th",
@@ -384,7 +458,10 @@ Continuous covariates are **standardised internally**: *s* is the SD of the
 covariate over the arms where the component is present, so the default prior
 `beta ~ N(0, 1)` means "a change of about one log-OR (or one SMD) per covariate
 SD is plausible but large", whatever the covariate's unit. Ordinal increments
-also get `N(0, 1)` by default. `monotone = "increasing"` gives every ordinal
+also get `N(0, 1)` by default. For mean differences (`sm = "MD"`) the default SD
+is 1 × the median pooled SD of the outcome, so a change of one outcome SD per
+covariate SD; a `prior_sd` that you supply is taken in the unit of the outcome.
+`monotone = "increasing"` gives every ordinal
 increment a half-normal prior (`"decreasing"` the mirror image). `NA` in the
 covariate is allowed only in arms where the modified component is absent.
 
@@ -409,10 +486,12 @@ list(column = "therapist_level", components = "th", type = "ordinal",
      spike_sd       = 0.01)   # beta ~ N(0, 0.01^2): "practically no modification"
 ```
 
-In JAGS, `IndM[g] ~ dbern(inclusion_prob)` and every beta of the group has
-precision `IndM[g] / slab_sd^2 + (1 - IndM[g]) / spike_sd^2` (see
-`bcnma_model_code()`). `slab_sd` and `spike_sd` are on the code scale: log-OR
-(or SMD / MD) **per covariate SD** for continuous modifiers (standardised
+In JAGS, `IndM[g] ~ dbern(inclusion_prob)` and every beta of the group is
+`IndM[g] * beta_slab + (1 - IndM[g]) * beta_spike`, with separate nodes for the
+slab and the spike value (see `bcnma_model_code()`), so that the indicator can
+switch even when it is shared by several ordinal steps. For MD the defaults of
+`slab_sd` and `spike_sd` are multiplied by the median pooled SD. Both
+are on the code scale: log-OR (or SMD / MD) **per covariate SD** for continuous modifiers (standardised
 internally) and **per level step** for ordinal ones. `fit$modifier_selection`
 and `print()` give the posterior probability that a modification is present,
 its Monte Carlo SE and the Bayes factor (posterior odds / prior odds; reported
@@ -533,7 +612,7 @@ modifiers) with its source; `summary(fit)` prints it.
 | **Transitivity of component effects** | A component has the same effect whatever it is added to and whatever the control (waitlist, placebo, usual care), i.e. effect modifiers are balanced across comparisons. | Compare study characteristics across comparisons; use `inactive` and components (e.g. `w`) to represent control types explicitly; explore suspected modifiers with `modifiers` (between-study, observational). |
 | **Identifiability** | Every component has a within-study contrast; interactions are estimable only where combinations vary within studies. | Automatic check before fitting (`fit$identifiability`); `component_coverage(fit)`. |
 | **Prior sensitivity** | Results do not hinge on the default priors. | Refit with other `tau_prior` (e.g. a Turner / Rhodes category for the outcome), `eta_prior_sd`, `g`, `inclusion_prob` and modifier `prior_sd`; report the defaults from `fit$priors`. |
-| **Convergence** | The MCMC output represents the posterior. | `fit$convergence` (Rhat ≤ 1.05, n.eff ≥ 400 for d, gamma, tau2, beta, eta), at least two chains; MCSE of inclusion probabilities. |
+| **Convergence** | The MCMC output represents the posterior. | `fit$convergence` (Rhat ≤ 1.05, n.eff ≥ 400 for d, gamma, tau2, beta, eta, Ind, IndM), at least two chains; MCSE of inclusion probabilities. |
 
 ## Reporting checklist
 
@@ -565,6 +644,9 @@ CINeMA domains. Report the model code (`bcnma_model_code()`), the priors
 - Rhodes KM, Turner RM, Higgins JPT. Predictive distributions were developed
   for the extent of heterogeneity in meta-analyses of continuous outcome data.
   *J Clin Epidemiol*. 2015;68(1):52–60.
+  https://doi.org/10.1016/j.jclinepi.2014.08.012
+- Carlin BP, Chib S. Bayesian model choice via Markov chain Monte Carlo
+  methods. *J R Stat Soc B*. 1995;57(3):473–484.
 - George EI, McCulloch RE. Variable selection via Gibbs sampling. *J Am Stat
   Assoc*. 1993;88(423):881–889.
 

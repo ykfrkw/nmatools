@@ -16,9 +16,9 @@ synthetic_summary <- data.frame(
 
 test_that("worst Rhat and n.eff are reported per parameter group", {
   convergence <- .convergence_by_group(synthetic_summary)
-  expect_equal(convergence$group, c("d", "tau2"))
-  expect_equal(convergence$max_rhat, c(1.08, 1.01))
-  expect_equal(convergence$min_n_eff, c(900, 350))
+  expect_equal(convergence$group, c("d", "tau2", "Ind"))
+  expect_equal(convergence$max_rhat, c(1.08, 1.01, NA))   # constant indicators have no Rhat
+  expect_equal(convergence$min_n_eff, c(900, 350, 4000))
   expect_warning(.warn_convergence(convergence, "Additive"),
                  "Rhat > 1.05 for d; n.eff < 400 for tau2")
   expect_output(.print_convergence(convergence), "max Rhat 1.080, min n.eff 350")

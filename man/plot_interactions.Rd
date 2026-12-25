@@ -20,6 +20,8 @@ ggplot object (invisible)
 \description{
 Scatter plot of median gamma (x-axis) vs. mean P(Ind = 1) (y-axis) for all
 pairwise interactions, labelling the top interactions by |gamma|.
-Interactions fixed to 0 (not modelled, not estimable or aliased) appear at
-(0, 0) and are never "selected".
+Interactions fixed to 0 (not modelled or not estimable) appear at (0, 0).
+They and the interactions that are not separately estimable (aliased) are
+never "selected". When the SSVS model has not converged no interaction is
+marked as selected and the subtitle says so.
 }

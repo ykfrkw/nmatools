@@ -40,7 +40,11 @@ effect (common heterogeneity across contrasts); its draws use R's RNG
 seeded with \code{x$seed} (the global RNG state is restored). A combination
 that no arm of the data contains is flagged "extrapolated under
 additivity", and pairs of its components that never occur together in an
-arm are listed: such comparisons rest on the additivity assumption.}
+arm are listed: such comparisons rest on the additivity assumption.
+With the SSVS model, a comparison that contains effects which are not
+separately estimable (aliased, see \code{fit$identifiability$alias_sets}) and
+that the data therefore do not determine is flagged too: the SSVS prior
+decides how the joint effect is split, whatever the order of \code{components}.}
 
 \item{combo1}{combination A: character vector of component names,
 integer indices (value 1 each), or a named numeric vector (names =
@@ -77,6 +81,10 @@ distribution for a new study (NULL when tau2 was not sampled)}
 no arm}
 \item{never_copresent_pairs}{character: component pairs in either
 combination that never occur together in an arm}
+\item{depends_on_aliased}{logical: the SSVS comparison depends on how the
+prior splits aliased effects (always FALSE for the additive model)}
+\item{aliased_terms}{character: the aliased main effects and interactions
+in such a comparison}
 \item{combo1}{character: combination A component names}
 \item{combo2}{character: combination B component names (or "baseline")}
 \item{model}{character: model used}

@@ -69,10 +69,20 @@
 }
 
 #' Print the selection table with the slab-sensitivity note
+#'
+#' @param selection   data.frame from .summarise_modifier_selection() or NULL
+#' @param convergence data.frame from .convergence_by_group() or NULL; a
+#'   warning heads the table when beta or the indicators have not converged
 #' @noRd
-.print_modifier_selection <- function(selection) {
+.print_modifier_selection <- function(selection, convergence = NULL) {
   if (is.null(selection)) return(invisible(NULL))
   cat("\n  Effect-modifier selection (SSVS; one indicator per modifier x component)\n")
+  problems <- .convergence_problems(convergence, BCNMA_MODIFIER_SELECTION_GROUPS)
+  if (length(problems) > 0) {
+    cat("  WARNING: NOT converged (", paste(problems, collapse = "; "),
+        "); P(present) and the Bayes factor\n  below are unreliable. Increase n.iter / ",
+        "n.burnin and refit.\n", sep = "")
+  }
   cat(sprintf("  %-28s  %7s  %18s  %12s\n", "Modifier:component", "prior P",
               "P(present) [MCSE]", "Bayes factor"))
   for (row in seq_len(nrow(selection))) {

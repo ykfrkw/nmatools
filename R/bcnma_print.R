@@ -96,7 +96,7 @@ summary.bcnma_cont <- function(object, digits = 3, ...) .summary_bcnma(object, d
   cat(strrep("-", BCNMA_RULE_WIDTH), "\n", sep = "")
   .print_effect_table(x[[paste0("summary_", model)]], x$components, x$sm, digits)
   .print_modifier_table(x$modifier_effects[[model]], digits, x$sm)
-  .print_modifier_selection(x$modifier_selection[[model]])
+  .print_modifier_selection(x$modifier_selection[[model]], x$convergence[[model]])
   .print_convergence(x$convergence[[model]])
   .print_model_fit(x$model_fit, model)
   cat("\n")
@@ -153,11 +153,20 @@ summary.bcnma_cont <- function(object, digits = 3, ...) .summary_bcnma(object, d
 
 .print_selected_interactions <- function(x) {
   .print_identifiability_note(x)
+  problems <- .convergence_problems(x$convergence$ssvs, BCNMA_SELECTION_GROUPS)
+  if (length(problems) > 0) {
+    cat("WARNING: the SSVS model has NOT converged (", paste(problems, collapse = "; "), ").\n",
+        "  Selected interactions are not shown: the inclusion probabilities, the interaction\n",
+        "  effects and all SSVS estimates above are unreliable. Increase n.iter / n.burnin and\n",
+        "  refit. summarise_interactions() returns the raw numbers.\n", sep = "")
+    return(invisible(NULL))
+  }
   interaction_table <- summarise_interactions(x, threshold = BCNMA_SELECTION_THRESHOLD)
   selected <- utils::head(interaction_table[interaction_table$selected, ],
                           BCNMA_TOP_INTERACTIONS)
-  cat(sprintf("Interactions with inclusion prob >= %s: %d / %d\n",
-              BCNMA_SELECTION_THRESHOLD, sum(interaction_table$selected), x$Ninter))
+  n_estimable <- sum(interaction_table$status == BCNMA_INTERACTION_STATUS[["estimable"]])
+  cat(sprintf("Separately estimable interactions with inclusion prob >= %s: %d / %d\n",
+              BCNMA_SELECTION_THRESHOLD, sum(interaction_table$selected), n_estimable))
   if (nrow(selected) == 0) return(invisible(NULL))
   is_binary <- x$sm == "OR"
   effect_label <- if (is_binary) "median OR" else paste0("median ", x$sm)

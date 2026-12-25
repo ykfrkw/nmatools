@@ -106,7 +106,9 @@
 #' * `NULL`: the outcome-specific default `default_prior`;
 #' * numeric `c(meanlog, precision)`: log-normal prior on tau^2;
 #' * `list(family = "lognormal_tau2", meanlog, precision)`: the same;
-#' * `list(family = "half_normal_tau", sd)`: half-normal prior on tau.
+#' * `list(family = "half_normal_tau", sd)`: half-normal prior on tau;
+#' * `list(family = "log_t_tau2", location, scale, df)`: Student-t prior on
+#'   log(tau^2), the form of the distributions of Rhodes et al. (2015).
 #'
 #' @param tau_prior     user value (see above)
 #' @param default_prior spec list used when `tau_prior` is NULL
@@ -120,7 +122,12 @@
   }
   if (!is.list(tau_prior) || !isTRUE(tau_prior$family %in% BCNMA_TAU_PRIOR_FAMILIES)) {
     stop("'tau_prior' must be NULL, c(meanlog, precision), or a list with family ",
-         "\"lognormal_tau2\" (meanlog, precision) or \"half_normal_tau\" (sd).")
+         "\"lognormal_tau2\" (meanlog, precision), \"half_normal_tau\" (sd) or ",
+         "\"log_t_tau2\" (location, scale, df).")
+  }
+  if (tau_prior$family == "log_t_tau2") {
+    return(.log_t_tau2_prior(tau_prior$location, tau_prior$scale, tau_prior$df,
+                             source = "user-supplied"))
   }
   if (tau_prior$family == "half_normal_tau") {
     return(.half_normal_tau_prior(tau_prior$sd, source = "user-supplied"))
@@ -147,6 +154,22 @@
   if (!is_valid) stop("A half-normal tau prior needs one sd > 0.")
   list(family = "half_normal_tau", sd = prior_sd, source = source,
        label = sprintf("half-normal(SD %s) on tau [%s]", .format_number(prior_sd), source))
+}
+
+#' Student-t prior on log(tau^2) as a spec list
+#'
+#' @param location,scale,df location, scale (not SD, not precision) and degrees
+#'   of freedom
+#' @noRd
+.log_t_tau2_prior <- function(location, scale, df, source) {
+  is_one_number <- function(value) is.numeric(value) && length(value) == 1 && is.finite(value)
+  is_valid <- is_one_number(location) && is_one_number(scale) && is_one_number(df) &&
+    scale > 0 && df > 0
+  if (!is_valid) stop("A log-t tau2 prior needs one location, one scale > 0 and one df > 0.")
+  list(family = "log_t_tau2", location = location, scale = scale, df = df, source = source,
+       label = sprintf("Student-t(location %s, scale %s, df %s) on log(tau2) [%s]",
+                       .format_number(location), .format_number(scale), .format_number(df),
+                       source))
 }
 
 #' MCMC settings with reproducible per-chain RNG initial values

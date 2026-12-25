@@ -50,6 +50,10 @@
 #' that no arm of the data contains is flagged "extrapolated under
 #' additivity", and pairs of its components that never occur together in an
 #' arm are listed: such comparisons rest on the additivity assumption.
+#' With the SSVS model, a comparison that contains effects which are not
+#' separately estimable (aliased, see `fit$identifiability$alias_sets`) and
+#' that the data therefore do not determine is flagged too: the SSVS prior
+#' decides how the joint effect is split, whatever the order of `components`.
 #'
 #' @return named list (invisible):
 #' \describe{
@@ -60,6 +64,10 @@
 #'     no arm}
 #'   \item{never_copresent_pairs}{character: component pairs in either
 #'     combination that never occur together in an arm}
+#'   \item{depends_on_aliased}{logical: the SSVS comparison depends on how the
+#'     prior splits aliased effects (always FALSE for the additive model)}
+#'   \item{aliased_terms}{character: the aliased main effects and interactions
+#'     in such a comparison}
 #'   \item{combo1}{character: combination A component names}
 #'   \item{combo2}{character: combination B component names (or "baseline")}
 #'   \item{model}{character: model used}
@@ -220,7 +228,7 @@ compare_combinations.bcnma_cont <- function(x,
     cat(sprintf("  Predictive interval (new study): [%.3f; %.3f]\n",
                 prediction_quantiles[1], prediction_quantiles[length(probs)]))
   }
-  flags <- .combination_flags(x, core$values1, core$values2)
+  flags <- .combination_flags(x, core$values1, core$values2, core$model)
   .print_comparison_notes(flags, core)
   list(
     estimate              = stats::quantile(effect, probs),
@@ -232,6 +240,8 @@ compare_combinations.bcnma_cont <- function(x,
     modifier_codes        = core$modifier_codes,
     is_extrapolated       = flags$is_extrapolated,
     never_copresent_pairs = flags$never_copresent_pairs,
+    depends_on_aliased    = flags$depends_on_aliased,
+    aliased_terms         = flags$aliased_terms,
     effect_samples        = effect,
     prediction_samples    = prediction
   )

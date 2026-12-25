@@ -94,7 +94,9 @@
   model_code <- .build_jags_model_code(model, model_settings)
   jags_data  <- .build_jags_data(prep, model, options$modifier_design, options$ssvs_pairs)
   monitored  <- .monitored_nodes(model, prep$likelihood, options$modifier_design)
-  posterior  <- .bcnma_run_jags(model_code, jags_data, monitored, options$mcmc, options$quiet)
+  mcmc       <- options$mcmc
+  if (model == "ssvs") mcmc$inits <- .add_eta_inits(mcmc$inits)
+  posterior  <- .bcnma_run_jags(model_code, jags_data, monitored, mcmc, options$quiet)
   if (model == "ssvs") posterior <- .rename_interaction_nodes(posterior, options$ssvs_pairs)
   posterior$convergence <- .convergence_by_group(posterior$summary)
   posterior$arm_deviance <- .arm_residual_deviance(posterior$dic, prep)
