@@ -37,6 +37,7 @@ Imports:
     netmeta,
     writexl,
     magick,
+    pdftools,
     grDevices,
     utils,
     ggplot2,

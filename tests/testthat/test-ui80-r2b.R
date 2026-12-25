@@ -35,6 +35,9 @@ test_that("the delta box is one line with a help holding the explanation", {
 })
 
 test_that("the shortcut list names the number keys", {
+  # The review screen draws every domain screen, so it needs all modules of the app.
+  withr::local_dir(app_dir)
+  suppressPackageStartupMessages(source("app.R", local = TRUE, encoding = "UTF-8"))
   html <- as.character(build_review_ui("m"))
   expect_match(html, "1–3 (1–4 for Confidence) choose a judgement", fixed = TRUE)
 })
