@@ -25,10 +25,12 @@
 #'   CINeMA-derived colours.
 #'
 #' @details
-#' Colours are applied in the order \code{x$trts} \emph{excluding}
-#' \code{reference.group}, which is the default row order used by
-#' \code{forest.netmeta()}.  If you also supply \code{sortvar} via \code{...},
-#' ensure the resulting row order matches the CINeMA colour vector.
+#' Colours are matched to the rows by treatment name, in the order in which
+#' \code{forest.netmeta()} draws them. This holds for \code{sortvar} (give
+#' names such as \code{"-Pscore"} in quotes) and for networks fitted with
+#' \code{netmeta(seq = )}. To find that order the plot is drawn once on a null
+#' device. A vector you supply yourself, e.g. \code{col.square}, is used as is
+#' and must be in the plotted order.
 #'
 #' The function sets three arguments derived from CINeMA ratings (unless
 #' already provided by the user):
@@ -66,19 +68,27 @@ color_forest <- function(x,
   # ---- 2. Parse CINeMA data ----
   cinema_df <- parse_cinema(cinema)
 
-  # ---- 3. Build per-treatment colour vector ----
-  # forest.netmeta() plots treatments in x$trts order, excluding the reference.
-  ref       <- reference.group
-  trts_plot <- x$trts[x$trts != ref]
+  # ---- 3. Build per-row colour vector ----
+  # Rows are matched by treatment name in the order forest.netmeta() draws
+  # them, which depends on sortvar and on netmeta(seq = ).
+  ref  <- reference.group
+  dots <- list(...)
+  # SUCRA is simulated anew in every call; fix the order once.
+  if (is.character(dots$sortvar) && length(dots$sortvar) == 1L &&
+      tolower(dots$sortvar) %in% c("sucra", "-sucra")) {
+    all_rows <- .forest_rows(
+      x, ref, utils::modifyList(dots, list(drop.reference.group = FALSE)))
+    dots$sortvar <- all_rows$treat[seq_along(x$trts)]
+  }
+  rows <- .forest_rows(x, ref, dots)
 
-  col_sq <- vapply(trts_plot, function(trt) {
-    rating <- get_cinema_rating(trt, ref, cinema_df)
+  col_sq <- vapply(seq_len(nrow(rows)), function(i) {
+    rating <- get_cinema_rating(rows$treat[i], rows$reference[i], cinema_df)
     entry  <- cinema_to_color(rating, palette)
     if (is.null(entry)) col_no_cinema else entry$bg
-  }, character(1L), USE.NAMES = FALSE)
+  }, character(1L))
 
   # ---- 4. Merge with user-supplied arguments (user wins) ----
-  dots <- list(...)
   if (!"col.square"       %in% names(dots)) dots$col.square       <- col_sq
   if (!"col.square.lines" %in% names(dots)) dots$col.square.lines <- col_sq
   if (!"col.study"        %in% names(dots)) dots$col.study        <- col_sq
@@ -86,4 +96,45 @@ color_forest <- function(x,
   # ---- 5. Dispatch to forest.netmeta() ----
   call_args <- c(list(x = x, reference.group = ref), dots)
   invisible(do.call(meta::forest, call_args))
+}
+
+
+# ---------------------------------------------------------------------------
+# Internal helper
+# ---------------------------------------------------------------------------
+
+#' Rows of forest.netmeta() in the order they are drawn
+#'
+#' \code{forest.netmeta()} returns its plotted data, so the call is made once on
+#' a null device instead of repeating its sorting rules here.
+#'
+#' @param x A \code{netmeta} object.
+#' @param ref Reference treatment(s).
+#' @param dots Named list of further arguments for \code{forest()}.
+#' @return A data frame with columns \code{treat} and \code{reference}, one row
+#'   per plotted row.
+#' @noRd
+.forest_rows <- function(x, ref, dots) {
+  prev_dev <- grDevices::dev.cur()
+  grDevices::pdf(NULL)
+  null_dev <- grDevices::dev.cur()
+  on.exit({
+    if (null_dev %in% grDevices::dev.list()) grDevices::dev.off(null_dev)
+    if (prev_dev %in% grDevices::dev.list()) grDevices::dev.set(prev_dev)
+  }, add = TRUE)
+
+  dots$file <- NULL
+  res <- suppressWarnings(
+    do.call(meta::forest, c(list(x = x, reference.group = ref), dots))
+  )
+  # Default row order, for netmeta versions that do not return the data
+  if (is.null(res$treat)) {
+    trts <- if (!is.null(x$seq)) x$seq else x$trts
+    return(data.frame(treat = setdiff(trts, ref), reference = ref[1L]))
+  }
+  data.frame(
+    treat     = as.character(res$treat),
+    reference = rep(ref, each = nrow(res) / length(ref)),
+    stringsAsFactors = FALSE
+  )
 }
