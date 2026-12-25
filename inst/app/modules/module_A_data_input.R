@@ -1191,7 +1191,8 @@ convert_continuous <- function(df, sm) {
   result <- pw %>%
     rename(t1 = treat1, t2 = treat2, y = TE, se = seTE) %>%
     mutate(n = n1 + n2) %>%
-    select(studlab, t1, t2, y, se, n, n1, n2)
+    # Arm data go to netmeta() too (see _network_fit.R).
+    select(studlab, t1, t2, y, se, n, n1, n2, mean1, mean2, sd1, sd2)
 
   rob_map <- df %>%
     group_by(studlab) %>% slice(1) %>% ungroup() %>%
@@ -1248,8 +1249,9 @@ convert_binary <- function(df, sm) {
 
   result <- pw %>%
     rename(t1 = treat1, t2 = treat2, y = TE, se = seTE) %>%
-    mutate(n = n1 + n2) %>%
-    select(studlab, t1, t2, y, se, n, n1, n2)
+    mutate(n = n1 + n2, incr = incr1) %>%
+    # Arm data go to netmeta() too (see _network_fit.R).
+    select(studlab, t1, t2, y, se, n, n1, n2, event1, event2, incr)
 
   rob_map <- df %>%
     group_by(studlab) %>% slice(1) %>% ungroup() %>%
