@@ -28,6 +28,9 @@
       sign, and the covariate of a multi-arm study uses the adjusted variances, as the official
       application does.
     - Participants of a multi-arm study are counted once in "Total N" and the network graph.
+* `pdftools` is now installed with the package. Without it, PDF figures were neither trimmed nor
+  sized to their content, and tall forest plots were not split into A4 pages (only a warning
+  was shown).
 * The {netmetaviz} CSV of the `cinema()` app gives each comparison its own reason for the
   confidence rating. The reason of the first comparison was written in every row, or no reason
   at all when the first comparison had none. Ratings were right; Word and Excel were not affected.

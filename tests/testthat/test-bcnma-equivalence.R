@@ -18,6 +18,8 @@
 
 BACKWARD_COMPAT <- readRDS(test_path("fixtures", "bcnma_backward_compat.rds"))
 MAX_MODEL_CODE_LINES  <- 60
+# exp() differs in the last bit (about 1e-16) between operating systems.
+ARITHMETIC_TOLERANCE  <- 1e-12
 NETMETA_TOLERANCE     <- 0.1   # log-OR; MCMC error + prior on tau2
 
 test_that("prepared binary data equal bcnma 0.1.0", {
@@ -55,8 +57,10 @@ test_that("compare_combinations reproduces bcnma 0.1.0 arithmetic on fixed draws
         fit, BACKWARD_COMPAT$compare_combos[[case$combo]],
         BACKWARD_COMPAT$compare_against[[case$against]], model = new_model))
       old_result <- old_results[[case_index]]
-      expect_identical(new_result$effect_samples, old_result$effect_samples)
-      expect_identical(new_result$estimate, old_result$estimate)
+      expect_equal(new_result$effect_samples, old_result$effect_samples,
+                   tolerance = ARITHMETIC_TOLERANCE)
+      expect_equal(new_result$estimate, old_result$estimate,
+                   tolerance = ARITHMETIC_TOLERANCE)
     }
   }
 })

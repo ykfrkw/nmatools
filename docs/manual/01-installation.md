@@ -14,15 +14,15 @@ using the bundled sample data.
   a set of one-stop wrappers around it. A recent `netmeta` is required because
   the pipeline relies on the modern `common =` / `random =` argument names
   rather than the deprecated `fixed =`.
-- **Supporting R packages.** `meta`, `dplyr`, `writexl`, `magick`, `purrr`,
-  `tibble`, and `metafor` are installed automatically as dependencies.
-- **System dependency for `magick`.** Output PDFs are automatically trimmed of
-  surrounding whitespace through the `magick` package, which depends on the
-  ImageMagick system library. On most platforms the R package installer pulls a
-  bundled ImageMagick, but on some Linux distributions you may need to install
-  the system `libmagick` development headers first (for example
-  `libmagick++-dev` on Debian/Ubuntu). If `magick` is unavailable, trimming can
-  be disabled per call with `trim = FALSE`.
+- **Supporting R packages.** `meta`, `dplyr`, `writexl`, `magick`, `pdftools`,
+  `purrr`, `tibble`, and `metafor` are installed automatically as dependencies.
+- **System dependencies for `magick` and `pdftools`.** Output PDFs are trimmed,
+  sized and split into pages through these two packages, which depend on the
+  ImageMagick and poppler system libraries. On most platforms the R package
+  installer pulls bundled copies, but on some Linux distributions you may need
+  to install the development headers first (for example `libmagick++-dev` and
+  `libpoppler-cpp-dev` on Debian/Ubuntu). Without `pdftools` the figures are
+  saved untrimmed on one page, with a warning.
 
 ## Install from GitHub
 
