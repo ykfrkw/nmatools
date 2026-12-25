@@ -1,5 +1,44 @@
 # nmatools 0.3.0 (development)
 
+* **Frequentist NMA, corrected results.** Some `netmetawrap()`, `run_nma_batch()` and
+  `build_w2i_netmeta()` results change. Analyses to run again:
+  - *Binary outcome with a zero cell, inverse variance* (the default unless the rare-event
+    workflow is active): the continuity correction is now 0.5 instead of 0.001, which gave
+    studies with a zero cell almost no weight. A warning names the studies, and
+    `zero_cells_*.txt` and `zero_cell_comparison_*.xlsx` add a Mantel-Haenszel comparison.
+    Nothing changes without zero cells. To reproduce old numbers:
+    `netmeta_args = list(incr = 0.001)`.
+  - *`run_nma_batch()` with both a shared and a per-outcome `data`*: the per-outcome `data` now
+    replaces the shared one. The columns were mixed, which could double the sample size.
+    Old numbers cannot be reproduced and should be discarded.
+  - *Rare-event workflow with `sm = "RR"`*: the primary result was an odds ratio. Now
+    `rare_events = "auto"` keeps the inverse-variance analysis and warns, and `"always"` stops
+    with an error. To reproduce old numbers: `sm = "OR"`. The sensitivity table has an `sm`
+    column, and one plot heading never covers two effect measures.
+  - *Several rows with the same study and treatment*: rows with missing data are dropped before
+    pooling, with a warning, so they no longer remove a complete arm. Pooled arms are named in
+    a warning. Factor columns are converted by label (they became level numbers), and text
+    that is not a number is an error.
+  - *P-scores computed from a saved binary inverse-variance object* (`netrank(readRDS(...))`,
+    `color_league()` / `kilim()` with `sort_by = "pscore"`): with the default
+    `small.values = "undesirable"` the ranking was reversed, because the object did not keep
+    the direction. Estimates were right. To rank an old file correctly:
+    `netmeta::netrank(x, small.values = "undesirable")`.
+  - *Forest plot order for continuous outcomes with `small.values = "undesirable"`*: the worst
+    treatment was on top; now the best one is, as for every other outcome.
+  - *Model names in figures*: Mantel-Haenszel and other common-effect analyses were labelled
+    "(Random Effects Model)", and their netpairwise forest had no pooled estimates. Both now
+    follow the fitted model.
+  - *`build_w2i_netmeta()`*: the REML tau^2 ignored the covariances within multi-arm trials and
+    depended on the reference treatment. For `"remission_lt"` it is now 0.1021 for every
+    reference (0.0753 before with Pharmacotherapy), and CBT-I vs Pharmacotherapy is OR 1.99
+    [1.15; 3.44] (1.95 [1.15; 3.28] before), the same as `netmetawrap()`. The other three
+    outcomes are unchanged.
+  - *Automatic switch to Mantel-Haenszel*: the rule is unchanged, but its exact conditions are
+    now documented (one zero arm is enough when the event rate is below 5%). The random-effects
+    inverse-variance result is saved as well (`sensitivity_iv_re_*`), and treatments or studies
+    that Mantel-Haenszel cannot use are listed in the saved text files.
+  - Documentation: `sm = "SMD"` is Cohen's d, not Hedges' g; the league table layout is described.
 * Fourth UI round (owner feedback): the CINeMA judgement rule for within-study bias
   and indirectness is confirmed first, in the right panel; suggested judgements
   show the same coloured badge as confirmed ones; Low is yellow everywhere (one
