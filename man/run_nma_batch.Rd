@@ -50,9 +50,12 @@ very same argument names as \code{\link[=netmetawrap]{netmetawrap()}}, so a batc
 single \code{\link[=netmetawrap]{netmetawrap()}} call plus a list of what differs per outcome.
 }
 \details{
-Arguments are merged with \code{\link[utils:modifyList]{utils::modifyList()}} in this order (lowest to
-highest precedence):
+Arguments are merged in this order (lowest to highest precedence):
 \code{.default_args} < \code{...} < the per-outcome entry in \code{params_list}.
+A value with higher precedence replaces the lower one as a whole; in
+particular a per-outcome \code{data} replaces the shared \code{data}. Only the
+forwarded argument lists (\code{netmeta_args}, \code{forest_args}, \code{netpairwise_args},
+\code{netsplit_args}) are merged element by element with \code{\link[utils:modifyList]{utils::modifyList()}}.
 
 All column name arguments (\code{studlab}, \code{treat}, \code{n}, \code{event}, \code{mean_col},
 \code{sd_col}) must be \strong{quoted strings} here, e.g. \code{studlab = "id"}, because
