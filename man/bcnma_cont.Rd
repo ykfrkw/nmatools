@@ -21,7 +21,7 @@ bcnma_cont(
   active_components = NULL,
   inclusion_prob = BCNMA_DEFAULT_INCLUSION_PROB,
   g = BCNMA_DEFAULT_SLAB_RATIO,
-  eta_prior_sd = BCNMA_DEFAULT_ETA_PRIOR_SD,
+  eta_prior_sd = NULL,
   tau_prior = NULL,
   n.chains = 3,
   n.adapt = 2000,
@@ -43,11 +43,14 @@ bcnma_cont(
 \item{treat}{unquoted column name for the treatment string
 (components joined by \code{component_separator})}
 
-\item{mean}{unquoted column name for arm mean}
+\item{mean}{unquoted column name for arm mean. Arms with a
+missing mean are dropped with a warning (the study too if fewer than two
+arms remain); arm 1 of a study is its first remaining row}
 
 \item{sd}{unquoted column name for arm standard deviation}
 
-\item{n}{unquoted column name for arm sample size (integer)}
+\item{n}{unquoted column name for arm sample size (rounded
+like \code{event})}
 
 \item{components}{character vector of component abbreviations;
 their order defines \code{d[1]}, \code{d[2]}, ...}
@@ -67,7 +70,9 @@ such tokens is the reference (all components absent). Any token of
 \code{"MD"}, each study's means are centred on its arm 1 (an exact location
 shift absorbed by the study baseline) and the default priors scale with
 the median within-study pooled SD s: \verb{d[k] ~ N(0, (10 s)^2)} and a
-half-normal prior on tau with SD s.}
+half-normal prior on tau with SD s; the default interaction
+(\code{eta_prior_sd}) and modifier (\code{prior_sd}, \code{slab_sd}, \code{spike_sd}) priors
+are multiplied by s too.}
 
 \item{pooled_sd}{character: how to compute the within-study SD for
 standardisation when \code{sm = "SMD"}. \code{"within"} (default) pools all arms
@@ -93,18 +98,24 @@ interaction is in the slab (default 0.5)}
 (default 100)}
 
 \item{eta_prior_sd}{numeric: SD of the half-normal prior on the
-spike SD \code{eta} (default \code{1/sqrt(1000)}); see \code{\link[=bcnma_bin]{bcnma_bin()}}. The implied
-slab SD (median about 0.21, 97.5th percentile about 0.71 at the
-defaults) is on the SMD scale, or on the MD scale for \code{sm = "MD"}, where
-it should be rescaled to the outcome.}
+spike SD \code{eta}; see \code{\link[=bcnma_bin]{bcnma_bin()}}. \code{NULL} (default): \code{1/sqrt(1000)} for
+\code{sm = "SMD"}, and \code{s/sqrt(1000)} for \code{sm = "MD"} with s the median
+within-study pooled SD, so that results do not depend on the unit of the
+outcome. The implied slab SD (median about 0.21, 97.5th percentile about
+0.71) is then in units of the outcome SD for both. A supplied value is used
+as it is, on the SMD or raw MD scale.}
 
 \item{tau_prior}{heterogeneity prior. \code{NULL} (default) uses the
-outcome default: for \code{sm = "SMD"} a log-normal prior \code{c(meanlog = -1.0, precision = 1/0.8^2)} on the variance tau^2 (a package default, not from
-a published category; prefer an outcome-specific published prior, e.g.
-Rhodes et al. 2015); for \code{sm = "MD"} a half-normal prior on the SD tau
-whose SD equals the median within-study pooled SD. Otherwise numeric
-\code{c(meanlog, precision)} (log-normal on tau^2), \code{list(family = "lognormal_tau2", meanlog, precision)} or \code{list(family = "half_normal_tau", sd)}. The prior used is stored in
-\code{fit$model_settings$tau_prior}.}
+outcome default: for \code{sm = "SMD"} a log-normal prior \code{c(meanlog = -1.0, precision = 1/0.8^2)} on the variance tau^2; for \code{sm = "MD"} a half-normal
+prior on the SD tau whose SD equals the median within-study pooled SD. The
+SMD default is a package default, not a published prior, and expects much
+more heterogeneity than published SMD meta-analyses show: its prior median
+of tau^2 is 0.37 (tau 0.61), against 0.03 for a general setting in Rhodes et
+al. (2015). With few studies this widens the credible intervals: supply a
+published prior for your outcome and comparison type. Otherwise numeric
+\code{c(meanlog, precision)} (log-normal on tau^2), \code{list(family = "lognormal_tau2", meanlog, precision)}, \code{list(family = "half_normal_tau", sd)} or \code{list(family = "log_t_tau2", location, scale, df)} (Student-t on
+log(tau^2), the form of Rhodes et al.; \code{scale} is the t scale, not its SD).
+The prior used is stored in \code{fit$model_settings$tau_prior}.}
 
 \item{n.chains}{integer: number of MCMC chains (default 3)}
 

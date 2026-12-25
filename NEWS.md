@@ -54,7 +54,13 @@
 * Spike-and-slab selection of effect modifiers (modifier `selection =
   "ssvs"`, `inclusion_prob`, `slab_sd`, `spike_sd`): one indicator per
   modifier x component, with P(modification present), MCSE and Bayes factor
-  in `fit$modifier_selection`.
+  in `fit$modifier_selection`. Slab and spike values are separate nodes, so
+  that an indicator shared by several ordinal steps can switch.
+* `tau_prior = list(family = "log_t_tau2", location, scale, df)`: Student-t
+  prior on log(tau^2). The manual explains why a published prior should
+  replace the wide SMD default.
+* DIC and pD work with JAGS 5 (module "diag"); if they cannot be computed the
+  fit gives a warning and keeps the posterior.
 * `modifier_equivalence(fit, label, margin)`: region-of-practical-equivalence
   summary of an effect modifier (difference between the highest and lowest
   modifier value vs a pre-specified margin, with a verdict).
@@ -65,11 +71,18 @@
 Results of fits made with bcnma or earlier development versions of
 nmatools 0.3.0 will not be reproduced exactly:
 
-* **tau -> tau2.** The log-normal heterogeneity prior is now (correctly)
-  placed on the variance: the JAGS node is `tau2` and `tau = sqrt(tau2)`.
-  Before, the same prior was put on the SD, so tau was larger a priori.
-  Both are monitored and printed. `tau_prior` defaults to `NULL` (outcome
-  default) and also accepts list specifications.
+* **tau -> tau2 (label only).** The log-normal heterogeneity prior always was
+  on the variance tau^2, and it has not changed; only the label was wrong.
+  What bcnma and earlier versions printed and stored as `tau` is **tau^2**:
+  take its square root to get the between-study SD, there is no need to refit.
+  The JAGS node is now called `tau2`, and `tau = sqrt(tau2)` is monitored and
+  printed too. `tau_prior` defaults to `NULL` (outcome default) and also
+  accepts list specifications.
+* **Exactly two components: the interaction was ignored.** With two components
+  there is one interaction, whose samples were named `gamma` instead of
+  `gamma[1]` and therefore not found: `compare_combinations()` and the
+  interaction summaries used 0. Refit SSVS ("lasso") models with two
+  components.
 * **seed is now reproducible.** `seed` sets the JAGS RNG of every chain
   (`.RNG.seed = seed + chain`); `set.seed()` had no effect on JAGS, so old
   seeded runs will not match (and were not reproducible).
@@ -78,6 +91,20 @@ nmatools 0.3.0 will not be reproduced exactly:
   outcomes measured on a large scale (e.g. minutes of sleep). MD means are
   now centred on arm 1 and the d / u / tau priors scale with the median
   pooled SD (tau: half-normal).
+* **MD interactions and modifiers: default priors scale with the outcome.** The
+  defaults of `eta_prior_sd` (now `NULL`) and of the modifier `prior_sd`,
+  `slab_sd` and `spike_sd` are multiplied by the median pooled SD for
+  `sm = "MD"`. On the raw scale they shrank interactions of an outcome in
+  minutes to 0. Results no longer depend on the unit of the outcome. Supplied
+  values are used as they are.
+* **SSVS results change with JAGS 5 (and with many pairs in general).** The
+  sampler of the spike SD `eta` got trapped near 0 under JAGS 5 when there
+  were many component pairs (from about 20), so that all interactions were
+  reported as 0 with an inclusion probability of about 0.5, and credible
+  intervals were too narrow. The model is now written in an equivalent form
+  that mixes well; the prior is unchanged. **Refit SSVS models that were
+  fitted with JAGS 5.** Models fitted with JAGS 4 and additive models are not
+  affected.
 * **SMD is now Hedges' g** (small-sample correction J), and a missing or
   non-positive SD (or n) is an error instead of a warning with SD = 1.
 * **SSVS renames:** `interactions = "lasso"` / `"lasso_informative"` ->
@@ -87,9 +114,23 @@ nmatools 0.3.0 will not be reproduced exactly:
   `summary_ssvs`, `samps_ssvs`, `modifier_effects$ssvs`; `model = "lasso"`
   in `print()` / `forest()` / `compare_combinations()` -> `"ssvs"`.
 * **Non-estimable interactions are fixed to 0.** Interactions never
-  co-present, with zero within-study contrast, or aliased are left out of the
-  SSVS model (previously they were sampled from their prior) and never
-  reported as selected; non-identifiable main effects are an error.
+  co-present or with zero within-study contrast are left out of the SSVS model
+  (previously they were sampled from their prior); non-identifiable main
+  effects are an error.
+* **Aliased interactions are labelled.** Interactions of which the data
+  identify only sums stay in the SSVS model, as before, but are listed as "not
+  separately estimable (aliased)", with their alias sets, and never as
+  selected. `compare_combinations()` says when a result depends on how the
+  prior splits them. Nothing depends on the order of `components`.
+* **No selection without convergence.** When `eta`, `gamma` or `Ind` miss the
+  convergence thresholds, `print()` shows a warning instead of the selected
+  interactions and `summarise_interactions()` sets `selected` to `NA`.
+* **Counts are rounded, not truncated**, with a message naming the studies
+  (0.29 * 100 was read as 28 events). Factor and text columns are read by
+  their labels (a factor was read as its level codes); text that is not a
+  number, a missing study id and events > n are errors. Arms with a missing
+  outcome are dropped with a warning, keeping the other arms of the study;
+  the same treatment twice in a study gives a warning.
 * **New modifier defaults:** continuous modifiers are standardised
   internally and `beta ~ N(0, 1)` per covariate SD (ordinal increments
   N(0, 1)); the old default was `prior_sd = 10` on the raw code scale.

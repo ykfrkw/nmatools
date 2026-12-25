@@ -16,8 +16,11 @@ label (default 0.5)}
 }
 \value{
 data.frame sorted by |median_gamma| descending, with the Monte
-Carlo standard error of each inclusion probability and the
-identifiability status of each pair
+Carlo standard error of each inclusion probability, the
+identifiability \code{status} of each pair and, for aliased pairs, the number of
+their set in \code{fit$identifiability$alias_sets}. Only separately estimable
+pairs can be \code{selected}; \code{selected} is \code{NA}, with a warning, when \code{eta},
+\code{gamma} or the inclusion indicators have not converged
 }
 \description{
 Summarise interaction results from a bcnma object

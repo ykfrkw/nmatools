@@ -18,7 +18,7 @@ bcnma_bin(
   active_components = NULL,
   inclusion_prob = BCNMA_DEFAULT_INCLUSION_PROB,
   g = BCNMA_DEFAULT_SLAB_RATIO,
-  eta_prior_sd = BCNMA_DEFAULT_ETA_PRIOR_SD,
+  eta_prior_sd = NULL,
   tau_prior = NULL,
   n.chains = 3,
   n.adapt = 2000,
@@ -40,9 +40,11 @@ bcnma_bin(
 \item{treat}{unquoted column name for the treatment string
 (components joined by \code{component_separator})}
 
-\item{event}{unquoted column name for event count (integer)}
+\item{event}{unquoted column name for event count. Counts that are not whole
+numbers are rounded with a message; arms with a missing count are dropped
+with a warning (the study too if fewer than two arms remain)}
 
-\item{n}{unquoted column name for arm sample size (integer)}
+\item{n}{unquoted column name for arm sample size (rounded like \code{event})}
 
 \item{components}{character vector of component abbreviations;
 their order defines \code{d[1]}, \code{d[2]}, ...}
@@ -72,7 +74,9 @@ interaction is in the slab (default 0.5)}
 (default 100)}
 
 \item{eta_prior_sd}{numeric: SD of the half-normal prior on the spike
-SD \code{eta} (default \code{1/sqrt(1000)}, i.e. precision 1000). The slab SD is
+SD \code{eta}. \code{NULL} (default): \code{1/sqrt(1000)}, i.e. precision 1000 (for mean
+differences multiplied by the median pooled SD, see \code{\link[=bcnma_cont]{bcnma_cont()}}). A
+supplied value is used as it is, on the analysis scale. The slab SD is
 \code{eta * sqrt(g)}; at the defaults its prior median is about 0.21 and its
 97.5th percentile about 0.71 (log-OR). These defaults decide what counts
 as a "large" interaction, so a sensitivity analysis over \code{eta_prior_sd}
@@ -87,7 +91,9 @@ labelled "not from a verified published category" in the output; choose
 a Turner category that matches your outcome and comparison type where
 possible. Otherwise numeric \code{c(meanlog, precision)} (log-normal on
 tau^2), \code{list(family = "lognormal_tau2", meanlog, precision)} or
-\code{list(family = "half_normal_tau", sd)}.}
+\code{list(family = "half_normal_tau", sd)} or
+\code{list(family = "log_t_tau2", location, scale, df)} (Student-t on
+log(tau^2)).}
 
 \item{n.chains}{integer: number of MCMC chains (default 3)}
 
@@ -133,7 +139,8 @@ the number of studies and of component pairs}
 by \code{\link[=place]{place()}})}
 \item{interaction_inclusion_prob, interaction_effects}{named numeric:
 \code{mean(Ind[m])} and \code{median(gamma[m])} per pair (0 when fixed)}
-\item{identifiability}{design ranks and \code{interaction_status} per pair}
+\item{identifiability}{design ranks, \code{interaction_status} per pair and
+\code{alias_sets} (effects of which the data identify only sums)}
 \item{model_code, model_settings}{exact JAGS code and the settings
 (priors) that produced it}
 \item{seed, inits, mcmc_settings}{reproducibility information}
@@ -158,8 +165,9 @@ prior inclusion probability \code{inclusion_prob};
 \details{
 The additive model is always fitted too. Before fitting, the within-study
 contrasts are checked for identifiability: non-identifiable main effects
-are an error, and interactions that are not estimable or are aliased are
-fixed to zero (see \code{fit$identifiability}). Use \code{\link[=bcnma_model_code]{bcnma_model_code()}} to
+are an error, interactions that are not estimable are fixed to zero, and
+interactions that are not separately estimable (aliased) stay in the SSVS
+model but are never reported as selected (see \code{fit$identifiability}). Use \code{\link[=bcnma_model_code]{bcnma_model_code()}} to
 print the exact JAGS code.
 
 Requires the JAGS system library and the suggested packages rjags and
@@ -177,7 +185,10 @@ covariate SD and reported both per SD and per original unit. Ordinal:
 \code{levels} (required, lowest first) and \code{monotone} (\code{"none"},
 \code{"increasing"}, \code{"decreasing"}); cumulative coding, so \code{beta_l} is the
 increment from level l to l+1. \code{NA} is allowed only in arms where the
-modified component is absent. The term \code{beta_q * (z[i,k,q] - z[i,1,q])} is
+modified component is absent. For mean differences (\code{sm = "MD"} in
+\code{\link[=bcnma_cont]{bcnma_cont()}}) the default \code{prior_sd}, \code{slab_sd} and \code{spike_sd} are
+multiplied by the median pooled SD; supplied values are used as they are, on
+the scale of the outcome. The term \code{beta_q * (z[i,k,q] - z[i,1,q])} is
 added to the consistency equation, so \code{d[k]} of a modified component is
 its effect at the center (continuous) or reference level (ordinal), and
 modifiers act on presence, not on the dose. Modifier effects are
