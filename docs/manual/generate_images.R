@@ -624,6 +624,18 @@ vitruvian(outcomes = vit_outcomes_plain, reference = "Pharmacotherapy",
 vitruvian(outcomes = vit_outcomes_grouped, reference = "Pharmacotherapy",
           digits = 1, ncol = 3,
           file = file.path(img_dir, "vitruvian_grouped.png"))
+# Coloured by confidence. Invented ratings except long-term remission.
+make_demo_ratings <- function(cbti, combination) {
+  data.frame(Comparison = c("CBT-I:Pharmacotherapy", "Combination:Pharmacotherapy"),
+             `Confidence rating` = c(cbti, combination), check.names = FALSE)
+}
+vit_reports <- list(w2i_cinema_path(), make_demo_ratings("High", "Low"),
+                    make_demo_ratings("High", "Very low"), make_demo_ratings("Low", "Very low"))
+vit_outcomes_rated <- Map(function(oc, report) c(oc, list(cinema = report)),
+                          vit_outcomes_grouped, vit_reports)
+vitruvian(outcomes = vit_outcomes_rated, reference = "Pharmacotherapy",
+          palette = "pastel", digits = 1, ncol = 3,
+          file = file.path(img_dir, "vitruvian_confidence.png"))
 message("  [png]      vitruvian_*.png")
 
 # ---- 5g. Evidence frameworks: min_context() / part_context() ------------------

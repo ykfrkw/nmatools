@@ -6,7 +6,8 @@
 #'   (event rate for binary outcomes, mean difference for continuous).
 #'   Bar colour encodes the p-value vs the reference treatment using a
 #'   continuous diverging gradient (deep green = beneficial, white =
-#'   non-significant, deep red = harmful). The reference treatment is shown
+#'   non-significant, deep red = harmful), or the CINeMA confidence rating
+#'   (see \code{palette}). The reference treatment is shown
 #'   in a uniform grey-blue. A semi-transparent reference-rate area is
 #'   overlaid on all non-reference charts to aid visual comparison.
 #'
@@ -44,6 +45,11 @@
 #'       for OR/RR/HR or raw scale for MD/SMD. A numeric vector \code{c(lo, hi)}.
 #'       When the point estimate falls within this interval, the bar is shown in
 #'       steel blue. Overrides the top-level \code{trivial_range}.
+#'     \item \code{cinema}: CINeMA report of this outcome: a path to the CSV
+#'       exported by \code{\link{cinema}()} or the CINeMA web application, or a
+#'       data frame with columns \code{"Comparison"} and
+#'       \code{"Confidence rating"}. Needed only to colour by confidence rating
+#'       (see \code{palette}).
 #'   }
 #' @param trivial_range Default trivial range applied to every outcome that does
 #'   not specify its own \code{trivial_range}. Numeric vector \code{c(lo, hi)}.
@@ -73,7 +79,12 @@
 #' @param palette Colour scheme for the bars. One of \code{"GrYlRd"}
 #'   (default; green / yellow / red continuous gradient over the signed
 #'   p-value) or \code{"GrRd"} (green / white / red continuous gradient).
-#' @param show_legend Logical. Attach a p-value colour legend to the right of
+#'   \code{"pastel"}, \code{"classic"} or \code{"colorblind"} colour the bars by
+#'   the CINeMA confidence rating versus the reference instead (same colours as
+#'   \code{\link{color_league}()}); every outcome then needs \code{cinema}, and
+#'   comparisons without a rating are grey. These colours say nothing about the
+#'   direction of the effect, and \code{trivial_range} is not used.
+#' @param show_legend Logical. Attach a colour legend to the right of
 #'   the plot? Requires the \pkg{patchwork} package. Default \code{TRUE}.
 #' @param file Output file path. \code{NULL} returns the ggplot object.
 #'   Supported extensions: \code{".pdf"}, \code{".png"}, \code{".svg"}.
@@ -120,6 +131,11 @@ vitruvian <- function(outcomes,
     common <- fixed
   }
 
+  valid_palettes <- c("GrYlRd", "GrRd", .CINEMA_PALETTES)
+  if (!palette %in% valid_palettes)
+    stop("`palette` must be one of: ", paste(valid_palettes, collapse = ", "))
+  is_cinema <- palette %in% .CINEMA_PALETTES
+
   outcomes <- lapply(outcomes, function(oc) {
     if (is.character(oc$x)) oc$x <- readRDS(oc$x)
     oc
@@ -156,6 +172,10 @@ vitruvian <- function(outcomes,
 
     te_mat   <- .nm_mat(nx, "TE",   common)
     pval_mat <- .nm_mat(nx, "pval", common)
+
+    ratings <- if (is_cinema) .outcome_ratings(oc, treatments, ref) else
+      rep(NA_character_, length(treatments))
+    names(ratings) <- treatments
 
     is_binary <- nx$sm %in% c("OR", "RR", "RD")
     is_or     <- nx$sm == "OR"
@@ -243,6 +263,7 @@ vitruvian <- function(outcomes,
         val_unit  = val_unit,
         signed_pv = signed_pv,
         trivial   = trivial,
+        rating    = ratings[[trt]],
         is_ref    = is_ref,
         stringsAsFactors = FALSE
       )
@@ -252,12 +273,13 @@ vitruvian <- function(outcomes,
   plot_df <- do.call(rbind, rows)
 
   # ---- 4. Assign fill colours ----
-  plot_df$fill_color <- ifelse(
-    plot_df$is_ref,
-    ref_color,
+  bar_color <- if (is_cinema) {
+    .rating_colors(plot_df$rating, palette)$bg
+  } else {
     pval_to_color_gradient(plot_df$signed_pv, trivial = plot_df$trivial,
                            palette = palette)
-  )
+  }
+  plot_df$fill_color <- ifelse(plot_df$is_ref, ref_color, bar_color)
 
   # ---- 5. Factor ordering ----
   plot_df$outcome     <- factor(plot_df$outcome, levels = outcome_names)
@@ -449,7 +471,7 @@ vitruvian <- function(outcomes,
       fill = ref_color, alpha = ref_alpha,
       width = 1.0, colour = NA
     ) +
-    # ---- Main bars: coloured by p-value ----
+    # ---- Main bars: coloured by p-value or confidence rating ----
     ggplot2::geom_col(
       ggplot2::aes(fill = I(fill_color)),
       width = 1.0, colour = "white", linewidth = 0.25
@@ -552,9 +574,10 @@ vitruvian <- function(outcomes,
       plot.margin        = ggplot2::unit(c(0.5, 0.5, 0.5, 0.5), "cm")
     )
 
-  # ---- 8. Attach p-value colour legend ----
+  # ---- 8. Attach colour legend ----
   if (show_legend && requireNamespace("patchwork", quietly = TRUE)) {
-    leg <- pval_legend_ggplot(base_size = 7, palette = palette)
+    leg <- if (is_cinema) .rating_legend_ggplot(base_size = 7, palette = palette) else
+      pval_legend_ggplot(base_size = 7, palette = palette)
     p <- patchwork::wrap_plots(p, leg,
                                widths = c(width - legend_w, legend_w),
                                nrow = 1)

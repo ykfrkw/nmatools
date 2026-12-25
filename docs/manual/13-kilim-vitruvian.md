@@ -44,6 +44,7 @@ Each element of `outcomes` is a list with these fields:
 | `digits` | decimal places (default 2) |
 | `label` | column header text (`\n` inserts a line break) |
 | `trivial_range` | optional per-outcome trivial range; overrides the top-level value |
+| `cinema` | CINeMA report of the outcome (CSV path or data frame); only to color by confidence, see [13.3](#133-coloring-by-cinema-confidence) |
 
 ```r
 kilim(
@@ -240,6 +241,41 @@ vitruvian(
 object (and, in an interactive session, renders a fixed-size PNG to the RStudio
 Viewer so that resizing the window does not reflow the layout). Set `file` to a
 path ending in `.png`, `.pdf`, or `.svg` to write to disk.
+
+## 13.3 Coloring by CINeMA confidence
+
+Both functions can color by the **CINeMA confidence rating** of each comparison
+with the reference instead of the p-value. Give every outcome its own report in
+`cinema` and choose one of the CINeMA palettes (`"pastel"`, `"classic"`,
+`"colorblind"`; the same colors as [`color_league()`](11-league-tables.md)):
+
+```r
+my_outcomes <- list(
+  list(x = net_lt, name = "remission_lt", label = "Remission",
+       reference = "Pharmacotherapy", small_values = "undesirable", cer = 0.28,
+       cinema = "cinema_remission.csv"),
+  list(x = net_dlt, name = "dropout_lt", label = "Dropout",
+       reference = "Pharmacotherapy", small_values = "desirable", cer = 0.39,
+       cinema = "cinema_dropout.csv")
+)
+kilim(my_outcomes, palette = "pastel", file = "kilim_confidence.xlsx")
+vitruvian(my_outcomes, reference = "Pharmacotherapy", palette = "pastel",
+          file = "vitruvian_confidence.png")
+```
+
+![Vitruvian charts colored by confidence](images/vitruvian_confidence.png)
+
+*Illustration only: apart from long-term remission, the ratings in this figure
+are invented.*
+
+The CSV is the one the [`cinema()` app](10-gui-report-export.md) exports, one per
+outcome (assess the outcomes one at a time), or the report of the CINeMA web
+application. Treatment names must match those of the `netmeta` object; a
+comparison without a rating is drawn in gray, with a warning.
+
+The color shows how far the estimate can be trusted, **not** whether the effect
+is beneficial or significant. Read it with the numbers, or show the p-value
+version next to it.
 
 ---
 
