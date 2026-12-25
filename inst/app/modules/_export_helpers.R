@@ -653,3 +653,26 @@ write_missing_logs <- function(stage, log, files) {
   }
   added
 }
+
+# ----------------------------------------------------------------------------
+# build_netmetaviz_table: one row per comparison in the {netmetaviz} layout.
+# The reason is the one given for the confidence rating of that comparison.
+# ----------------------------------------------------------------------------
+build_netmetaviz_table <- function(merged) {
+  reasons <- merged$downgrade_reason
+  if (is.null(reasons)) reasons <- rep("", nrow(merged))
+  data.frame(
+    Comparison                  = gsub(" vs ", ":", merged$comparison),
+    `Number of studies`         = merged$n_studies,
+    `Within-study bias`         = merged$within_study_bias,
+    `Reporting bias`            = merged$reporting_bias,
+    Indirectness                = merged$indirectness,
+    Imprecision                 = merged$imprecision,
+    Heterogeneity               = merged$heterogeneity,
+    Incoherence                 = merged$incoherence,
+    `Confidence rating`         = ifelse(nzchar(merged$confidence), merged$confidence,
+                                         merged$suggested_confidence),
+    `Reason(s) for downgrading` = reasons,
+    stringsAsFactors = FALSE, check.names = FALSE
+  )
+}

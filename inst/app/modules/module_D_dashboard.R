@@ -211,25 +211,7 @@ moduleD_server <- function(id, cinema_module, robmen_module,
       merged <- cinema_merged()
       req(!is.null(merged))
 
-      data.frame(
-        Comparison                    = gsub(" vs ", ":", merged$comparison),
-        `Number of studies`           = merged$n_studies,
-        `Within-study bias`           = merged$within_study_bias,
-        `Reporting bias`              = merged$reporting_bias,
-        Indirectness                  = merged$indirectness,
-        Imprecision                   = merged$imprecision,
-        Heterogeneity                 = merged$heterogeneity,
-        Incoherence                   = merged$incoherence,
-        `Confidence rating`           = ifelse(nzchar(merged$confidence),
-                                               merged$confidence,
-                                               merged$suggested_confidence),
-        `Reason(s) for downgrading`   = ifelse(
-          "downgrade_reason" %in% names(merged),
-          merged$downgrade_reason, ""
-        ),
-        stringsAsFactors = FALSE,
-        check.names = FALSE
-      )
+      build_netmetaviz_table(merged)
     })
 
     # ------------------------------------------------------------------
