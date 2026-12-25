@@ -50,10 +50,12 @@ reference treatment.  All other arguments are forwarded verbatim to
 \code{netmeta::forest()}.
 }
 \details{
-Colours are applied in the order \code{x$trts} \emph{excluding}
-\code{reference.group}, which is the default row order used by
-\code{forest.netmeta()}.  If you also supply \code{sortvar} via \code{...},
-ensure the resulting row order matches the CINeMA colour vector.
+Colours are matched to the rows by treatment name, in the order in which
+\code{forest.netmeta()} draws them. This holds for \code{sortvar} (give
+names such as \code{"-Pscore"} in quotes) and for networks fitted with
+\code{netmeta(seq = )}. To find that order the plot is drawn once on a null
+device. A vector you supply yourself, e.g. \code{col.square}, is used as is
+and must be in the plotted order.
 
 The function sets three arguments derived from CINeMA ratings (unless
 already provided by the user):

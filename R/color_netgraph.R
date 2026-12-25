@@ -23,9 +23,9 @@
 #'   \itemize{
 #'     \item \code{plastic = FALSE}
 #'     \item \code{points = TRUE}, \code{pch = 21}
-#'     \item \code{cex.points}: node size proportional to the total number of
-#'       participants in trials including each treatment (computed from
-#'       \code{x$data}; falls back to netgraph default when unavailable)
+#'     \item \code{cex.points}: node size proportional to the number of
+#'       participants allocated to each treatment, each trial arm counted once
+#'       (computed from \code{x$data}; falls back to netgraph default when unavailable)
 #'     \item \code{col.points = "black"}, \code{bg.points = "gray"}
 #'     \item \code{thickness = "number.of.studies"}
 #'     \item \code{multiarm = FALSE}
@@ -63,13 +63,12 @@ color_netgraph <- function(x,
   # ---------------------------------------------------------------
   trts <- x$trts
 
-  # Build presence matrix from raw data (treat1/treat2 columns)
-  d <- tryCatch(x$data, error = function(e) NULL)
+  # Comparisons in the model (studies left out of the network draw no edge)
+  d <- .nma_included_pairs(x)
 
   has_direct <- function(t1, t2) {
     if (is.null(d)) return(FALSE)
-    any((as.character(d$treat1) == t1 & as.character(d$treat2) == t2) |
-        (as.character(d$treat1) == t2 & as.character(d$treat2) == t1))
+    any((d$treat1 == t1 & d$treat2 == t2) | (d$treat1 == t2 & d$treat2 == t1))
   }
 
   edge_pairs  <- list()
@@ -90,22 +89,13 @@ color_netgraph <- function(x,
   }, character(1L))
 
   # ---- 5. Build argument list: defaults overridden by ... ----
-  # Compute N per treatment from x$data (n1 + n2, pairwise format).
+  # Participants per treatment, each trial arm counted once.
   # Used as default cex.points so node size reflects participant count.
-  cex_default <- NULL
-  if (!is.null(d)) {
-    t1_col <- grep("^treat1$", colnames(d), value = TRUE)
-    t2_col <- grep("^treat2$", colnames(d), value = TRUE)
-    n1_col <- grep("^n1$",     colnames(d), value = TRUE)
-    n2_col <- grep("^n2$",     colnames(d), value = TRUE)
-    if (length(t1_col) && length(n1_col) && length(n2_col)) {
-      cex_default <- vapply(trts, function(trt) {
-        mask1 <- as.character(d[[t1_col]]) == trt
-        mask2 <- as.character(d[[t2_col]]) == trt
-        sum(d[[n1_col]][mask1], na.rm = TRUE) +
-          sum(d[[n2_col]][mask2], na.rm = TRUE)
-      }, numeric(1L))
-    }
+  cex_default <- .nma_n_per_treatment(x, trts)
+  if (all(is.na(cex_default))) {
+    cex_default <- NULL
+  } else {
+    cex_default[is.na(cex_default)] <- 0
   }
 
   defaults <- list(

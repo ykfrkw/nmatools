@@ -3,7 +3,8 @@
 #' @description Creates a Kilim plot: a summary table showing NMA results across
 #'   multiple outcomes, with cells coloured by the signed p-value (green =
 #'   beneficial, red = harmful, blue = trivial effect). Reference cells are
-#'   uncoloured. Output is an Excel (\code{.xlsx}) file.
+#'   uncoloured. Ratio measures (OR, RR, HR, IRR, ROM, DOR) are shown
+#'   back-transformed, all others on their own scale. Output is an Excel (\code{.xlsx}) file.
 #'
 #' @param outcomes A list of outcome specifications. Each element is a list
 #'   with the following fields:
@@ -11,7 +12,7 @@
 #'     \item \code{x}: A \code{netmeta} object, or a character path to an
 #'       \code{.rds} file containing one.
 #'     \item \code{name}: Outcome name (used to construct column names
-#'       internally).
+#'       internally). Must be unique; use \code{label} for the text shown.
 #'     \item \code{reference}: Reference treatment name.
 #'     \item \code{small_values}: \code{"desirable"} or \code{"undesirable"}.
 #'       Whether small values of the effect estimate are good (e.g., OR < 1
@@ -83,6 +84,15 @@ kilim <- function(outcomes,
     }
     oc
   })
+
+  # Names build the internal column names, so a repeated name would make two
+  # columns show the same outcome.
+  outcome_ids <- unlist(lapply(outcomes, function(oc) oc$name))
+  dup_ids     <- unique(outcome_ids[duplicated(outcome_ids)])
+  if (length(dup_ids) > 0)
+    stop("Outcome names must be unique; used more than once: ",
+         paste0("\"", dup_ids, "\"", collapse = ", "),
+         ". Use `label` for the text shown in the column header.")
 
   # ---- 2. Determine reference ----
   first_x <- outcomes[[1]]$x
@@ -157,13 +167,13 @@ kilim <- function(outcomes,
     hi_raw_col_names[k]  <- paste0("hi_raw_", nm)
     trivial_ranges[[k]]  <- tr
 
-    # Effect and CI matrices (may need exp() for OR/RR)
+    # Effect and CI matrices (ratio measures need exp())
     te_mat    <- .nm_mat(nx, "TE",    common)
     lo_mat    <- .nm_mat(nx, "lower", common)
     hi_mat    <- .nm_mat(nx, "upper", common)
     pval_mat  <- .nm_mat(nx, "pval",  common)
 
-    is_log_scale <- nx$sm %in% c("OR", "RR", "HR")
+    is_log_scale <- .is_ratio_measure(nx$sm)
 
     # Build per-treatment cell strings, signed p-values, trivial flags
     effect_cells   <- character(length(treatments))

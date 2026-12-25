@@ -4,14 +4,12 @@
 \alias{.make_threshold_labels}
 \title{Build human-readable group labels from thresholds}
 \usage{
-.make_threshold_labels(thresholds, zero_bin, direction = 1L, digits = 2)
+.make_threshold_labels(thresholds, zero_bin, digits = 2)
 }
 \arguments{
 \item{thresholds}{Sorted numeric vector of cut-points.}
 
 \item{zero_bin}{Integer index of the Group-0 bin (0-based).}
-
-\item{direction}{1L (undesirable: larger = better) or -1L (desirable).}
 
 \item{digits}{Decimal places.}
 }
