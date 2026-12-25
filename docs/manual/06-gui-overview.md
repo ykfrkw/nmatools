@@ -99,7 +99,7 @@ The navigation bar carries **eight tabs**, in this exact order:
 | **③ Indirectness** | CINeMA Domain 3 — contribution-weighted indirectness rating per comparison. |
 | **④ Imprecision** | CINeMA Domain 4 — zone-based analysis of the confidence interval against the clinical threshold δ. |
 | **⑤ Heterogeneity** | CINeMA Domain 5 — confidence interval vs prediction interval zone-crossing analysis. |
-| **⑥ Incoherence** | CINeMA Domain 6 — SIDE (node-splitting) / global inconsistency test plus zone overlap. |
+| **⑥ Incoherence** | CINeMA Domain 6 — SIDE (node-splitting) / global inconsistency test plus zone agreement. |
 | **Report** | Summary traffic-light grid, network graph, forest plot, league table, and the export bundle. |
 
 The six domain tabs (①–⑥) and the Report tab are populated only after you click

@@ -11,7 +11,7 @@
 #   D3 Indirectness           (contribution-weighted indirectness)
 #   D4 Imprecision            (zone-based CI analysis)
 #   D5 Heterogeneity          (CI vs prediction interval)
-#   D6 Incoherence            (side-splitting test + zone overlap)
+#   D6 Incoherence            (side-splitting test + zone agreement)
 # =============================================================================
 
 library(shiny)
@@ -1047,19 +1047,7 @@ compute_domain3_indirectness <- function(comps, contrib, df, net, rule = "averag
              stringsAsFactors = FALSE)
 }
 
-# The line-crossing rules of Domains 4 and 5 live in _cinema_zones.R.
-
-# ----------------------------------------------------------------------------
-# count_common_zones: count zones shared by the direct CI and indirect CI.
-# ----------------------------------------------------------------------------
-count_common_zones <- function(d_lo, d_hi, i_lo, i_hi, delta) {
-  if (any(is.na(c(d_lo, d_hi, i_lo, i_hi)))) return(NA_integer_)
-  d  <- abs(delta)
-  ov <- function(lo, hi, z1, z2) lo < z2 && hi > z1
-  zones <- list(c(-Inf, -d), c(-d, d), c(d, Inf))
-  sum(sapply(zones, function(z)
-    ov(d_lo, d_hi, z[1], z[2]) && ov(i_lo, i_hi, z[1], z[2])))
-}
+# The zone rules of Domains 4, 5 and 6 live in _cinema_zones.R.
 
 # ----------------------------------------------------------------------------
 # Domain 4: Imprecision - lines crossed by the confidence interval (_cinema_zones.R)
@@ -1098,7 +1086,8 @@ compute_domain5_heterogeneity <- function(comps, net, model_type, delta) {
 # ----------------------------------------------------------------------------
 # Domain 6: Incoherence — two-step (Nikolakopoulou 2020)
 #   Step 1: SIDE p > 0.10 → No concerns
-#   Step 2: p ≤ 0.10 → count zones shared by direct and indirect CIs
+#   Step 2: p ≤ 0.10 → count zones on which direct and indirect CIs agree
+#           (both reach the zone or neither does; judge_incoherence, _cinema_zones.R)
 #           3 → No concerns; 2 → Some concerns; ≤1 → Major concerns
 #   No direct evidence: global design-by-treatment test (decomp.design)
 #   The SIDE results follow the chosen model. The global test is the random-effects
@@ -1184,12 +1173,7 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta,
     i_lo <- safe_val(indirect$lower[idx[1]])
     i_hi <- safe_val(indirect$upper[idx[1]])
 
-    n_common <- count_common_zones(d_lo, d_hi, i_lo, i_hi, delta)
-
-    rating <- if (is.na(n_common))    "Some concerns"
-              else if (n_common >= 3) "No concerns"
-              else if (n_common == 2) "Some concerns"
-              else                    "Major concerns"
+    rating <- judge_incoherence(d_lo, d_hi, i_lo, i_hi, delta)
     list(rating = rating, p = p_side, path = "side-splitting test")
   })
 

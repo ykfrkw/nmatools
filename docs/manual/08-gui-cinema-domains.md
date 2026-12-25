@@ -194,9 +194,11 @@ available.*
 for each comparison:
 
 - **Both direct and indirect evidence** — the SIDE (node-splitting) p-value is
-  used: **p > 0.10 → No concerns**; otherwise count the zones shared by the
-  direct and indirect CIs (**3 → No concerns, 2 → Some concerns, ≤ 1 → Major
-  concerns**).
+  used: **p > 0.10 → No concerns**; otherwise look at three zones: below,
+  inside and above the range of equivalence. Count the zones on which the direct
+  and indirect CIs agree, that is, both reach the zone or neither does (**3 → No
+  concerns, 2 → Some concerns, ≤ 1 → Major concerns**). Two CIs that both lie
+  entirely below the range agree on all three zones: No concerns.
 - **Only direct or only indirect evidence** — the global design-by-treatment
   interaction test is used: **p > 0.10 → No concerns; 0.05 < p ≤ 0.10 → Some
   concerns; p ≤ 0.05 → Major concerns**.
