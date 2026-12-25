@@ -54,7 +54,10 @@
 #' @param treat_labels Named character vector for renaming treatments.
 #' @param common Logical. Use common-effects model? Default \code{FALSE}.
 #' @param fixed Deprecated. Use \code{common} instead.
-#' @param digits Decimal places for displayed values (default 1).
+#' @param digits Decimal places for displayed values (default 1). Absolute
+#'   risks are shown in percent (see \code{as_percent}), HR and other ratio
+#'   measures without absolute conversion as the back-transformed ratio, and
+#'   MD/SMD on their own scale.
 #' @param as_percent Logical. Multiply binary absolute effects by 100 for
 #'   percentage display? Default \code{TRUE}.
 #' @param ncol Number of columns in the facet grid (default 3).
@@ -182,6 +185,11 @@ vitruvian <- function(outcomes,
     smd_to_or <- !is_binary && is.numeric(cer) &&
                  (is_smd || (is_md && is.numeric(pooled_sd)))
 
+    # Unit of the value labels: absolute risk, back-transformed ratio
+    # (HR etc., whose abs_val is on the log scale), or the raw effect.
+    val_unit <- if (is_binary || smd_to_or) "risk" else
+      if (.is_ratio_measure(nx$sm))         "ratio" else "raw"
+
     ref_abs <- if (is_binary || smd_to_or) {
       if (as_percent) cer * 100 else cer
     } else 0
@@ -232,6 +240,7 @@ vitruvian <- function(outcomes,
         outcome   = outcome_names[k],   # internal ID (unique)
         abs_val   = abs_val,
         ref_abs   = ref_abs,
+        val_unit  = val_unit,
         signed_pv = signed_pv,
         trivial   = trivial,
         is_ref    = is_ref,
@@ -266,16 +275,22 @@ vitruvian <- function(outcomes,
   if (is.null(width))  width  <- ncol * panel_size + legend_w
   if (is.null(height)) height <- nrow_panels * panel_size
 
-  # Value labels (shown as badges): always displayed as integers
+  # Value labels (shown as badges): `digits` decimals; "%" only for absolute
+  # risks, ratio measures back-transformed, MD/SMD as they are
+  pct <- if (as_percent) "%" else ""
   plot_df$val_label <- ifelse(
     !is.na(plot_df$abs_val),
-    paste0(sprintf("%.0f", plot_df$abs_val), if (as_percent) "%" else ""),
+    paste0(
+      .fmt_fixed(ifelse(plot_df$val_unit == "ratio", exp(plot_df$abs_val),
+                        plot_df$abs_val), digits),
+      ifelse(plot_df$val_unit == "risk", pct, "")
+    ),
     NA_character_
   )
   # Reference value labels (blue badge; NA for continuous outcomes where ref_abs=0)
   plot_df$ref_val_label <- ifelse(
     !is.na(plot_df$ref_abs) & plot_df$ref_abs > 0,
-    paste0(sprintf("%.0f", plot_df$ref_abs), if (as_percent) "%" else ""),
+    paste0(.fmt_fixed(plot_df$ref_abs, digits), pct),
     NA_character_
   )
 
@@ -587,6 +602,9 @@ vitruvian <- function(outcomes,
 }
 
 #' Estimate CER from reference arm data in a netmeta object
+#'
+#' Each reference arm enters once, also in multi-arm trials, and studies that
+#' are not in the model are ignored.
 #'
 #' @param x A \code{netmeta} object.
 #' @param reference Reference treatment name.

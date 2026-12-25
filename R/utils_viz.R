@@ -366,7 +366,8 @@ pval_to_color_gradient <- function(signed_pv, trivial = NULL, palette = "GrYlRd"
   p_abs <- pmax(1e-10, pmin(1, abs(pv)))
   t_val <- pmin(1, -log10(p_abs) / 2)       # p=1→0 (neutral), p=0.01→1 (full)
 
-  is_ben <- pv >= 0
+  # A p-value that underflowed to 0 still carries its direction as -0.
+  is_ben <- pv > 0 | (pv == 0 & 1 / pv > 0)
   end_r  <- ifelse(is_ben, green_rgb[1], red_rgb[1])
   end_g  <- ifelse(is_ben, green_rgb[2], red_rgb[2])
   end_b  <- ifelse(is_ben, green_rgb[3], red_rgb[3])
@@ -490,7 +491,7 @@ pval_legend_ggplot <- function(base_size = 7, palette = "GrYlRd") {
      0,                          # p = 1.00 (yellow, non-significant)
      log10(0.1)   / 4,           # p = 0.1  harmful
      log10(0.05)  / 4,           # p = 0.05 harmful
-    -log10(0.01) / 4,            # p = 0.01 harmful
+     log10(0.01)  / 4,           # p = 0.01 harmful
     -1                           # p → 0  (deep red)
   )
   brk_lab <- c("p < 0.01", "p = 0.01", "p = 0.05", "p = 0.1",
@@ -518,6 +519,29 @@ pval_legend_ggplot <- function(base_size = 7, palette = "GrYlRd") {
       panel.background  = ggplot2::element_blank(),
       plot.margin       = ggplot2::unit(c(2, 2, 2, 2), "mm")
     )
+}
+
+# ---------------------------------------------------------------------------
+# .is_ratio_measure() / .fmt_fixed()
+# ---------------------------------------------------------------------------
+
+#' Is the summary measure a ratio, analysed on the log scale?
+#'
+#' Same set as \code{meta:::is_relative_effect()}, which is not exported.
+#'
+#' @param sm Summary measure, e.g. \code{"OR"}.
+#' @noRd
+.is_ratio_measure <- function(sm) {
+  sm %in% c("OR", "RR", "HR", "IRR", "ROM", "DOR")
+}
+
+#' Fixed-decimal text without a negative zero ("-0.0")
+#'
+#' @param x Numeric vector.
+#' @param digits Decimal places.
+#' @noRd
+.fmt_fixed <- function(x, digits) {
+  sub("^-(0(\\.0*)?)$", "\\1", sprintf(paste0("%.", digits, "f"), x))
 }
 
 # ---------------------------------------------------------------------------

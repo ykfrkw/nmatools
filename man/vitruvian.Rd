@@ -75,7 +75,10 @@ uses all treatments from the first outcome's \code{netmeta} object.}
 
 \item{fixed}{Deprecated. Use \code{common} instead.}
 
-\item{digits}{Decimal places for displayed values (default 1).}
+\item{digits}{Decimal places for displayed values (default 1). Absolute
+risks are shown in percent (see \code{as_percent}), HR and other ratio
+measures without absolute conversion as the back-transformed ratio, and
+MD/SMD on their own scale.}
 
 \item{as_percent}{Logical. Multiply binary absolute effects by 100 for
 percentage display? Default \code{TRUE}.}

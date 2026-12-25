@@ -38,7 +38,7 @@ Each element of `outcomes` is a list with these fields:
 | Field | Meaning |
 |---|---|
 | `x` | a `netmeta` object, or a character path to an `.rds` file holding one |
-| `name` | internal outcome name (used to build column names) |
+| `name` | internal outcome name (used to build column names); must be unique |
 | `reference` | reference treatment name |
 | `small_values` | `"desirable"` (lower is better, e.g. dropout) or `"undesirable"` (higher is better, e.g. remission) |
 | `digits` | decimal places (default 2) |
@@ -102,7 +102,10 @@ kilim(
 *Schneider-Thoma 2026 categorical coloring, driven by the relationship between
 each 95% CI and the trivial range.*
 
-> **`trivial_range` is scale-dependent.** For ratio measures (OR, RR, HR) the
+Ratio measures (OR, RR, HR, IRR, ROM, DOR) are printed back-transformed; MD, SMD
+and RD are printed on their own scale.
+
+> **`trivial_range` is scale-dependent.** For ratio measures (OR, RR, HR, …) the
 > range is on the **log** scale, e.g. `log(c(1/1.1, 1.1))` for odds ratios of
 > 0.91 to 1.10. For MD/SMD it is on the raw scale. A `trivial_range` may be set
 > once at the top level (applied to every outcome) or overridden per outcome by
@@ -204,6 +207,10 @@ as the binary spokes via the SMD approximation `lnOR = pi / sqrt(3) * SMD`
 `sm = "MD"` it is first divided by `pooled_sd` (supplied, or auto-estimated
 from `seTE`, `n1`, and `n2`). Without `cer`, raw MD/SMD values are plotted with
 no conversion.
+
+Value labels show `digits` decimals. Only absolute risks carry a "%"; HR and other
+ratio measures without an absolute conversion are labelled with the
+back-transformed ratio, MD/SMD with the plain estimate.
 
 The bundled W2I data has no continuous outcome, so the following is an
 interface sketch only:

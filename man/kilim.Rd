@@ -25,7 +25,7 @@ with the following fields:
 \item \code{x}: A \code{netmeta} object, or a character path to an
 \code{.rds} file containing one.
 \item \code{name}: Outcome name (used to construct column names
-internally).
+internally). Must be unique; use \code{label} for the text shown.
 \item \code{reference}: Reference treatment name.
 \item \code{small_values}: \code{"desirable"} or \code{"undesirable"}.
 Whether small values of the effect estimate are good (e.g., OR < 1
@@ -79,5 +79,6 @@ Invisibly returns the \code{openxlsx} workbook object.
 Creates a Kilim plot: a summary table showing NMA results across
 multiple outcomes, with cells coloured by the signed p-value (green =
 beneficial, red = harmful, blue = trivial effect). Reference cells are
-uncoloured. Output is an Excel (\code{.xlsx}) file.
+uncoloured. Ratio measures (OR, RR, HR, IRR, ROM, DOR) are shown
+back-transformed, all others on their own scale. Output is an Excel (\code{.xlsx}) file.
 }

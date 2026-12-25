@@ -1,5 +1,40 @@
 # nmatools 0.3.0 (development)
 
+* Tables and figures, corrected numbers. Outputs made with earlier versions can
+  differ; please remake them.
+  * Control event rate estimated from the data (`vitruvian()`, `part_context()`
+    without a numeric `cer`): the control arm of a trial with k arms was counted
+    k-1 times. It now counts once, so absolute risks, bars and risk-difference
+    groups change (bundled long-term remission data: 22.5% -> 26.7%). The pooled SD
+    estimated for MD outcomes likewise takes one value per trial. Studies left out
+    of the network (`subset =`) no longer enter either estimate.
+  * `n_total` and `n_quality` in `min_context()` and `part_context()`, and node size
+    in `color_netgraph()`: each trial arm is counted once. Totals become smaller in
+    networks with multi-arm trials, and a quality tier can drop. `color_netgraph()`
+    no longer stops when a comparison exists only in a study left out by `subset =`.
+  * `part_context(small_values = "desirable")`: `abs_effect` is now positive for a
+    benefit, as the help page always said, and `thresholds` are read on that scale.
+    The sign of `abs_effect` changes; groups change when the thresholds are not
+    symmetric around 0. Rows are sorted by `abs_effect`.
+  * `color_forest()`: colours follow the treatment, also with `sortvar` and for
+    networks fitted with `netmeta(seq = )`.
+  * `kilim()`: IRR, ROM and DOR are back-transformed (they were printed as logs).
+    Two outcomes with the same `name` now stop with an error; before, both columns
+    showed the second outcome.
+  * `table_min_context(quality_col = "n_quality")`: row labels show the
+    `n_thresholds` used, not always 100 and 400.
+  * `vitruvian()`: value labels follow `digits` (default 1, so "28.0%" instead of
+    "28%"; use `digits = 0` for whole numbers). "%" appears on absolute risks only;
+    HR is shown as a ratio, and MD/SMD as they are.
+  * `color_league()`: with `palette_type = "SchneiderThoma2026"` and an asymmetric
+    `trivial_range`, the lower-left colours now match the effect shown in the cell.
+    `separator = "-"` no longer removes minus signs, and `bracket = "["` works.
+  * Colours for p = 0 (extremely small p-values) keep their direction, and the
+    "p = 0.01" tick on the harmful side of the p-value legend is in its place.
+  * New argument `min_context(rule = )`. The default `"all"` keeps the current
+    grouping, which is stricter than GRADE; `"any"` applies the GRADE rule (better
+    than at least one other treatment of the group). The manual now cites the right
+    paper for the minimally contextualised framework.
 * Fourth UI round (owner feedback): the CINeMA judgement rule for within-study bias
   and indirectness is confirmed first, in the right panel; suggested judgements
   show the same coloured badge as confirmed ones; Low is yellow everywhere (one
