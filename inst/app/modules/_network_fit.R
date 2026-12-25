@@ -6,7 +6,7 @@
 #          split the contribution of a direct comparison over its studies.
 # Inputs:  contrast rows (studlab, t1, t2, y = effect of t1 versus t2, se) as made
 #          by Module A, with the arm data (ARM_COLUMNS) where it is known.
-# Outputs: a netmeta object; the contrast rows with `direct_key` and `iv_share`.
+# Outputs: a netmeta object that keeps the known arm data in `$data`; the contrast rows with `direct_key` and `iv_share`.
 # Depends: netmeta, metafor, _robmen_nmr_multiarm.R (prepare_nmr_contrasts).
 #
 # netmeta() treats the contrasts of a multi-arm study as independent when it
@@ -28,6 +28,18 @@ get_arm_arguments <- function(df) {
     if (has(columns)) return(as.list(df[c("n1", "n2", columns)]))
   }
   NULL
+}
+
+# Keep the known arm data in `net$data`, where event rates, pooled SDs and
+# participants are read (nma_arm_table() of the package). Added after the fit, so
+# the estimates cannot change. netmeta() orders the pair in its own dotted columns
+# but keeps the rows, so the arms are stored with their own treatment columns.
+keep_arm_data <- function(net, df) {
+  columns <- intersect(c("n1", "n2", "event1", "event2"), names(df))
+  if (!all(c("n1", "n2") %in% columns) || !identical(NROW(net$data), nrow(df))) return(net)
+  net$data[c("treat1", "treat2")] <- lapply(df[c("t1", "t2")], as.character)
+  net$data[columns] <- df[columns]
+  net
 }
 
 has_multiarm_study <- function(df) {
@@ -71,7 +83,7 @@ fit_network <- function(df, reference, sm, model_type, method_tau) {
       arguments <- c(arguments, arm_arguments)
     }
   }
-  do.call(netmeta::netmeta, arguments)
+  keep_arm_data(do.call(netmeta::netmeta, arguments), df)
 }
 
 # ----------------------------------------------------------------------------
