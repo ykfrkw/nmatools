@@ -29,16 +29,26 @@ solve_arm_variances <- function(rows, arms) {
   stats::setNames((row_sums - total / (arm_count - 1)) / (arm_count - 2), arms)
 }
 
-# The official ROB-MEN covariate for a multi-arm study (calculate_pooled_variance
-# in scripts/util.R). Without arm sizes, the limit for large equal arms is used.
-pool_study_variance <- function(rows, arm_count) {
-  pair_count <- nrow(rows)
+# The official ROB-MEN covariate for a multi-arm study (pool_variances and
+# calculate_pooled_variance in scripts/util.R of esm-ispm-unibe-ch/rob-men). The
+# contrast variances it pools are netmeta's adjusted ones (seTE.adj^2), which for
+# arm variances v_i are v_i * v_j * sum(1 / v); for k equal arms, k / 2 times the
+# raw variance. Raw variances are used when an arm variance is not positive.
+# Without arm sizes, the limit for large equal arms is used.
+adjust_contrast_variances <- function(rows, arm_variance) {
+  if (is.null(arm_variance) || any(arm_variance <= 0)) return(rows$vi)
+  unname(arm_variance[rows$t1] * arm_variance[rows$t2] * sum(1 / arm_variance))
+}
+
+pool_study_variance <- function(rows, arm_variance) {
+  arm_count <- length(arm_variance)
+  variances <- adjust_contrast_variances(rows, arm_variance)
   sizes <- rows$n1 + rows$n2
   if (!is.null(sizes) && all(is.finite(sizes))) {
     denominator <- (arm_count - 1) * sum(sizes) - arm_count * (arm_count - 1) / 2
-    if (denominator > 0) return(sum((sizes - 1) * rows$vi) / denominator)
+    if (denominator > 0) return(sum((sizes - 1) * variances) / denominator)
   }
-  sum(rows$vi) / (pair_count * (arm_count - 1))
+  sum(variances) / (nrow(rows) * (arm_count - 1))
 }
 
 prepare_nmr_contrasts <- function(dat, reference = NULL) {
@@ -69,7 +79,7 @@ prepare_nmr_contrasts <- function(dat, reference = NULL) {
     shared <- min(max(arm_variance[[baseline]], 0), min(contrasts$vi) * (1 - 1e-6))
     covariance <- matrix(shared, nrow(contrasts), nrow(contrasts))
     diag(covariance) <- contrasts$vi
-    contrasts$pooled_var <- pool_study_variance(rows, length(arms))
+    contrasts$pooled_var <- pool_study_variance(rows, arm_variance)
     list(dat = contrasts, V = covariance)
   })
   dat_out <- do.call(rbind, lapply(blocks, `[[`, "dat"))

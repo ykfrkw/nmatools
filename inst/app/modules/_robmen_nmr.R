@@ -80,10 +80,12 @@ robmen_nmr_design <- function(dat, treatments, reference, xc,
     Xs <- sweep(Xb, 1, xc, "*")
     colnames(Xs) <- paste0("s_", make.names(basic, unique = TRUE))
     X <- cbind(Xb, Xs)
-  } else if (all(abs(xc) < sqrt(.Machine$double.eps))) {
-    X <- Xb
   } else {
-    X <- cbind(Xb, nmr_xc = xc)
+    # One slope for every treatment versus the reference, so by consistency the
+    # slope of a contrast is b[t2] - b[t1] with b[reference] = 0: signed for a
+    # contrast with the reference, zero between two other treatments.
+    slope <- xc * ((dat$t1 == reference) - (dat$t2 == reference))
+    X <- if (all(abs(slope) < sqrt(.Machine$double.eps))) Xb else cbind(Xb, nmr_xc = slope)
   }
 
   list(X = X, basic = basic)
