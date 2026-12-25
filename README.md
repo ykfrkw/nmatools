@@ -117,25 +117,70 @@ run many outcomes at once with `run_nma_batch()`.
 
 ## Interactive GUI (CINeMA + ROB-MEN)
 
-`cinema()` launches a Shiny application for interactive confidence assessment,
-implementing CINeMA (Nikolakopoulou et al. 2020) and ROB-MEN (Chiocchia et al.
-2021). Launch it empty or pre-load a data frame, then work left to right through
-the domain tabs to the Report and export bundle — see
-[Chapters 6–10](docs/manual/06-gui-overview.md).
+`cinema()` launches a Shiny app that helps you rate the confidence in the results of a
+network meta-analysis. It follows CINeMA (Nikolakopoulou et al. 2020) and ROB-MEN
+(Chiocchia et al. 2021); the app suggests a rating from the data, and you decide.
+
+The main flow has four stages:
+
+1. **Data.** Upload a CSV or Excel file, or use the demo data. The app detects the format.
+   The three settings that change the results are on the same screen: the reference
+   treatment, the model (random or common effects) and whether small values are
+   beneficial or harmful. The rest is in *Advanced*.
+2. **Run.** One button fits the network meta-analysis, computes the six CINeMA domains and
+   runs ROB-MEN. If you have judgements, a window asks before a new run clears them. You can
+   save them first or cancel.
+3. **CINeMA / ROB-MEN.** A list shows what still needs your judgement, in domain order, with
+   a **Next** button on the first open item. Every CINeMA domain and ROB-MEN (Reporting bias)
+   uses the same screen: a table of results on the left, and one comparison at a time on the
+   right with the evidence, a suggested judgement and a Confirm button.
+   - Within-study bias and indirectness first ask you to confirm the rule that turns
+     contributions into a suggestion (average, majority, highest, or for within-study bias the
+     sensitivity-based rule).
+   - Indirectness, imprecision, heterogeneity and incoherence can accept every suggestion at
+     once; you can still check row by row.
+   - The evidence is drawn, not only written: contribution bars, the estimate against the
+     clinical thresholds (with the prediction interval for heterogeneity), all studies against
+     studies without high risk of bias, and the network, direct and indirect estimates.
+   - Suggested and confirmed judgements use the same coloured badges (green, lavender,
+     yellow, red), and suggestions are marked "(suggested)".
+   - Enter confirms and opens the next comparison. A judgement that differs from the
+     suggestion needs a short reason. The table of final confidence appears once every
+     domain is done. **Save judgements** writes all domains to one `.json` file, and
+     **Load judgements...** resumes from it.
+4. **Figures & export.** League table, forest plot and network graph coloured by confidence,
+   and export bundles (tables, figures, decision log, reproducibility files). The forest plot
+   can be sorted by confidence and then P-score (either direction), with headings for the two
+   confidence tiers. The network graph has live controls for label position and for the size
+   of nodes, lines and labels.
+
+![CINeMA / ROB-MEN stage: what needs your judgement, and the confidence table](man/figures/gui-review-overview.png)
+
+![A CINeMA domain: results on the left, one comparison on the right](man/figures/gui-cinema-domain.png)
+
+![Reporting bias (ROB-MEN): part A and part B](man/figures/gui-robmen.png)
 
 ```r
 library(nmatools)
 
 cinema()                                          # launch empty; upload in the GUI
 cinema(load_w2i(), format = "binary", effect_measure = "OR")   # pre-load from R
+
+# Script the ROB-MEN assumptions (which treatment missing evidence would
+# favour, review-level conditions) instead of clicking them in the GUI
+cinema(load_w2i(), format = "binary", effect_measure = "OR",
+       robmen = list(bias_order  = c("Combination", "Pharmacotherapy", "CBT-I"),
+                     no_grey_lit = TRUE))
 ```
 
-![The CINeMA report summary table](docs/manual/images/gui_13_report_summary.png)
+The suggestions are rule-based aids, not a replacement for judgement. Details are in
+[Chapters 6-10](docs/manual/06-gui-overview.md) of the manual; some of its screenshots still
+show an earlier layout of the app.
 
-## Bayesian component NMA (formerly bcnma)
+## Bayesian component NMA (formerly bcnma, experimental)
 
 > [!WARNING]
-> **The Bayesian component NMA functions (`bcnma_bin()`, `bcnma_cont()` and
+> **Experimental: the Bayesian component NMA functions (`bcnma_bin()`, `bcnma_cont()` and
 > related helpers) are under active development.** A methodological review is
 > in progress; defaults (priors, labelling of the heterogeneity parameter,
 > handling of mean differences, reproducibility of `seed`) and outputs may
@@ -217,6 +262,20 @@ ci <- w2i_cinema_path()     # path to bundled CINeMA CSV (remission_lt only)
 > Furukawa Y, Sakata M, Furukawa TA, Efthimiou O, Perlis M. Initial treatment choices for long-term remission of chronic insomnia disorder in adults: a systematic review and network meta-analysis. *Psychiatry Clin Neurosci*. 2024;78(11):646-653. https://doi.org/10.1111/pcn.13730
 
 ## Citation
+
+To cite nmatools, use
+
+```r
+citation("nmatools")
+```
+
+The GUI implements the methods below; please cite the originals when you report an assessment
+made with it:
+
+- CINeMA: Nikolakopoulou A, Higgins JPT, Papakonstantinou T, et al. CINeMA: An approach for
+  assessing confidence in the results of a network meta-analysis. *PLoS Med*. 2020;17(4):e1003082.
+- ROB-MEN: Chiocchia V, Nikolakopoulou A, Higgins JPT, et al. ROB-MEN: a tool to assess the risk of
+  bias due to missing evidence in network meta-analysis. *BMC Med*. 2021;19:304.
 
 nmatools is a wrapper around `netmeta` and `meta`. If you use it in published
 research, please also cite those packages directly. The full literature

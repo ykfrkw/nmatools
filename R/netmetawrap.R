@@ -8,6 +8,58 @@
 #' unquoted names (like `meta::pairwise()`), but [run_nma_batch()] requires
 #' quoted strings, so quoting everywhere keeps both call styles working.
 #'
+#' @section Data preparation:
+#' Rows with a missing `n` / `event` (binary) or `n` / mean / SD (continuous)
+#' are dropped first. A warning names the studies when other rows of the same
+#' study are kept; studies that do not report the outcome at all are listed in
+#' a message. Rows that share a study label and a treatment are then pooled into
+#' one arm (events and sample sizes are summed; means and SDs are combined),
+#' and a warning names those studies. This suits dose arms of one treatment. It
+#' is wrong for repeated time points or for different trials with the same
+#' label, which must be removed or relabelled beforehand. Numeric columns
+#' stored as factor or text are converted by their label; text that is not a
+#' number is an error.
+#'
+#' @section Zero cells and the continuity correction:
+#' The inverse-variance (IV) analysis of a binary outcome adds a continuity
+#' correction of 0.5 to studies with a zero cell. When such studies exist, a
+#' warning names them and two extra files are saved:
+#' `zero_cells_{outcome}.txt` and `zero_cell_comparison_{outcome}.xlsx`, which
+#' set the primary result next to a Mantel-Haenszel analysis without
+#' correction. Analyses without zero cells do not depend on the correction.
+#' Versions before 0.3.0 used 0.001, which gives a study with a zero cell almost
+#' no weight. Use `netmeta_args = list(incr = 0.001)` to reproduce those results.
+#'
+#' @section When `rare_events = "auto"` switches to Mantel-Haenszel:
+#' The switch happens when at least one of these conditions holds. The event
+#' rate is total events / total participants over all arms.
+#' \enumerate{
+#'   \item The overall event rate, or the event rate of any one treatment, is
+#'     below 1% (`rare_rate_flag`).
+#'   \item Any treatment has zero events in all its trials
+#'     (`one_arm_total_zero`).
+#'   \item At least one study has an arm with zero events and the overall event
+#'     rate is below 5% (`sparse_zero_pattern`). One such arm is enough,
+#'     whatever the number of studies.
+#'   \item At least 50% of studies have an arm with zero events and the overall
+#'     event rate is below 5% (`high_zero_fraction`; implied by condition 3).
+#'   \item At most one study has events in all its arms, at least one study has
+#'     an arm with zero events, and the overall event rate is below 10%
+#'     (`few_informative`).
+#' }
+#' The Mantel-Haenszel model is a common-effect model: it ignores
+#' between-study heterogeneity. The random-effects IV result is therefore also
+#' saved (`sensitivity_iv_re_{outcome}.rds` / `.txt`). Treatments and studies
+#' that the Mantel-Haenszel method cannot use (for example a treatment with
+#' zero events in all trials) are listed in `rare_diagnostics_{outcome}.txt`
+#' and `netmeta_{outcome}.txt`.
+#'
+#' @section Reading the league table:
+#' `leaguetable_{outcome}.xlsx` has treatments on the diagonal, best P-score
+#' first. The lower triangle holds the network estimates (column treatment
+#' versus row treatment); the upper triangle holds the direct pairwise
+#' estimates (row treatment versus column treatment).
+#'
 #' @param data Data frame in arm-level format (one row per study arm).
 #' @param studlab Quoted column name for study labels, e.g. `"id"`
 #'   (an unquoted name also works in a direct call, but not via
@@ -18,9 +70,13 @@
 #' @param event Quoted column name for event count (binary only).
 #' @param mean_col Quoted column name for arm mean (continuous only).
 #' @param sd_col Quoted column name for arm SD (continuous only).
-#' @param sm Effect measure: `"OR"`, `"RR"`, `"SMD"`, or `"MD"`.
+#' @param sm Effect measure: `"OR"`, `"RR"`, `"SMD"`, or `"MD"`. `"SMD"` is
+#'   Cohen's d, not Hedges' g: `meta::pairwise()` always uses Cohen's d because
+#'   Hedges' g is not consistent in multi-arm studies. Report it as Cohen's d.
 #' @param reference.group Reference treatment (string). `NULL` = auto (largest n).
-#' @param small.values `"undesirable"` (default) or `"desirable"`.
+#' @param small.values `"undesirable"` (default) or `"desirable"`. Stored in the
+#'   returned and saved object, so `netmeta::netrank()` uses it. The best
+#'   treatment is at the top of the forest plot in both cases.
 #' @param path Base output directory. Defaults to `"./outputs"`.
 #'   The function creates `{path}/{outcome}/` automatically.
 #' @param netmeta_args Named list of extra arguments forwarded to
@@ -31,7 +87,9 @@
 #'   applied there through a temporary
 #'   `meta::settings.meta(method.tau.netmeta = )` that is restored afterwards;
 #'   it is not used for `method = "MH"` / `"NCH"`. Override with e.g.
-#'   `netmeta_args = list(method.tau = "DL")`.
+#'   `netmeta_args = list(method.tau = "DL")`. The continuity correction of the
+#'   IV analysis is `incr = 0.5` (see "Zero cells and the continuity
+#'   correction").
 #' @param forest_args Named list of extra arguments forwarded to all
 #'   `forest()` calls, overriding defaults.
 #' @param netpairwise_args Named list of extra arguments forwarded to
@@ -45,8 +103,8 @@
 #'   Default: `10L`.
 #' @param rare_events One of `"auto"` (default), `"always"`, `"never"`.
 #'   Controls the rare-event NMA workflow for binary outcomes:
-#'   - `"auto"`: run diagnostics; if `rare_flow = TRUE` (low event rate
-#'     and/or many zero-arm studies; criteria mirror `pmatools`), switch the
+#'   - `"auto"`: run diagnostics; if `rare_flow = TRUE` (exact conditions in
+#'     the section on `"auto"`; they mirror `pmatools`), switch the
 #'     primary `netmetabin` call to common-effect Mantel-Haenszel without
 #'     continuity correction (Efthimiou et al. 2019, Stat Med 38:2992-3012)
 #'     and additionally fit a 4-method sensitivity panel
@@ -54,6 +112,11 @@
 #'   - `"always"`: skip the auto-detection and force the rare-event workflow.
 #'   - `"never"`: skip diagnostics and the sensitivity panel entirely;
 #'     keep the existing IV default.
+#'
+#'   Mantel-Haenszel NMA is available for the odds ratio only. With another
+#'   `sm`, `"auto"` keeps the IV analysis and warns, and `"always"` stops with
+#'   an error.
+#'
 #'   For continuous outcomes the argument is ignored.
 #' @param trim Trim whitespace from output PDFs via `magick`. Default: `TRUE`.
 #' @param trim_fuzz Fuzz (percent) used to decide which near-white pixels
@@ -155,6 +218,17 @@ netmetawrap <- function(
     )
   }
 
+  is_or <- identical(toupper(netmeta_args$sm %||% sm), "OR")
+  if (is_binary && rare_events == "always" && !is_or) {
+    stop(
+      "rare_events = \"always\" needs sm = \"OR\": the Mantel-Haenszel and ",
+      "non-central hypergeometric NMA give odds ratios only (got sm = \"",
+      netmeta_args$sm %||% sm, "\"). Use sm = \"OR\", or rare_events = ",
+      "\"never\" for an inverse-variance analysis.",
+      call. = FALSE
+    )
+  }
+
   # -- 2. Output directory ------------------------------------------------------
   dir_suffix <- if (!is.null(.subnet_label)) paste0("_subnet_", .subnet_label) else ""
   file_label <- paste0(outcome, dir_suffix)
@@ -229,7 +303,8 @@ netmetawrap <- function(
       } else {
         sub_data |>
           dplyr::group_by(.data[[treat]]) |>
-          dplyr::summarise(total_n = sum(.data[[n]], na.rm = TRUE),
+          dplyr::summarise(total_n = sum(.as_numeric_col(.data[[n]], n),
+                                         na.rm = TRUE),
                            .groups = "drop") |>
           dplyr::arrange(dplyr::desc(total_n)) |>
           dplyr::slice(1L) |>
@@ -275,6 +350,8 @@ netmetawrap <- function(
   # -- 7b. Rare-event diagnostics (binary only) --------------------------------
   rare_diag <- NULL
   use_rare  <- FALSE
+  rare_file <- file.path(output_dir,
+                         paste0("rare_diagnostics_", file_label, ".txt"))
   if (is_binary) {
     if (rare_events == "always") {
       use_rare <- TRUE
@@ -292,14 +369,21 @@ netmetawrap <- function(
                               NULL
                             })
       use_rare <- isTRUE(rare_diag$rare_flow)
+      if (use_rare && !is_or) {
+        use_rare <- FALSE
+        rare_diag$recommendation <- paste0(
+          "Rare-event data, but Mantel-Haenszel NMA gives odds ratios only and ",
+          "sm = \"", sm, "\" was requested. The primary analysis stays ",
+          "inverse-variance and can be biased with sparse data. ",
+          "Use sm = \"OR\" for the rare-event workflow."
+        )
+        warning("[ netmetawrap ] ", file_label, ": ", rare_diag$recommendation,
+                call. = FALSE)
+      }
     }
 
     if (!is.null(rare_diag)) {
-      writeLines(
-        format(rare_diag),
-        file.path(output_dir,
-                  paste0("rare_diagnostics_", file_label, ".txt"))
-      )
+      writeLines(format(rare_diag), rare_file)
     }
   } else if (rare_events == "always") {
     warning("rare_events = 'always' is ignored for continuous outcomes; ",
@@ -329,21 +413,14 @@ netmetawrap <- function(
         cc.pooled       = FALSE
       )
     } else {
-      default_nm <- list(
-        sm              = sm,
-        reference.group = reference.group,
-        small.values    = small.values,
-        sort            = TRUE,
-        common          = FALSE,
-        random          = TRUE,
-        method          = "Inverse",
-        incr            = 0.001,
-        method.tau      = "REML"
-      )
+      default_nm <- .default_iv_args(sm, reference.group, small.values)
     }
-    net_meta <- .call_netmetabin(
-      df_pw, utils::modifyList(default_nm, netmeta_args)
-    )
+    fit_args <- utils::modifyList(default_nm, netmeta_args)
+    if (fit_args$method %in% c("MH", "NCH", "LRP") && !is_or) {
+      stop("netmeta_args$method = \"", fit_args$method, "\" gives odds ratios ",
+           "only; use sm = \"OR\".", call. = FALSE)
+    }
+    net_meta <- .call_netmetabin(df_pw, fit_args)
   } else {
     default_nm <- list(
       reference.group = reference.group,
@@ -353,22 +430,57 @@ netmetawrap <- function(
       random          = TRUE,
       method.tau      = "REML"
     )
-    net_meta <- do.call(
-      netmeta::netmeta,
-      c(list(df_pw), utils::modifyList(default_nm, netmeta_args))
-    )
+    fit_args <- utils::modifyList(default_nm, netmeta_args)
+    net_meta <- do.call(netmeta::netmeta, c(list(df_pw), fit_args))
+  }
+  small.values <- fit_args$small.values
+
+  # Common-effect only (e.g. the MH-NMA path)? Labels, league table and the
+  # secondary plots follow the model that was really fitted.
+  is_common_model <- isTRUE(net_meta$common) && !isTRUE(net_meta$random)
+  is_iv_binary    <- is_binary && identical(fit_args$method, "Inverse")
+
+  # MH / NCH drop arms without events (or with only events): record which ones.
+  excluded <- character(0)
+  if (is_binary && fit_args$method %in% c("MH", "NCH")) {
+    excluded <- .describe_mh_exclusions(df_pw, net_meta)
+    if (length(excluded) > 0L) {
+      excluded <- c(paste0("Excluded from the primary analysis (",
+                           fit_args$method, "):"), excluded)
+      message("[ netmetawrap ] ", paste(excluded, collapse = "\n"))
+      if (!is.null(rare_diag))
+        cat("", excluded, file = rare_file, sep = "\n", append = TRUE)
+    }
+    if (!(reference.group %in% net_meta$trts)) {
+      stop("The reference treatment \"", reference.group, "\" was excluded from ",
+           "the ", fit_args$method, " analysis (no usable events). Choose ",
+           "another reference.group, or rare_events = \"never\".",
+           call. = FALSE)
+    }
   }
 
   # -- 9. Save RDS + text summary ----------------------------------------------
+  net_txt <- file.path(output_dir, paste0("netmeta_", file_label, ".txt"))
   saveRDS(net_meta,
           file.path(output_dir, paste0("netmeta_", file_label, ".rds")))
   utils::capture.output(
     print(net_meta),
-    file = file.path(output_dir, paste0("netmeta_", file_label, ".txt"))
+    file = net_txt
   )
+  if (length(excluded) > 0L)
+    cat("", excluded, file = net_txt, sep = "\n", append = TRUE)
+
+  # Zero cells under inverse variance: the correction drives those studies.
+  if (is_iv_binary) {
+    .report_zero_cells(df_pw, net_meta, fit_args, reference.group,
+                       output_dir, file_label)
+  }
 
   # -- 9b. Rare-event sensitivity panel (binary + use_rare) --------------------
   if (is_binary && use_rare) {
+    .save_iv_re_sensitivity(df_pw, sm, reference.group, small.values,
+                            netmeta_args, output_dir, file_label, rare_file)
+
     sens_table <- tryCatch(
       .run_rare_nma_sensitivity(df_pw, sm = sm,
                                 reference.group = reference.group,
@@ -416,7 +528,8 @@ netmetawrap <- function(
   # Local (netsplit)
   ns_obj <- do.call(
     netmeta::netsplit,
-    c(list(net_meta), utils::modifyList(list(prediction = TRUE), netsplit_args))
+    c(list(net_meta),
+      utils::modifyList(list(prediction = !is_common_model), netsplit_args))
   )
   utils::capture.output(
     print(ns_obj),
@@ -424,9 +537,6 @@ netmetawrap <- function(
   )
 
   # -- 11. League table ---------------------------------------------------------
-  # Detect whether the fitted model is common-effect only (e.g. MH-NMA path).
-  is_common_model <- isTRUE(net_meta$common) && !isTRUE(net_meta$random)
-
   # Build a treatment ordering by P-score on the active model.
   rk <- netmeta::netrank(net_meta, small.values = small.values)
   rk_vec <- if (is_common_model) {
@@ -468,10 +578,10 @@ netmetawrap <- function(
   effective_leftcols <- forest_args$leftcols %||% default_leftcols
   add_rows           <- .calc_add_rows(net_meta, effective_leftcols)
 
-  # Sort direction: Pscore ascending = large value on top (undesirable -> lower is better = sort DESC)
-  # forest.netmeta sorts so that the treatment at the top has the LARGEST sortvar.
-  # Pscore: high = better (for "desirable" small.values, high Pscore = bad -> sort ASC)
-  sort_var <- if (small.values == "desirable") quote(-Pscore) else quote(Pscore)
+  # forest.netmeta() draws rows in ascending order of sortvar, and P-scores are
+  # computed with the small.values stored in net_meta (1 = best). Sorting by
+  # -Pscore puts the best treatment on top for either direction of benefit.
+  sort_var <- quote(-Pscore)
 
   # -- 13. Netgraph -------------------------------------------------------------
   .save_plot(
@@ -504,8 +614,12 @@ netmetawrap <- function(
   )
 
   # -- 14. Forest plot vs reference (PlotForestPlots.R style) -------------------
+  forest_common <- if (is.null(forest_args$pooled)) is_common_model else
+    !identical(forest_args$pooled, "random")
   default_forest <- list(
-    smlab                    = paste0(outcome, "\n(Random Effects Model)"),
+    smlab                    = paste0(outcome, "\n(",
+                                      .model_label(net_meta, forest_common),
+                                      ")"),
     leftcols                 = default_leftcols,
     sortvar                  = sort_var,
     xlim                     = xlim_ref,
@@ -524,18 +638,25 @@ netmetawrap <- function(
   )
 
   # -- 15. Netpairwise forest ---------------------------------------------------
-  np_obj <- do.call(
-    netmeta::netpairwise,
-    c(list(net_meta),
-      utils::modifyList(list(common = FALSE, prediction = TRUE),
-                        netpairwise_args))
+  np_args <- utils::modifyList(
+    list(common = is_common_model, random = !is_common_model,
+         prediction = !is_common_model),
+    netpairwise_args
   )
+  # Contrasts that MH / NCH could not use have no finite estimate and would
+  # break the pooled plot; they are listed in the text files instead.
+  np_net <- net_meta
+  if (length(excluded) > 0L && !is.null(np_net$data$.drop)) {
+    np_net$data <- np_net$data[!np_net$data$.drop, , drop = FALSE]
+  }
+  np_obj    <- do.call(netmeta::netpairwise, c(list(np_net), np_args))
+  np_common <- isTRUE(np_args$common) && !isTRUE(np_args$random)
 
   default_np_forest <- list(
-    smlab      = paste0(outcome, "\n(Random Effects Model)"),
+    smlab      = paste0(outcome, "\n(", .model_label(np_obj, np_common), ")"),
     leftcols   = "studlab",
     xlim       = xlim_wide,
-    prediction = TRUE
+    prediction = !np_common
   )
   np_forest_merged <- utils::modifyList(default_np_forest, forest_args)
 
@@ -554,6 +675,7 @@ netmetawrap <- function(
   # -- 16. Netsplit forest ------------------------------------------------------
   .save_netsplit_paged(
     ns_obj      = ns_obj,
+    prediction  = !is_common_model,
     forest_args = forest_args,
     file_base   = file.path(output_dir,
                             paste0("forest_netsplit_", file_label)),
@@ -670,9 +792,39 @@ netmetawrap <- function(
   if (!is_inverse) {
     return(do.call(netmeta::netmetabin, c(list(df_pw), args)))
   }
-  .with_netmeta_tau(
+  fit <- .with_netmeta_tau(
     method_tau,
     do.call(netmeta::netmetabin, c(list(df_pw), args))
+  )
+  # The Inverse path of netmetabin() does not hand small.values to netmeta(),
+  # so the object would carry meta's default and netrank() would be reversed.
+  if (!is.null(args$small.values)) fit$small.values <- args$small.values
+  fit
+}
+
+# Default netmetabin() arguments of the inverse-variance random-effects model.
+.default_iv_args <- function(sm, reference.group, small.values) {
+  list(
+    sm              = sm,
+    reference.group = reference.group,
+    small.values    = small.values,
+    sort            = TRUE,
+    common          = FALSE,
+    random          = TRUE,
+    method          = "Inverse",
+    incr            = 0.5,
+    method.tau      = "REML"
+  )
+}
+
+# Model name for plot headings, from a fitted netmeta or netpairwise object.
+.model_label <- function(fit, is_common) {
+  if (!is_common) return("Random Effects Model")
+  switch(
+    fit$method %||% "",
+    MH  = "Common Effect Model, Mantel-Haenszel",
+    NCH = "Common Effect Model, non-central hypergeometric",
+    "Common Effect Model"
   )
 }
 

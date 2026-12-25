@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- Purpose: Skeleton wireframe of screen A (Data). Grayscale; red text = annotations. -->
+<html lang="en"><head><meta charset="utf-8"><title>A. Data</title><link rel="stylesheet" href="wire.css"></head>
+<body><div class="app">
+  <div class="top"><span class="brand">nmatools</span>
+    <div class="steps"><span class="step on">1 Data</span><span class="step">2 Results</span><span class="step">3 Review</span><span class="step">4 Figures &amp; export</span></div>
+    <span class="gear">⚙ Advanced</span></div>
+  <div class="body row">
+    <div style="flex:1">
+      <div class="box"><h3>Data</h3>
+        <div class="row" style="align-items:center"><span class="btn">Choose file (CSV / Excel)</span><span class="muted">or</span><span class="btn">Use demo data</span></div>
+        <p class="muted">Loaded: w2i_trials · 9 studies · 3 treatments · 15 study-level contrasts</p>
+        <p class="annot">R から渡したときは、ここが「Loaded from R」で埋まって始まる</p></div>
+      <div class="box"><h3>Detected format</h3>
+        <p>Arm-level · Binary (events, N) · Odds ratio <span class="btn" style="padding:2px 8px">Change</span></p>
+        <p class="annot">自動判定が外れたときだけ開く（既定は閉じた 1 行）</p></div>
+      <div class="box"><h3>Analysis settings</h3>
+        <table class="grid"><tr><th>Reference treatment</th><td>CBT-I</td><th>Model</th><td>Random effects (REML)</td></tr>
+          <tr><th>Smaller values are</th><td>Undesirable</td><th>Clinical threshold δ</th><td>OR (default) <span class="annot">既定値の数は実装時に決め、専門家の確認の対象。確認の一覧に 1 件出る</span></td></tr></table></div>
+      <div style="display:flex;justify-content:flex-end;gap:12px;align-items:center">
+        <span class="muted">Runs the NMA, all six CINeMA domains and ROB-MEN</span><span class="btn primary">Run</span></div>
+      <p class="annot" style="text-align:right">主ボタンは 1 つ。1280×800 でスクロールせずに見える位置</p>
+    </div>
+    <div style="width:380px">
+      <div class="box"><h3>Data preview</h3><div class="ph" style="height:260px">pairwise table (first 10 rows)</div>
+        <p class="muted">Risk of bias: low 2 · some 8 · high 5</p></div>
+      <p class="annot">右は読むだけの資料（入力は置かない）</p>
+    </div>
+  </div>
+</div></body></html>

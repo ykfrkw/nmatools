@@ -230,73 +230,100 @@ remap_values <- function(x, value_map) {
 moduleA_ui <- function(id) {
   ns <- NS(id)
 
-  tagList(
-    # --- Step 1: Upload (always visible) ---
-    wellPanel(
-      h4("1. Upload NMA Data"),
-      fileInput(
-        ns("file_upload"), "Choose file (CSV or XLSX)",
-        accept = c(".csv", ".xlsx"),
-        buttonLabel = "Browse...", placeholder = "No file selected"
-      ),
-      hr(style = "margin: 10px 0;"),
-      div(
-        h5(style = "margin-bottom: 6px;", icon("database"), " Built-in demo data"),
-        actionButton(
-          ns("load_demo"),
-          label = tagList(icon("play-circle"), " Load SLEEPI demo data"),
-          class = "btn btn-outline-info btn-sm"
+  div(class = "data-layout",
+    div(
+      uiOutput("run_error"),
+      h3("Data"),
+      div(class = "data-box",
+        div(class = "data-row",
+          fileInput(ns("file_upload"), NULL, accept = c(".csv", ".xlsx"),
+                    buttonLabel = "Choose file", width = "auto"),
+          span("CSV or Excel · or"), actionLink(ns("load_demo"), "use the demo data")
         ),
-        tags$p(
-          style = "color:#555; font-size:0.85em; margin-top:6px; margin-bottom:0;",
-          "9 studies \u00b7 3 treatments (CBT-I, Combination, Pharmacotherapy)",
-          " \u00b7 binary outcome \u00b7 OR scale.", tags$br(),
-          tags$em("Source: Furukawa Y et al. Psychiatry Clin Neurosci. 2024;78(11):646\u2013653.")
-        )
+        textOutput(ns("data_summary")),
+        uiOutput(ns("validation_msg"))
+      ),
+      conditionalPanel("output.loaded === 'yes'", ns = ns,
+        h3("Detected format"),
+        div(class = "data-box",
+          div(class = "data-row",
+            textOutput(ns("format_summary")),
+            uiOutput(ns("change_button"))
+          ),
+          div(id = ns("mapping"), hidden = NA,
+            uiOutput(ns("step2_ui")),
+            uiOutput(ns("step3_col_map_ui")),
+            uiOutput(ns("step4_rob_map_ui"))
+          )
+        ),
+        h3("Analysis"),
+        uiOutput(ns("core_settings_ui")),
+        uiOutput(ns("settings_summary")),
+        uiOutput(ns("run_analysis_ui"))
       )
     ),
-
-    # --- Step 2: Format & Outcome Type (shown after raw data loaded) ---
-    uiOutput(ns("step2_ui")),
-
-    # --- Column Mapping (sub-section of Step 2; file uploads only) ---
-    uiOutput(ns("step3_col_map_ui")),
-
-    # --- ROB / Indirectness Value Mapping (sub-section of Step 2;
-    #     only shown when non-standard values detected) ---
-    uiOutput(ns("step4_rob_map_ui")),
-
-    # --- Validation banner ---
-    uiOutput(ns("validation_msg")),
-
-    # --- Step 3: NMA Settings (shown after data is valid) ---
-    uiOutput(ns("nma_settings_ui")),
-
-    # --- Step 4: Pairwise Data Preview ---
-    wellPanel(
-      h4("4. Pairwise Data Preview"),
-      p(
-        "The table below shows data after conversion to pairwise format.",
-        "This is what the CINeMA and ROB-MEN tabs receive."
-      ),
-      DTOutput(ns("data_preview")),
-      hr(),
-      h5("Summary"),
-      verbatimTextOutput(ns("data_summary"))
-    ),
-
-    # --- Step 5: Run Analysis ---
-    wellPanel(
-      h4("5. Run Analysis"),
-      uiOutput(ns("run_analysis_ui"))
+    conditionalPanel("output.loaded === 'yes'", ns = ns,
+      tags$aside(h3("Preview"), uiOutput(ns("data_preview")))
     )
+  )
+}
+
+# Thresholds live in the drawer so they have a single home. Reference,
+# model and direction sit on the Data screen (core_settings_ui) and are
+# rendered only there: Shiny input ids must be unique.
+moduleA_settings_ui <- function(id) {
+  ns <- NS(id)
+  tagList(
+    h3("Analysis settings"),
+    uiOutput(ns("nma_settings_ui"))
+  )
+}
+
+# The bundled demo is a remission outcome, so smaller values are undesirable.
+DEMO_REFERENCE_TREATMENT <- "Pharmacotherapy"
+
+get_default_settings <- function(data_source, treatments) {
+  control_names <- c("WL", "PLB", "placebo", "Placebo", "control", "Control")
+  is_demo <- identical(data_source, "demo") && DEMO_REFERENCE_TREATMENT %in% treatments
+  matched <- intersect(control_names, treatments)
+  reference <- if (is_demo) DEMO_REFERENCE_TREATMENT else
+    if (length(matched)) matched[1] else treatments[1]
+  list(reference = reference,
+       smaller_values = if (is_demo) "undesirable" else "desirable")
+}
+
+describe_settings <- function(settings) {
+  paste0("Reference: ", settings$ref_treatment,
+         " · ", if (identical(settings$model_type, "common")) "Common effect" else "Random effects",
+         " · Small values are ",
+         if (identical(settings$small_value_desirable, "undesirable")) "harmful" else "beneficial",
+         " · δ = ", settings$delta)
+}
+
+moduleA_advanced_ui <- function(id) {
+  ns <- NS(id)
+  tagList(
+    conditionalPanel(
+      condition = sprintf("input['%s'] !== 'common'", ns("model_type")),
+      selectInput(ns("tau_method"), "Random-effects τ² estimator",
+        choices = c("REML (Restricted maximum likelihood)" = "REML",
+                    "DL (DerSimonian–Laird)" = "DL", "ML (Maximum likelihood)" = "ML"))
+    ),
+    h3("ROB-MEN Bayesian settings"),
+    numericInput(ns("mcmc_burn_in"), "Burn-in", 1000, min = 100, step = 100),
+    numericInput(ns("mcmc_iter"), "Iterations", 10000, min = 1000, step = 1000),
+    numericInput(ns("mcmc_thin"), "Thinning factor", 1, min = 1),
+    selectInput(ns("mcmc_interaction"), "Treatment-specific interactions",
+      choices = c("Unrelated treatment-specific interactions" = "unrelated",
+                  "Exchangeable interactions" = "exchangeable",
+                  "Common interaction" = "common"))
   )
 }
 
 # ============================================================================
 # SERVER FUNCTION
 # ============================================================================
-moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
+moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proceed) proceed()) {
 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -327,20 +354,7 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
     # ------------------------------------------------------------------
     raw_data <- reactive({
       req(input$file_upload)
-      path <- input$file_upload$datapath
-      ext  <- tools::file_ext(input$file_upload$name)
-      tryCatch({
-        df <- if (tolower(ext) == "csv") {
-          read_csv(path, col_types = cols(), show_col_types = FALSE,
-                   locale = locale(decimal_mark = "."))
-        } else if (tolower(ext) %in% c("xlsx", "xls")) {
-          read_excel(path)
-        } else {
-          stop("Unsupported file type: ", ext)
-        }
-        names(df) <- str_to_lower(str_trim(names(df)))
-        df
-      }, error = function(e) list(error = conditionMessage(e)))
+      read_upload(input$file_upload)
     })
 
     observeEvent(input$file_upload, {
@@ -377,7 +391,7 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
       if (identical(src, "demo")) return(demo_raw_df())
       if (identical(src, "file")) {
         raw <- raw_data()
-        if (is.list(raw) && !is.null(raw$error)) return(NULL)
+        if (!is.data.frame(raw)) return(NULL)
         return(raw)
       }
       NULL
@@ -415,29 +429,11 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
     # ====================================================================
     output$step2_ui <- renderUI({
       src <- data_source()
-      # Placeholder so the section title stays visible before any data is
-      # loaded (the previous return(NULL) made Step 2/3 disappear entirely
-      # and the user saw "1. Upload" jump straight to "4. Pairwise…").
-      if (is.null(src) || identical(src, "injected")) {
-        return(wellPanel(
-          h4("2. Data Format & Outcome Type"),
-          div(class = "alert alert-secondary",
-              style = "margin-bottom:0;",
-              icon("hourglass-half"),
-              " Upload a file or load the demo data to configure the",
-              " data format and outcome type.")
-        ))
-      }
+      if (is.null(src) || identical(src, "injected")) return(NULL)
 
       fmt    <- auto_fmt()
       ot     <- auto_outcome()
       is_cmp <- identical(fmt, "comparison")
-
-      fmt_label <- switch(fmt,
-        long       = "Long format (arm-level, one row per arm)",
-        comparison = "Comparison format (pairwise, one row per comparison)",
-        wide       = "Wide format (one row per study with multiple arm columns)"
-      )
 
       ot_choices <- if (is_cmp) {
         c("Generic / pre-computed (y, SE)" = "generic")
@@ -460,12 +456,6 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
       })
 
       wellPanel(
-        h4("2. Data Format & Outcome Type"),
-        div(
-          class = "alert alert-info", style = "margin-bottom:10px;",
-          icon("search"), " Auto-detected: ", strong(fmt_label), tags$br(),
-          tags$small("Correct if needed using the options below.")
-        ),
         fluidRow(
           column(4,
             radioButtons(
@@ -548,9 +538,7 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
       wellPanel(
         h5("Column Mapping"),
         p(style = "color:#555; font-size:0.9em; margin-bottom:10px;",
-          "Map your file's column names to the required fields.",
-          " Auto-matched where possible — correct if needed.",
-          " Columns marked ", strong("*"), " are required."),
+          "Check the suggested columns (* required)."),
 
         if (identical(fmt, "long")) {
           sg <- suggest_long_cols(raw_cols, ot)
@@ -685,9 +673,7 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
       wellPanel(
         h5("ROB / Indirectness Value Mapping"),
         p(style = "color:#555; font-size:0.9em;",
-          "Non-standard values detected in your data.",
-          " Assign each to the corresponding standard risk level,",
-          " or choose '(Exclude row)' to drop those rows."),
+          "Assign each value to a risk level or exclude its rows."),
         if (needs_rob_map) tagList(
           h5("Risk of Bias"),
           make_map_rows(rob_vals, "rob_map_val_")
@@ -806,9 +792,10 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
         } else {
           c(studlab_col, treat_col, n_col, input$col_event %||% "(none)")
         }
+        fields <- c("studlab", "treat", "n", if (ot == "continuous") c("mean", "sd") else "event")
         if (any(req_cols == "(none)")) {
           return(list(data = NULL,
-                      error = "Please map all required columns (*) in the Column Mapping section.",
+                      error = paste("Missing columns:", paste(fields[req_cols == "(none)"], collapse = ", ")),
                       warning = NULL))
         }
 
@@ -822,6 +809,7 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
         if (!is.null(rob_col)   && rob_col   != "(none)") col_map$rob          <- rob_col
         if (!is.null(indir_col) && indir_col != "(none)") col_map$indirectness <- indir_col
 
+        check_numeric_columns(df, col_map)
         df2 <- apply_col_mapping(df, col_map)
         df2 <- apply_rob_indir_map(df2, rob_vals, indir_vals)
 
@@ -834,9 +822,11 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
         y_col       <- input$col_y       %||% "(none)"
         se_col      <- input$col_se      %||% "(none)"
 
-        if (any(c(studlab_col, t1_col, t2_col, y_col, se_col) == "(none)")) {
+        fields <- c("studlab", "t1", "t2", "y", "se")
+        missing <- c(studlab_col, t1_col, t2_col, y_col, se_col) == "(none)"
+        if (any(missing)) {
           return(list(data = NULL,
-                      error = "Please map all required columns (*) in the Column Mapping section.",
+                      error = paste("Missing columns:", paste(fields[missing], collapse = ", ")),
                       warning = NULL))
         }
 
@@ -845,6 +835,7 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
         if (!is.null(rob_col)   && rob_col   != "(none)") col_map$rob          <- rob_col
         if (!is.null(indir_col) && indir_col != "(none)") col_map$indirectness <- indir_col
 
+        check_numeric_columns(df, col_map)
         df2 <- apply_col_mapping(df, col_map)
         df2 <- apply_rob_indir_map(df2, rob_vals, indir_vals)
         convert_pairwise(df2)
@@ -875,6 +866,7 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
           }
         })
 
+        for (arm in arm_maps) check_numeric_columns(df, arm)
         convert_wide(df, ot, em, studlab_col, arm_maps,
                      rob_col, indir_col, rob_vals, indir_vals,
                      get_rob_value_map(rob_vals), get_indir_value_map(indir_vals))
@@ -884,244 +876,138 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
     # ====================================================================
     # OUTPUT: Validation banner
     # ====================================================================
-    output$validation_msg <- renderUI({
+    # Hidden mappings still need to bind their defaults before the first Run.
+    for (id in c("step2_ui", "step3_col_map_ui", "step4_rob_map_ui")) {
+      outputOptions(output, id, suspendWhenHidden = FALSE)
+    }
+
+    output$change_button <- renderUI({
+      req(data_source(), data_source() %in% c("file", "demo"))
+      tags$button(type = "button", class = "btn btn-default", "Change",
+                  `aria-controls` = ns("mapping"), `aria-expanded` = "false",
+                  onclick = "togglePanel(this)")
+    })
+
+    output$format_summary <- renderText({
       src <- data_source()
-
-      if (identical(src, "injected")) {
-        res <- initial_data$result
-        if (!is.null(res$error)) {
-          return(div(class = "alert alert-danger",
-                     icon("exclamation-triangle"), strong(" Error: "), res$error))
-        }
-        df <- res$data
-        return(div(class = "alert alert-success",
-                   icon("code"), strong(" Data injected from R session. "),
-                   paste(nrow(df), "pairwise rows |",
-                         length(unique(c(df$t1, df$t2))), "treatments |",
-                         length(unique(df$studlab)), "studies"),
-                   tags$br(),
-                   tags$small(style = "color:#555;",
-                     "Upload a file or click 'Load SLEEPI demo data' to replace.")))
+      if (is.null(src)) return("Choose data to detect the format.")
+      fmt <- input$data_format %||% auto_fmt()
+      outcome <- input$outcome_type %||% auto_outcome()
+      if (src == "injected") {
+        fmt <- if (initial_data$format == "pairwise") "comparison" else "long"
+        outcome <- initial_data$format
       }
+      paste(
+        switch(fmt, long = "One row per arm", comparison = "One row per comparison",
+               wide = "One row per study"),
+        if (fmt == "comparison") "Pre-computed effects" else if (outcome == "binary") {
+          "Binary (events, N)"
+        } else "Continuous (mean, SD)",
+        switch(em_selected(), OR = "Odds ratio", RR = "Risk ratio", em_selected()),
+        sep = " · "
+      )
+    })
 
-      if (identical(src, "demo")) {
-        res <- demo_result()
-        if (!is.null(res$error)) {
-          return(div(class = "alert alert-danger",
-                     icon("exclamation-triangle"), strong(" Error: "), res$error))
-        }
-        df <- res$data
-        return(div(class = "alert alert-success",
-                   icon("database"), strong(" W2I demo data loaded. "),
-                   paste(nrow(df), "pairwise rows |",
-                         length(unique(c(df$t1, df$t2))), "treatments |",
-                         length(unique(df$studlab)), "studies"),
-                   " \u00b7 Binary outcome \u00b7 OR scale."))
-      }
+    read_result <- reactive({
+      if (identical(data_source(), "file") && !is.data.frame(raw_data())) return(raw_data())
+      tryCatch(processed_data(), error = function(e) list(error = conditionMessage(e)))
+    })
 
-      if (is.null(src)) {
-        return(div(class = "alert alert-info",
-                   icon("info-circle"),
-                   " Upload a CSV/Excel file above, or click",
-                   strong(" 'Load demo data'"), " to try the app."))
-      }
+    output$loaded <- renderText({
+      ready <- !is.null(data_source()) && (data_source() != "file" || is.data.frame(raw_data()))
+      if (ready) "yes" else "no"
+    })
+    outputOptions(output, "loaded", suspendWhenHidden = FALSE)
 
-      # File upload: check if step2 inputs are available
-      if (is.null(input$data_format) || is.null(input$outcome_type)) {
-        return(div(class = "alert alert-info",
-                   icon("info-circle"),
-                   " Confirm the format and outcome type in section 2 above."))
-      }
-      if (is.null(input$col_studlab)) {
-        return(div(class = "alert alert-info",
-                   icon("info-circle"),
-                   " Map your columns in the Column Mapping section above."))
-      }
-
-      res <- tryCatch(processed_data(), error = function(e) {
-        list(data = NULL, error = conditionMessage(e), warning = NULL)
-      })
-
+    output$validation_msg <- renderUI({
+      req(data_source())
+      res <- read_result()
       if (!is.null(res$error)) {
-        return(div(class = "alert alert-danger",
-                   icon("exclamation-triangle"), strong(" Error: "), res$error))
+        message <- if (data_source() == "file") file_error_message(res$error) else res$error
+        return(div(class = "data-error", role = "alert", message))
       }
-      if (!is.null(res$warning)) {
-        return(div(class = "alert alert-warning",
-                   icon("exclamation-circle"), strong(" Warning: "), res$warning))
-      }
+      res$warning
+    })
 
+    output$data_summary <- renderText({
+      res <- read_result()
       df <- res$data
-      div(class = "alert alert-success",
-          icon("check-circle"), strong(" Data loaded successfully. "),
-          paste(nrow(df), "pairwise rows |",
-                length(unique(c(df$t1, df$t2))), "treatments |",
-                length(unique(df$studlab)), "studies"))
+      req(df)
+      label <- switch(data_source(), injected = "Loaded from R", demo = "W2I demo",
+                      file = input$file_upload$name)
+      line <- sprintf("%s · %d studies · %d treatments · %d contrasts", label,
+                      length(unique(df$studlab)), length(unique(c(df$t1, df$t2))), nrow(df))
+      paste0(line, describe_unreported(res))
     })
 
-    # ====================================================================
-    # OUTPUT: Data preview
-    # ====================================================================
-    output$data_preview <- renderDT({
-      res <- processed_data()
-      req(!is.null(res$data))
-      datatable(res$data,
-                options  = list(pageLength = 10, scrollX = TRUE),
-                rownames = FALSE) %>%
-        formatStyle("rob",
-          backgroundColor = styleEqual(
-            c("low", "some concerns", "high"),
-            c("#d4edda", "#fff3cd", "#f8d7da"))) %>%
-        formatStyle("indirectness",
-          backgroundColor = styleEqual(
-            c("low", "some concerns", "high"),
-            c("#d4edda", "#fff3cd", "#f8d7da")))
+    output$data_preview <- renderUI({
+      df <- read_result()$data
+      if (is.null(df)) return("No data to preview.")
+      rows <- head(df, 10)
+      counts <- table(factor(df$rob, levels = ROB_LEVELS))
+      measure <- em_selected()
+      if (measure %in% c("OR", "RR")) measure <- paste("log", measure)
+      tagList(
+        tags$table(
+          tags$thead(tags$tr(tags$th("Study"), tags$th("Comparison"), tags$th(measure))),
+          tags$tbody(lapply(seq_len(nrow(rows)), function(i) {
+            tags$tr(tags$td(rows$studlab[i]),
+                    tags$td(paste(rows$t1[i], "vs", rows$t2[i])),
+                    tags$td(sprintf("%.2f", rows$y[i])))
+          }))
+        ),
+        h3("Risk of bias"),
+        div(class = "risk-bar", lapply(seq_along(counts), function(i) {
+          div(style = sprintf("flex: %d", counts[i]))
+        })),
+        div(class = "data-row risk-labels",
+            lapply(paste(c("Low", "Some concerns", "High"), counts), span))
+      )
     })
 
-    # ====================================================================
-    # OUTPUT: Summary
-    # ====================================================================
-    output$data_summary <- renderPrint({
-      res <- processed_data()
-      req(!is.null(res$data))
-      df <- res$data
-      cat("=== NMA Data Summary (pairwise) ===\n")
-      cat("Rows (comparisons)  :", nrow(df), "\n")
-      cat("Studies (studlab)   :", length(unique(df$studlab)), "\n")
-      cat("Treatments          :", length(unique(c(df$t1, df$t2))), "\n")
-      cat("  -", paste(sort(unique(c(df$t1, df$t2))), collapse = ", "), "\n")
-      cat("\nRisk of bias:\n")
-      print(table(df$rob, useNA = "ifany"))
-      cat("\nIndirectness:\n")
-      print(table(df$indirectness, useNA = "ifany"))
-      cat("\nEffect size (y): [",
-          round(min(df$y, na.rm = TRUE), 3), ",",
-          round(max(df$y, na.rm = TRUE), 3), "]\n")
-    })
-
-    # ====================================================================
-    # OUTPUT: NMA Settings (shown once data is valid)
-    # ====================================================================
     output$nma_settings_ui <- renderUI({
-      res <- tryCatch(processed_data(), error = function(e) NULL)
-      # Placeholder before data is valid so the "3. NMA Settings" title is
-      # always visible (prevents the gap between Step 1 and Step 4).
-      if (is.null(res) || !is.null(res$error) || is.null(res$data)) {
-        return(wellPanel(
-          h4("3. NMA Settings"),
-          div(class = "alert alert-secondary",
-              style = "margin-bottom:0;",
-              icon("hourglass-half"),
-              " Effects model, reference treatment, and analysis options",
-              " appear here once the data above passes validation.")
-        ))
-      }
+      res <- read_result()
+      if (is.null(res$data)) return("Load valid data to see the settings.")
 
-      df       <- res$data
-      all_trts <- sort(unique(c(df$t1, df$t2)))
-      ctrl_candidates <- c("WL", "PLB", "placebo", "Placebo", "control", "Control")
-      default_match   <- intersect(ctrl_candidates, all_trts)
-      default_ref     <- if (length(default_match) > 0) default_match[1] else all_trts[1]
-
+      df        <- res$data
+      all_trts  <- sort(unique(c(df$t1, df$t2)))
+      defaults  <- get_default_settings(data_source(), all_trts)
       cur_em    <- em_selected() %||% "SMD"
       delta_def <- delta_default_for_measure(cur_em, df)
 
-      wellPanel(
-        h4("3. NMA Settings"),
-        p(style = "color:#555; font-size:0.9em; margin-bottom:10px;",
-          "Configure analysis settings. These are applied to the CINeMA",
-          " and ROB-MEN tabs."),
-        fluidRow(
-          column(3,
-            selectInput(ns("ref_treatment"), "Reference treatment",
-                        choices = all_trts, selected = default_ref)
-          ),
-          column(3,
-            selectInput(ns("model_type"), "Effects model",
-                        choices = c("Random effects" = "random",
-                                    "Common effect"  = "common"),
-                        selected = "random")
-          ),
-          column(3,
-            conditionalPanel(
-              condition = sprintf("input['%s'] == 'random'", ns("model_type")),
-              selectInput(ns("tau_method"),
-                          "Random-effects \u03c4\u00b2 estimator",
-                          choices = c(
-                            "REML (Restricted maximum likelihood)" = "REML",
-                            "DL (DerSimonian\u2013Laird)"               = "DL",
-                            "ML (Maximum likelihood)"              = "ML"
-                          ),
-                          selected = "REML")
-            )
-          ),
-          column(3,
-            numericInput(ns("delta"),
-                         "Clinical threshold \u03b4 (effect-size scale)",
-                         value = delta_def, step = 0.05, min = 0.01)
-          )
-        ),
-        fluidRow(
-          column(5,
-            radioButtons(
-              ns("small_value_desirable"),
-              tagList("Small outcome value is", tags$span(
-                style = "font-weight:normal; font-size:0.85em; color:#666;",
-                " — used for P-score / rankogram"
-              )),
-              choices  = c(
-                "Desirable  (lower = better, e.g. symptom severity, mortality)" = "desirable",
-                "Undesirable  (lower = worse, e.g. remission rate, QoL score)"  = "undesirable"
-              ),
-              selected = "desirable"
-            )
-          ),
-          column(7,
-            div(
-              class = "alert alert-light",
-              style = "font-size:0.85em; margin-top:28px; padding:8px 12px;",
-              icon("info-circle"),
-              " This controls P-score direction and the forest plot reference arrow.",
-              tags$br(),
-              strong("Desirable:"),
-              " lower values are better (e.g. insomnia severity, relapse rate, side-effect score).",
-              tags$br(),
-              strong("Undesirable:"),
-              " lower values are worse (e.g. sleep quality score, remission rate, QoL)."
-            )
-          )
-        ),
-        hr(),
-        h4("ROB-MEN Bayesian Settings"),
-        p(style = "color:#555; font-size:0.9em; margin-bottom:6px;",
-          "MCMC settings for the Bayesian Egger test (Chiocchia et al. 2021).",
-          " Regression slope priors: mean = 0, SD = 100 (precision = 0.0001;",
-          " vague/flat prior, fixed to match the ROB-MEN JAGS model files)."),
-        fluidRow(
-          column(3,
-            numericInput(ns("mcmc_burn_in"), "Burn-in",
-                         value = 1000, min = 100, step = 100)
-          ),
-          column(3,
-            numericInput(ns("mcmc_iter"), "Iterations",
-                         value = 10000, min = 1000, step = 1000)
-          ),
-          column(3,
-            numericInput(ns("mcmc_thin"), "Thinning factor",
-                         value = 1, min = 1, step = 1)
-          ),
-          column(3,
-            selectInput(ns("mcmc_interaction"),
-                        "Treatment-specific interactions",
-                        choices = c(
-                          "Unrelated treatment-specific interactions" = "unrelated",
-                          "Exchangeable interactions"                 = "exchangeable",
-                          "Common interaction"                        = "common"
-                        ),
-                        selected = "unrelated")
-          )
-        )
+      div(class = "settings-grid",
+        numericInput(ns("delta"), paste0("Clinically important effect size δ (default ", delta_def, ")"),
+                     value = delta_def, step = 0.05, min = 0.01),
+        numericInput(ns("sens_inf_thresh"),
+                     "Inflation threshold for the sensitivity-based within-study bias rule",
+                     value = 0.10, min = 0, max = 0.5, step = 0.05)
       )
+    })
+    outputOptions(output, "nma_settings_ui", suspendWhenHidden = FALSE)
+
+    output$core_settings_ui <- renderUI({
+      res <- read_result()
+      if (is.null(res$data)) return(NULL)
+
+      all_trts <- sort(unique(c(res$data$t1, res$data$t2)))
+      defaults <- get_default_settings(data_source(), all_trts)
+      div(class = "settings-grid core-settings",
+        selectInput(ns("ref_treatment"), "Reference treatment", all_trts, defaults$reference),
+        selectInput(ns("model_type"), "Model",
+                    c("Random effects" = "random", "Common effect" = "common")),
+        selectInput(ns("small_value_desirable"), "Small values are",
+                    c("Beneficial" = "desirable", "Harmful" = "undesirable"),
+                    defaults$smaller_values)
+      )
+    })
+    outputOptions(output, "core_settings_ui", suspendWhenHidden = FALSE)
+
+    output$settings_summary <- renderUI({
+      req(read_result()$data)
+      div(class = "data-row settings-summary",
+        span(describe_settings(nma_settings())),
+        tags$button(type = "button", class = "review-link", `data-opens-drawer` = NA,
+                    onclick = "openDrawer(this)", "More in Advanced settings"))
     })
 
     # Update delta default when effect measure changes (per-measure rules,
@@ -1140,6 +1026,7 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
         model_type            = input$model_type,
         tau_method            = input$tau_method %||% "REML",
         delta                 = input$delta %||% 0.2,
+        sens_inf_thresh       = input$sens_inf_thresh %||% 0.10,
         prior_mean            = 0,
         prior_sd              = 100,
         mcmc_burn_in          = input$mcmc_burn_in  %||% 1000L,
@@ -1154,44 +1041,22 @@ moduleA_server <- function(id, go_to_cinema = NULL, initial_data = NULL) {
     # OUTPUT: Run Analysis button
     # ====================================================================
     output$run_analysis_ui <- renderUI({
-      res <- tryCatch(processed_data(), error = function(e) NULL)
-      # Placeholder so the Run Analysis section is informative even when
-      # no data has been validated yet.
-      if (is.null(res) || !is.null(res$error) || is.null(res$data)) {
-        return(div(class = "alert alert-secondary",
-                   style = "margin-bottom:0;",
-                   icon("hourglass-half"),
-                   " The Run button appears here once the data above",
-                   " passes validation."))
-      }
-      div(style = "margin: 16px 0 8px;",
-        actionButton(ns("run_analysis"),
-                     "\u25b6  Run CINeMA + ROB-MEN Analysis",
-                     class = "btn btn-primary btn-lg",
-                     icon  = icon("play-circle")),
-        span(style = "margin-left:12px; color:#555; font-size:0.9em;",
-             "Navigates to CINeMA tab. Module B runs NMA + CINeMA; Module C runs ROB-MEN.")
-      )
+      div(class = "data-row run-row",
+          span("Runs the network meta-analysis, six CINeMA domains and ROB-MEN."),
+          actionButton(ns("run_analysis"), "Run", class = "btn-primary",
+                       disabled = is.null(read_result()$data)))
     })
 
     run_trigger <- reactiveVal(0)
     observeEvent(input$run_analysis, {
-      run_trigger(run_trigger() + 1)
-      showNotification(
-        tagList(
-          strong("Analysis started."), br(),
-          "\u2713 Data validated", br(),
-          "\u2192 Running NMA + CINeMA", br(),
-          "\u2192 Running ROB-MEN"
-        ),
-        type     = "message",
-        duration = 8
-      )
-      if (!is.null(go_to_cinema)) go_to_cinema()
+      req(read_result()$data)
+      # The review screen asks first when a run would clear judgements.
+      confirm_run(function() run_trigger(run_trigger() + 1))
     })
 
     return(list(
       processed_data = processed_data,
+      read_result    = read_result,
       run_trigger    = run_trigger,
       nma_settings   = nma_settings
     ))
@@ -1217,6 +1082,68 @@ make_ordered_factors <- function(df) {
 }
 
 # ----------------------------------------------------------------------------
+# build_sr_pairs: the "systematic-review skeleton" of a data sheet.
+#
+# A sheet may list every study identified in the SR and leave the outcome
+# cells blank for studies that did not report the current outcome. Those
+# rows cannot enter the NMA, but they are exactly the information ROB-MEN
+# needs for Component 1 (selective non-reporting) and for Group B
+# classification. So before the outcome filter is applied, every treatment
+# pair present in every study is recorded here together with whether both
+# arms carry outcome data.
+#
+# arms : arm-level data.frame with studlab, treat, n (n may be NA) and a
+#        logical column `has_outcome`
+# Returns data.frame(studlab, t1, t2, n1, n2, reported) with t1 < t2.
+# ----------------------------------------------------------------------------
+build_sr_pairs <- function(arms) {
+  empty <- data.frame(studlab = character(0), t1 = character(0),
+                      t2 = character(0), n1 = integer(0), n2 = integer(0),
+                      reported = logical(0), stringsAsFactors = FALSE)
+  if (is.null(arms) || nrow(arms) == 0) return(empty)
+  arms <- arms[!is.na(arms$studlab) & nzchar(arms$studlab) &
+               !is.na(arms$treat)   & nzchar(arms$treat), , drop = FALSE]
+  if (nrow(arms) == 0) return(empty)
+  if (!"n" %in% names(arms)) arms$n <- NA_integer_
+  if (!"has_outcome" %in% names(arms)) arms$has_outcome <- TRUE
+
+  out <- lapply(split(arms, arms$studlab), function(s) {
+    # one row per treatment within the study (duplicated arms collapse)
+    s <- s[!duplicated(s$treat), , drop = FALSE]
+    if (nrow(s) < 2) return(NULL)
+    s <- s[order(s$treat), , drop = FALSE]
+    idx <- utils::combn(nrow(s), 2)
+    data.frame(
+      studlab  = s$studlab[1],
+      t1       = s$treat[idx[1, ]],
+      t2       = s$treat[idx[2, ]],
+      n1       = as.integer(s$n[idx[1, ]]),
+      n2       = as.integer(s$n[idx[2, ]]),
+      reported = isTRUE_each(s$has_outcome[idx[1, ]]) &
+                 isTRUE_each(s$has_outcome[idx[2, ]]),
+      stringsAsFactors = FALSE
+    )
+  })
+  out <- out[!vapply(out, is.null, logical(1))]
+  if (length(out) == 0) return(empty)
+  res <- do.call(rbind, out)
+  rownames(res) <- NULL
+  res
+}
+
+isTRUE_each <- function(x) { x <- as.logical(x); x[is.na(x)] <- FALSE; x }
+
+# Attach the SR skeleton and a count of unreported studies to a convert_*
+# result so Module C (ROB-MEN) can pre-fill "Total identified in the SR".
+attach_sr_info <- function(result, sr_pairs) {
+  result$sr_pairs <- sr_pairs
+  unrep <- sr_pairs[!sr_pairs$reported, , drop = FALSE]
+  result$n_unreported_studies <- length(unique(unrep$studlab))
+  result$n_unreported_pairs   <- nrow(unrep)
+  result
+}
+
+# ----------------------------------------------------------------------------
 # convert_continuous: arm-level continuous -> pairwise via pairwise()
 # ----------------------------------------------------------------------------
 convert_continuous <- function(df, sm) {
@@ -1231,9 +1158,20 @@ convert_continuous <- function(df, sm) {
   df <- df %>%
     mutate(studlab = as.character(studlab),
            treat   = as.character(treat),
-           n       = as.integer(n),
-           mean    = as.numeric(mean),
-           sd      = as.numeric(sd))
+           n       = suppressWarnings(as.integer(n)),
+           mean    = suppressWarnings(as.numeric(mean)),
+           sd      = suppressWarnings(as.numeric(sd)))
+
+  # SR skeleton from ALL arms; the NMA only sees arms with outcome data.
+  df$has_outcome <- !is.na(df$mean) & !is.na(df$sd) & !is.na(df$n)
+  sr_pairs <- build_sr_pairs(df)
+  df <- df %>% filter(has_outcome) %>% select(-has_outcome)
+  df <- df %>% group_by(studlab) %>% filter(dplyr::n() >= 2) %>% ungroup()
+  if (nrow(df) == 0) {
+    return(list(data = NULL,
+                error = "No study has outcome data (mean / sd / n) for at least two arms.",
+                warning = NULL))
+  }
 
   pw <- tryCatch(
     pairwise(treat   = treat,
@@ -1253,7 +1191,8 @@ convert_continuous <- function(df, sm) {
   result <- pw %>%
     rename(t1 = treat1, t2 = treat2, y = TE, se = seTE) %>%
     mutate(n = n1 + n2) %>%
-    select(studlab, t1, t2, y, se, n, n1, n2)
+    # Arm data go to netmeta() too (see _network_fit.R).
+    select(studlab, t1, t2, y, se, n, n1, n2, mean1, mean2, sd1, sd2)
 
   rob_map <- df %>%
     group_by(studlab) %>% slice(1) %>% ungroup() %>%
@@ -1262,7 +1201,7 @@ convert_continuous <- function(df, sm) {
   result <- left_join(result, rob_map, by = "studlab") %>%
     make_ordered_factors()
 
-  list(data = result, error = NULL, warning = NULL)
+  attach_sr_info(list(data = result, error = NULL, warning = NULL), sr_pairs)
 }
 
 # ----------------------------------------------------------------------------
@@ -1280,8 +1219,19 @@ convert_binary <- function(df, sm) {
   df <- df %>%
     mutate(studlab = as.character(studlab),
            treat   = as.character(treat),
-           n       = as.integer(n),
-           event   = as.integer(event))
+           n       = suppressWarnings(as.integer(n)),
+           event   = suppressWarnings(as.integer(event)))
+
+  # SR skeleton from ALL arms; the NMA only sees arms with outcome data.
+  df$has_outcome <- !is.na(df$event) & !is.na(df$n)
+  sr_pairs <- build_sr_pairs(df)
+  df <- df %>% filter(has_outcome) %>% select(-has_outcome)
+  df <- df %>% group_by(studlab) %>% filter(dplyr::n() >= 2) %>% ungroup()
+  if (nrow(df) == 0) {
+    return(list(data = NULL,
+                error = "No study has outcome data (event / n) for at least two arms.",
+                warning = NULL))
+  }
 
   pw <- tryCatch(
     pairwise(treat   = treat,
@@ -1299,8 +1249,9 @@ convert_binary <- function(df, sm) {
 
   result <- pw %>%
     rename(t1 = treat1, t2 = treat2, y = TE, se = seTE) %>%
-    mutate(n = n1 + n2) %>%
-    select(studlab, t1, t2, y, se, n, n1, n2)
+    mutate(n = n1 + n2, incr = incr1) %>%
+    # Arm data go to netmeta() too (see _network_fit.R).
+    select(studlab, t1, t2, y, se, n, n1, n2, event1, event2, incr)
 
   rob_map <- df %>%
     group_by(studlab) %>% slice(1) %>% ungroup() %>%
@@ -1309,7 +1260,7 @@ convert_binary <- function(df, sm) {
   result <- left_join(result, rob_map, by = "studlab") %>%
     make_ordered_factors()
 
-  list(data = result, error = NULL, warning = NULL)
+  attach_sr_info(list(data = result, error = NULL, warning = NULL), sr_pairs)
 }
 
 # ----------------------------------------------------------------------------
@@ -1331,20 +1282,42 @@ convert_pairwise <- function(df) {
       t2      = as.character(t2),
       y       = suppressWarnings(as.numeric(y)),
       se      = suppressWarnings(as.numeric(se))
-    ) %>%
-    filter(!is.na(y), !is.na(se)) %>%
-    make_ordered_factors()
+    )
 
   if ("n1" %in% names(df) && "n2" %in% names(df)) {
-    df$n1 <- as.integer(df$n1)
-    df$n2 <- as.integer(df$n2)
+    df$n1 <- suppressWarnings(as.integer(df$n1))
+    df$n2 <- suppressWarnings(as.integer(df$n2))
     df$n  <- df$n1 + df$n2
   } else if (!"n" %in% names(df)) {
     df$n <- NA_integer_
   }
 
+  # SR skeleton: every contrast row in the sheet, reported or not.
+  sr_pairs <- {
+    ok <- !is.na(df$studlab) & !is.na(df$t1) & !is.na(df$t2) & df$t1 != df$t2
+    s  <- df[ok, , drop = FALSE]
+    data.frame(
+      studlab  = s$studlab,
+      t1       = pmin(s$t1, s$t2),
+      t2       = pmax(s$t1, s$t2),
+      n1       = if ("n1" %in% names(s)) ifelse(s$t1 <= s$t2, s$n1, s$n2) else NA_integer_,
+      n2       = if ("n2" %in% names(s)) ifelse(s$t1 <= s$t2, s$n2, s$n1) else NA_integer_,
+      reported = !is.na(s$y) & !is.na(s$se),
+      stringsAsFactors = FALSE
+    )
+  }
+
+  df <- df %>%
+    filter(!is.na(y), !is.na(se)) %>%
+    make_ordered_factors()
+  if (nrow(df) == 0) {
+    return(list(data = NULL,
+                error = "No row has outcome data (y / se).",
+                warning = NULL))
+  }
+
   warn <- check_multiarm_pairwise(df)
-  list(data = df, error = NULL, warning = warn)
+  attach_sr_info(list(data = df, error = NULL, warning = warn), sr_pairs)
 }
 
 # ----------------------------------------------------------------------------
@@ -1367,10 +1340,13 @@ convert_wide <- function(df, outcome_type, sm, studlab_col, arm_maps,
       col_sel <- c(col_sel, event = arm$event)
     }
 
+    # Keep arms whose n (or outcome) is blank: they are SR studies that did
+    # not report this outcome and feed ROB-MEN's "Total identified in the
+    # SR"; convert_continuous / convert_binary drop them from the NMA.
     tryCatch({
       df %>%
         select(!!!setNames(col_sel, names(col_sel))) %>%
-        filter(!is.na(.data$treat), !is.na(.data$n))
+        filter(!is.na(.data$treat), nzchar(as.character(.data$treat)))
     }, error = function(e) NULL)
   })
 
@@ -1383,7 +1359,7 @@ convert_wide <- function(df, outcome_type, sm, studlab_col, arm_maps,
 
   long_df <- bind_rows(arm_dfs) %>%
     mutate(studlab = as.character(studlab),
-           n       = as.integer(n),
+           n       = suppressWarnings(as.integer(n)),
            treat   = as.character(treat))
 
   # Attach ROB / indirectness from study-level columns
@@ -1417,12 +1393,24 @@ convert_wide <- function(df, outcome_type, sm, studlab_col, arm_maps,
   }
 
   if (outcome_type == "continuous") {
-    long_df <- long_df %>% mutate(mean = as.numeric(mean), sd = as.numeric(sd))
+    long_df <- long_df %>% mutate(mean = suppressWarnings(as.numeric(mean)),
+                                  sd   = suppressWarnings(as.numeric(sd)))
     convert_continuous(long_df, sm)
   } else {
-    long_df <- long_df %>% mutate(event = as.integer(event))
+    long_df <- long_df %>% mutate(event = suppressWarnings(as.integer(event)))
     convert_binary(long_df, sm)
   }
+}
+
+# ----------------------------------------------------------------------------
+# describe_unreported: tail of the data summary line for studies kept aside
+# for the reporting-bias counts ("" when there are none).
+# ----------------------------------------------------------------------------
+describe_unreported <- function(res) {
+  n_studies <- res$n_unreported_studies %||% 0L
+  if (n_studies == 0) return("")
+  sprintf(" · %d %s without this outcome (counted for reporting bias)", n_studies,
+          if (n_studies == 1) "study" else "studies")
 }
 
 # ----------------------------------------------------------------------------

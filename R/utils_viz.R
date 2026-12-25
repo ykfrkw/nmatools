@@ -43,9 +43,9 @@ parse_cinema <- function(cinema) {
 default_cinema_palette <- function() {
   list(
     "very low" = list(bg = "#e8d0d0", color = "#8b0000"),
-    "low"      = list(bg = "#f8edd7", color = "#daa521"),
+    "low"      = list(bg = "#f8edd7", color = "#6B4E00"),
     "moderate" = list(bg = "#cccce9", color = "#01008b"),
-    "high"     = list(bg = "#d7e8d3", color = "#238b21")
+    "high"     = list(bg = "#d7e8d3", color = "#1E5E2A")
   )
 }
 
@@ -153,6 +153,71 @@ get_cinema_rating <- function(treat1, treat2, cinema_df) {
   idx <- which(cinema_df[[comp_col]] == cmp1 | cinema_df[[comp_col]] == cmp2)
   if (length(idx) == 0) return(NA_character_)
   as.character(cinema_df[[rating_col]][idx[1]])
+}
+
+# ---------------------------------------------------------------------------
+# Kilim / Vitruvian: colour by CINeMA confidence rating
+# ---------------------------------------------------------------------------
+
+# `palette` names of kilim() and vitruvian() that colour by confidence rating.
+.CINEMA_PALETTES <- c("pastel", "classic", "colorblind")
+
+# Cells whose comparison has no rating.
+.UNRATED_COLOR <- list(bg = "#D9D9D9", color = "#000000")
+
+# Ratings of `treatments` versus `ref` for one outcome, from its `cinema` field.
+# The comparison with itself is NA; a missing rating is NA with a warning.
+.outcome_ratings <- function(oc, treatments, ref) {
+  if (is.null(oc$cinema))
+    stop("Colouring by CINeMA rating needs a `cinema` field in every outcome; missing for \"",
+         oc$name, "\".")
+  cinema_df <- parse_cinema(oc$cinema)
+  ratings <- vapply(treatments, function(trt) {
+    if (trt == ref) NA_character_ else get_cinema_rating(trt, ref, cinema_df)
+  }, character(1), USE.NAMES = FALSE)
+  is_known <- tolower(trimws(ratings)) %in% names(default_cinema_palette())
+  ratings[!is_known] <- NA_character_
+  missing <- treatments[!is_known & treatments != ref & treatments %in% oc$x$trts]
+  if (length(missing) > 0)
+    warning("Outcome \"", oc$name, "\": no CINeMA rating versus ", ref, " for ",
+            paste(missing, collapse = ", "), "; shown in grey.", call. = FALSE)
+  ratings
+}
+
+# Background and text colours of a vector of ratings (NA = not rated).
+.rating_colors <- function(ratings, palette) {
+  pairs <- lapply(ratings, function(rating) {
+    cinema_to_color(rating, cinema_palette(palette)) %||% .UNRATED_COLOR
+  })
+  list(bg   = vapply(pairs, `[[`, character(1), "bg"),
+       text = vapply(pairs, `[[`, character(1), "color"))
+}
+
+.RATING_LEGEND <- c("High", "Moderate", "Low", "Very low", "Not rated")
+
+# Legend of the rating colours, the counterpart of pval_legend_ggplot().
+.rating_legend_ggplot <- function(base_size = 7, palette = "pastel") {
+  df_leg <- data.frame(y = rev(seq_along(.RATING_LEGEND)), label = .RATING_LEGEND,
+                       color = .rating_colors(.RATING_LEGEND, palette)$bg,
+                       stringsAsFactors = FALSE)
+  ggplot2::ggplot(df_leg, ggplot2::aes(x = 1, y = y, fill = color)) +
+    ggplot2::geom_tile(width = 1, height = 0.8, colour = "grey60", linewidth = 0.2) +
+    ggplot2::scale_fill_identity() +
+    ggplot2::scale_y_continuous(breaks = df_leg$y, labels = df_leg$label,
+                                limits = c(-3, 9), expand = c(0, 0)) +
+    ggplot2::scale_x_continuous(expand = c(0, 0)) +
+    # Title next to the swatches: a plot title would sit at the top of the page.
+    ggplot2::annotate("text", x = 0.5, y = 6.3, label = "Confidence in\nthe evidence",
+                      hjust = 0, size = (base_size + 1) / ggplot2::.pt, fontface = "bold") +
+    ggplot2::labs(x = NULL, y = NULL) +
+    ggplot2::theme_minimal(base_size = base_size) +
+    ggplot2::theme(
+      axis.text.x     = ggplot2::element_blank(),
+      axis.text.y     = ggplot2::element_text(size = base_size, colour = "grey20", hjust = 0),
+      axis.ticks      = ggplot2::element_blank(),
+      panel.grid      = ggplot2::element_blank(),
+      plot.margin     = ggplot2::unit(c(2, 2, 2, 2), "mm")
+    )
 }
 
 # ---------------------------------------------------------------------------
@@ -366,7 +431,8 @@ pval_to_color_gradient <- function(signed_pv, trivial = NULL, palette = "GrYlRd"
   p_abs <- pmax(1e-10, pmin(1, abs(pv)))
   t_val <- pmin(1, -log10(p_abs) / 2)       # p=1→0 (neutral), p=0.01→1 (full)
 
-  is_ben <- pv >= 0
+  # A p-value that underflowed to 0 still carries its direction as -0.
+  is_ben <- pv > 0 | (pv == 0 & 1 / pv > 0)
   end_r  <- ifelse(is_ben, green_rgb[1], red_rgb[1])
   end_g  <- ifelse(is_ben, green_rgb[2], red_rgb[2])
   end_b  <- ifelse(is_ben, green_rgb[3], red_rgb[3])
@@ -490,11 +556,11 @@ pval_legend_ggplot <- function(base_size = 7, palette = "GrYlRd") {
      0,                          # p = 1.00 (yellow, non-significant)
      log10(0.1)   / 4,           # p = 0.1  harmful
      log10(0.05)  / 4,           # p = 0.05 harmful
-    -log10(0.01) / 4,            # p = 0.01 harmful
+     log10(0.01)  / 4,           # p = 0.01 harmful
     -1                           # p → 0  (deep red)
   )
   brk_lab <- c("p < 0.01", "p = 0.01", "p = 0.05", "p = 0.1",
-               "p = 1.00 (yellow)",
+               "p = 1.00",
                "p = 0.1", "p = 0.05", "p = 0.01", "p < 0.01")
 
   ggplot2::ggplot(df_leg, ggplot2::aes(x = 1, y = y, fill = color)) +
@@ -518,6 +584,29 @@ pval_legend_ggplot <- function(base_size = 7, palette = "GrYlRd") {
       panel.background  = ggplot2::element_blank(),
       plot.margin       = ggplot2::unit(c(2, 2, 2, 2), "mm")
     )
+}
+
+# ---------------------------------------------------------------------------
+# .is_ratio_measure() / .fmt_fixed()
+# ---------------------------------------------------------------------------
+
+#' Is the summary measure a ratio, analysed on the log scale?
+#'
+#' Same set as \code{meta:::is_relative_effect()}, which is not exported.
+#'
+#' @param sm Summary measure, e.g. \code{"OR"}.
+#' @noRd
+.is_ratio_measure <- function(sm) {
+  sm %in% c("OR", "RR", "HR", "IRR", "ROM", "DOR")
+}
+
+#' Fixed-decimal text without a negative zero ("-0.0")
+#'
+#' @param x Numeric vector.
+#' @param digits Decimal places.
+#' @noRd
+.fmt_fixed <- function(x, digits) {
+  sub("^-(0(\\.0*)?)$", "\\1", sprintf(paste0("%.", digits, "f"), x))
 }
 
 # ---------------------------------------------------------------------------
@@ -562,43 +651,47 @@ format_ci_cell <- function(est, lower, upper, fmt = "%.2f") {
 #' Rearranging: \eqn{\text{pooled\_sd}_i = \text{seTE}_i \cdot
 #' \sqrt{n_{1i} \cdot n_{2i} / (n_{1i} + n_{2i})}}.
 #'
-#' Study-level estimates are combined as a harmonic-mean-of-n weighted average.
+#' A multi-arm trial contributes one estimate (the weighted mean over its
+#' comparisons), and studies that are not in the model are ignored. Study-level
+#' estimates are combined as a harmonic-mean-of-n weighted average.
 #'
 #' @param x A \code{netmeta} object with \code{sm = "MD"}.
 #' @return Numeric scalar (estimated pooled SD), or \code{NULL} with a warning
 #'   if \code{n1}/\code{n2}/\code{seTE} are not available.
 #' @keywords internal
 .estimate_pooled_sd <- function(x) {
-  d <- tryCatch(x$data, error = function(e) NULL)
-  if (is.null(d)) {
+  p <- .nma_included_pairs(x)
+  if (is.null(p)) {
     warning("Cannot estimate pooled SD: netmeta data slot is empty.")
     return(NULL)
   }
 
-  n_cols   <- grep("^n[12]$",    colnames(d), value = TRUE)
-  seTE_col <- "seTE"
-
-  if (length(n_cols) < 2 || !seTE_col %in% colnames(d)) {
+  if (all(is.na(p$n1)) || all(is.na(p$n2)) || all(is.na(p$seTE))) {
     warning("Cannot estimate pooled SD: need n1, n2, and seTE columns in data.")
     return(NULL)
   }
 
-  n1   <- d[[n_cols[1]]]
-  n2   <- d[[n_cols[2]]]
-  seTE <- d[[seTE_col]]
-
-  ok <- !is.na(n1) & !is.na(n2) & !is.na(seTE) & n1 > 0 & n2 > 0 & seTE > 0
-  if (!any(ok)) {
+  p <- p[!is.na(p$n1) & !is.na(p$n2) & !is.na(p$seTE) &
+           p$n1 > 0 & p$n2 > 0 & p$seTE > 0, ]
+  if (nrow(p) == 0) {
     warning("Cannot estimate pooled SD: no valid n1/n2/seTE rows found.")
     return(NULL)
   }
 
-  n1v <- n1[ok]; n2v <- n2[ok]; seTEv <- seTE[ok]
+  # pooled_sd per comparison = seTE × sqrt(n1 × n2 / (n1 + n2))
+  p$sd <- p$seTE * sqrt(p$n1 * p$n2 / (p$n1 + p$n2))
+  p$w  <- 2 * p$n1 * p$n2 / (p$n1 + p$n2)
 
-  # pooled_sd per study = seTE × sqrt(n1 × n2 / (n1 + n2))
-  sd_i  <- seTEv * sqrt(n1v * n2v / (n1v + n2v))
-  # weight = harmonic mean of n (= effective sample size per arm)
-  w_i   <- 2 * n1v * n2v / (n1v + n2v)
+  # One estimate per study, so a k-arm trial does not count k(k-1)/2 times.
+  # Study weight = harmonic mean of its arm sizes (effective n per arm).
+  arms  <- nma_arm_table(x)
+  arms  <- arms[!is.na(arms$n) & arms$n > 0, ]
+  study <- split(p, p$studlab)
+  sd_i  <- vapply(study, function(s) stats::weighted.mean(s$sd, w = s$w),
+                  numeric(1L))
+  w_i   <- vapply(names(study), function(s) {
+    1 / mean(1 / arms$n[arms$studlab == s])
+  }, numeric(1L))
 
   stats::weighted.mean(sd_i, w = w_i)
 }

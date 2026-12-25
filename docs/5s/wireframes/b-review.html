@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- Purpose: Skeleton wireframe of screen B (Review). Grayscale; red text = annotations. -->
+<html lang="en"><head><meta charset="utf-8"><title>B. Review</title><link rel="stylesheet" href="wire.css"></head>
+<body><div class="app">
+  <div class="top"><span class="brand">nmatools</span>
+    <div class="steps"><span class="step done">1 Data</span><span class="step done">2 Results</span><span class="step on">3 Review · 4 left</span><span class="step">4 Figures &amp; export</span></div>
+    <span class="gear">⚙ Advanced</span></div>
+  <div class="body">
+    <div class="box" style="display:flex;align-items:center;gap:24px">
+      <div style="flex:1"><h3>Needs your judgement</h3>
+        <ol class="queue muted" style="margin:0;padding-left:20px">
+          <li>Studies that did not report this outcome</li>
+          <li>Review-level questions on missing evidence</li>
+          <li>Clinical threshold for imprecision (default in use)</li>
+          <li>Confidence for 3 comparisons</li></ol></div>
+      <span class="btn primary">Next item →</span></div>
+    <p class="annot">確認の一覧は最上部に 1 本だけ。件数は上の段階の印（4 left）の 1 か所だけ。1 項目＝1 つのまとまり（R3・R5 は複数の行をまとめて 1 項目）。主ボタンは「Next item →」1 つ。0 件で「Go to figures →」に替わる</p>
+    <div class="box"><h3>Confidence in each comparison</h3>
+      <table class="grid">
+        <tr><th>Comparison</th><th>Within-study bias</th><th>Reporting bias</th><th>Indirectness</th><th>Imprecision</th><th>Heterogeneity</th><th>Incoherence</th><th>Confidence <span class="muted" style="font-weight:400">· Accept all suggested</span></th></tr>
+        <tr><td>CBT-I vs Combination</td><td class="cell">Some</td><td class="cell">No</td><td class="cell">No</td><td class="cell">Major</td><td class="cell">No</td><td class="cell">No</td><td class="cell flag">Very low (suggested)</td></tr>
+        <tr><td>CBT-I vs Pharmacotherapy</td><td class="cell">Some</td><td class="cell">No</td><td class="cell">No</td><td class="cell">Some</td><td class="cell">Some</td><td class="cell">No</td><td class="cell flag">Low (suggested)</td></tr>
+        <tr><td>Combination vs Pharmacotherapy</td><td class="cell">Some</td><td class="cell">No</td><td class="cell">No</td><td class="cell">Major</td><td class="cell">No</td><td class="cell">No</td><td class="cell flag">Very low (suggested)</td></tr>
+      </table>
+      <p class="muted">● = needs your judgement · ✎ = changed by you (reason recorded)</p>
+      <p class="annot">ます目を押すと B'（その比較×領域の詳しい画面）、列見出しを押すと B°（その領域の全比較の見渡し）が開く。6 領域のタブは無い。根拠の 1 文はます目にカーソルを合わせたとき・キーボードで選んだときに出る。確信度のます目を押すと B' の「Confidence」で個別に変えられる（理由必須）</p></div>
+    <p class="muted" style="margin-top:-4px">Cite: Nikolakopoulou 2020 (CINeMA), Chiocchia 2021 (ROB-MEN)</p>
+    <p class="annot">ネットワーク図・森林図・不一致の検定は「2 Results」に 1 回だけ（同じものを 2 か所に出さない）</p>
+  </div>
+</div></body></html>

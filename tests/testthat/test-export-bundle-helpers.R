@@ -150,3 +150,14 @@ test_that("write_pairwise_appendix_docx: a throwing builder is isolated", {
       sm = "MD", file = f, builder_fn = builder))
   expect_true(file.exists(f))
 })
+
+test_that("ROB-MEN exports carry the note on automated parts", {
+  skip_if_not_installed("openxlsx")
+  expect_match(ROBMEN_AUTOMATION_NOTE, "not part of the original ROB-MEN software")
+  expect_match(ROBMEN_AUTOMATION_NOTE, "Egger")
+  file <- tempfile(fileext = ".xlsx")
+  write_table_xlsx(data.frame(a = 1:2), file, sheet = "ROB-MEN", note = ROBMEN_AUTOMATION_NOTE)
+  sheet <- openxlsx::read.xlsx(file, sheet = "ROB-MEN", colNames = FALSE)
+  expect_true(any(grepl("automatically by nmatools", unlist(sheet))))
+  unlink(file)
+})

@@ -53,7 +53,8 @@
 #' @param treat_labels Named character vector for renaming treatments.
 #' @param digits Number of decimal places (default 2).
 #' @param bracket Opening bracket character for CI (default \code{"("}).
-#' @param separator Separator between CI bounds (default \code{" to "}).
+#' @param separator Kept for backward compatibility and not used: CI bounds are
+#'   always separated by \code{"; "}.
 #' @param wrap_ci Logical. Put CI on a new line below the estimate?
 #'   Default \code{TRUE}.
 #' @param common Use common-effects model? Default \code{FALSE}.
@@ -184,18 +185,18 @@ color_league <- function(x,
            paste(missing_trts, collapse = ", "))
   }
 
-  league_mat  <- .build_league_mat(x, treatments, digits, bracket, separator, common)
+  league_mat  <- .build_league_mat(x, treatments, digits, bracket, common)
   league_mat2 <- if (!is.null(x2)) {
     .check_trts(x2, "x2")
-    .build_league_mat(x2, treatments, digits, bracket, separator, common)
+    .build_league_mat(x2, treatments, digits, bracket, common)
   } else NULL
   league_mat3 <- if (!is.null(x3)) {
     .check_trts(x3, "x3")
-    .build_league_mat(x3, treatments, digits, bracket, separator, common)
+    .build_league_mat(x3, treatments, digits, bracket, common)
   } else NULL
   league_mat4 <- if (!is.null(x4)) {
     .check_trts(x4, "x4")
-    .build_league_mat(x4, treatments, digits, bracket, separator, common)
+    .build_league_mat(x4, treatments, digits, bracket, common)
   } else NULL
 
   # ---- 6. Build and save xlsx ----
@@ -226,7 +227,6 @@ color_league <- function(x,
     fill_color4    = fill_color4,
     header_bg      = header_bg,
     bracket        = bracket,
-    separator      = separator,
     wrap_ci        = wrap_ci,
     label1         = label1,
     label2         = label2,
@@ -327,7 +327,7 @@ color_league_multi <- function(outcomes,
       display_labels[!is.na(idx)] <- treat_labels[idx[!is.na(idx)]]
     }
 
-    league_mat <- .build_league_mat(x, treatments, digits, bracket, separator, common)
+    league_mat <- .build_league_mat(x, treatments, digits, bracket, common)
 
     mats_i <- if (is_st2026) .nm_mats(x, common) else NULL
 
@@ -358,7 +358,6 @@ color_league_multi <- function(outcomes,
       fill_color4    = fill_color,
       header_bg      = header_bg,
       bracket        = bracket,
-      separator      = separator,
       wrap_ci        = wrap_ci,
       label1         = NULL,
       label2         = NULL,
@@ -375,15 +374,19 @@ color_league_multi <- function(outcomes,
 
 # ---------------------------------------------------------------------------
 # Internal: build league matrix from a netmeta object
+#
+#   CI bounds are always separated by "; ".  It is requested from netleague()
+#   directly: replacing a separator afterwards is unsafe, because "-" also
+#   matches minus signs.
 # ---------------------------------------------------------------------------
-.build_league_mat <- function(x, treatments, digits, bracket, separator, common) {
+.build_league_mat <- function(x, treatments, digits, bracket, common) {
   league <- tryCatch(
     netmeta::netleague(x, seq = treatments, digits = digits,
-                       bracket = bracket, separator = separator,
+                       bracket = bracket, separator = "; ",
                        common = common, random = !common),
     error = function(e)
       netmeta::netleague(x, seq = treatments, digits = digits,
-                         bracket = bracket, separator = separator,
+                         bracket = bracket, separator = "; ",
                          fixed = common, random = !common)
   )
   if (common) {
@@ -397,16 +400,17 @@ color_league_multi <- function(outcomes,
 # ---------------------------------------------------------------------------
 # Internal: reformat a single league-table cell
 # ---------------------------------------------------------------------------
-.reformat_cell <- function(cell, bracket, separator, wrap_ci) {
+.reformat_cell <- function(cell, bracket, wrap_ci) {
   if (is.na(cell) || cell == "") return(cell)
-  sep_before_bracket <- if (wrap_ci) paste0("\n", bracket) else paste0(" ", bracket)
-  cell <- gsub(
-    paste0("\\s*", gsub("([().])", "\\\\\\1", bracket)),
-    sep_before_bracket,
-    cell
-  )
-  cell <- gsub(separator, "; ", cell, fixed = TRUE)
-  cell
+  # Fixed matching: `bracket` may be a regex metacharacter such as "[".
+  # Without a bracket, the CI starts after the space behind the estimate.
+  cell <- trimws(cell)
+  pos  <- if (nzchar(bracket)) regexpr(bracket, cell, fixed = TRUE) else
+    regexpr(" ", cell, fixed = TRUE) + 1L
+  if (pos <= 1L) return(cell)
+  paste0(trimws(substr(cell, 1L, pos - 1L)),
+         if (wrap_ci) "\n" else " ",
+         trimws(substring(cell, pos)))
 }
 
 
@@ -433,7 +437,7 @@ color_league_multi <- function(outcomes,
                                       fill_color,  fill_color2,
                                       fill_color3, fill_color4,
                                       header_bg,
-                                      bracket, separator, wrap_ci,
+                                      bracket, wrap_ci,
                                       label1, label2, label3, label4) {
   n       <- length(treatments)
   is_quad <- !is.null(league_mat3) || !is.null(league_mat4)
@@ -454,7 +458,7 @@ color_league_multi <- function(outcomes,
           df_display[i, j] <- display_labels[i]
         } else if (i > j) {
           df_display[i, j] <- .reformat_cell(league_mat[i, j],
-                                             bracket, separator, wrap_ci)
+                                             bracket, wrap_ci)
         } else {
           if (!is.null(league_mat2)) {
             # Outcome 2 (upper-right).  netleague() puts the NMA estimate in
@@ -464,12 +468,12 @@ color_league_multi <- function(outcomes,
             # *direct* estimate while .cell_entry() colours the cell from the
             # NMA matrix.  Read the transposed cell instead.
             df_display[i, j] <- .reformat_cell(league_mat2[j, i],
-                                               bracket, separator, wrap_ci)
+                                               bracket, wrap_ci)
           } else {
             # Single-outcome mode: keep netleague()'s own upper-right triangle
             # (direct estimates), which is the intended Barth 2013 layout.
             df_display[i, j] <- .reformat_cell(league_mat[i, j],
-                                               bracket, separator, wrap_ci)
+                                               bracket, wrap_ci)
           }
         }
       }
@@ -493,7 +497,8 @@ color_league_multi <- function(outcomes,
           cdf   <- if (i > j) cinema_df else cinema_df2
           mats_ <- if (i > j) mats      else mats2
           fc    <- if (i > j) fill_color else fill_color2
-          entry <- .cell_entry(treatments[i], treatments[j], mats_, cdf,
+          pair  <- if (i > j) treatments[c(j, i)] else treatments[c(i, j)]
+          entry <- .cell_entry(pair[1L], pair[2L], mats_, cdf,
                                palette, palette_type, trivial_range, fc)
           if (!is.null(entry)) {
             sty <- openxlsx::createStyle(fgFill = entry$bg, fontColour = entry$color,
@@ -558,7 +563,7 @@ color_league_multi <- function(outcomes,
           .write_quad_cell(wb, sheet_name, top_row, bot_row, j,
                            league_mat,  cinema_df,  mats,  fill_color,
                            league_mat3, cinema_df3, mats3, fill_color3,
-                           treatments, bracket, separator, wrap_ci,
+                           treatments, bracket, wrap_ci,
                            palette, palette_type, trivial_range)
 
         } else {
@@ -567,7 +572,7 @@ color_league_multi <- function(outcomes,
           .write_quad_cell(wb, sheet_name, top_row, bot_row, j,
                            mat_top,       cinema_df2, mats2, fill_color2,
                            league_mat4_t, cinema_df4, mats4, fill_color4,
-                           treatments, bracket, separator, wrap_ci,
+                           treatments, bracket, wrap_ci,
                            palette, palette_type, trivial_range)
         }
       }
@@ -589,16 +594,17 @@ color_league_multi <- function(outcomes,
 .write_quad_cell <- function(wb, sheet_name, top_row, bot_row, col,
                              mat_top, cinema_top, mats_top, fc_top,
                              mat_bot, cinema_bot, mats_bot, fc_bot,
-                             treatments, bracket, separator, wrap_ci,
+                             treatments, bracket, wrap_ci,
                              palette, palette_type, trivial_range) {
   i <- (top_row + 1L) %/% 2L   # logical row index
   j <- col                       # logical col index
+  pair <- if (i > j) treatments[c(j, i)] else treatments[c(i, j)]
 
   # Top sub-row
-  val_top <- .reformat_cell(mat_top[i, j], bracket, separator, wrap_ci)
+  val_top <- .reformat_cell(mat_top[i, j], bracket, wrap_ci)
   openxlsx::writeData(wb, sheet = sheet_name, x = val_top,
                       startRow = top_row, startCol = col, colNames = FALSE)
-  entry_top <- .cell_entry(treatments[i], treatments[j], mats_top, cinema_top,
+  entry_top <- .cell_entry(pair[1L], pair[2L], mats_top, cinema_top,
                             palette, palette_type, trivial_range, fc_top)
   if (!is.null(entry_top)) {
     sty <- openxlsx::createStyle(fgFill = entry_top$bg, fontColour = entry_top$color,
@@ -609,10 +615,10 @@ color_league_multi <- function(outcomes,
 
   # Bottom sub-row
   if (!is.null(mat_bot)) {
-    val_bot <- .reformat_cell(mat_bot[i, j], bracket, separator, wrap_ci)
+    val_bot <- .reformat_cell(mat_bot[i, j], bracket, wrap_ci)
     openxlsx::writeData(wb, sheet = sheet_name, x = val_bot,
                         startRow = bot_row, startCol = col, colNames = FALSE)
-    entry_bot <- .cell_entry(treatments[i], treatments[j], mats_bot, cinema_bot,
+    entry_bot <- .cell_entry(pair[1L], pair[2L], mats_bot, cinema_bot,
                               palette, palette_type, trivial_range, fc_bot)
     if (!is.null(entry_bot)) {
       sty <- openxlsx::createStyle(fgFill = entry_bot$bg, fontColour = entry_bot$color,
@@ -640,7 +646,9 @@ color_league_multi <- function(outcomes,
 # ---------------------------------------------------------------------------
 # Internal: determine cell background/text colour for one cell
 # ---------------------------------------------------------------------------
-#   t_row, t_col : treatment names (row and column of the league table)
+#   t1, t2       : treatment names; the cell shows the effect of t1 vs t2.
+#                  netleague() writes column vs row in the lower-left triangle;
+#                  the mirrored upper-right cells therefore show row vs column.
 #   mats         : list(te, lo, hi) from .nm_mats(), or NULL
 #   cinema_df    : CINeMA data frame
 #   palette      : cinema_palette list (used for CINeMA modes)
@@ -648,7 +656,7 @@ color_league_multi <- function(outcomes,
 #   trivial_range: c(lo, hi) for ST2026 mode
 #   fill_color   : hex string for solid mode
 # Returns list(bg, color) or NULL (→ no cell colour).
-.cell_entry <- function(t_row, t_col, mats, cinema_df,
+.cell_entry <- function(t1, t2, mats, cinema_df,
                         palette, palette_type, trivial_range, fill_color) {
   if (identical(palette_type, "solid")) {
     return(list(bg = fill_color, color = "#000000"))
@@ -656,18 +664,18 @@ color_league_multi <- function(outcomes,
 
   if (identical(palette_type, "SchneiderThoma2026")) {
     if (is.null(mats) ||
-        !t_row %in% rownames(mats$te) || !t_col %in% colnames(mats$te))
+        !t1 %in% rownames(mats$te) || !t2 %in% colnames(mats$te))
       return(NULL)
-    te <- mats$te[t_row, t_col]
-    lo <- mats$lo[t_row, t_col]
-    hi <- mats$hi[t_row, t_col]
+    te <- mats$te[t1, t2]
+    lo <- mats$lo[t1, t2]
+    hi <- mats$hi[t1, t2]
     cols <- schneider_thoma_colors(te, lo, hi, trivial_range)
     if (is.na(cols$bg)) return(NULL)
     return(list(bg = cols$bg, color = cols$text))
   }
 
   # CINeMA-based modes (pastel / classic / colorblind)
-  cinema_to_color(get_cinema_rating(t_col, t_row, cinema_df), palette)
+  cinema_to_color(get_cinema_rating(t1, t2, cinema_df), palette)
 }
 
 

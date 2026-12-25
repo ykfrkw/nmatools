@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<!-- Purpose: Skeleton wireframe of screen B° (domain overview across all comparisons). Grayscale; red text = annotations. -->
+<html lang="en"><head><meta charset="utf-8"><title>B°. Domain overview</title><link rel="stylesheet" href="wire.css"></head>
+<body><div class="app">
+  <div class="top"><span class="brand">nmatools</span>
+    <div class="steps"><span class="step done">1 Data</span><span class="step done">2 Results</span><span class="step on">3 Review · 4 left</span><span class="step">4 Figures &amp; export</span></div>
+    <span class="gear">⚙ Advanced</span></div>
+  <div class="body">
+    <p class="muted">← Back to table · Reporting bias across all comparisons</p>
+    <div class="box"><h3>Review-level questions (asked once for the whole review)</h3>
+      <div class="row"><div style="flex:1">☐ Grey literature was not searched<br>☐ Previous evidence of publication bias<br>☐ Tradition of prospective registration<br>☐ Unpublished studies consistent with published<br>Novel agents: <span class="btn" style="padding:2px 8px">(none)</span></div>
+        <div style="flex:1"><p class="muted">Which treatment would missing evidence favour? (drag to order)</p><div class="ph" style="height:70px">ordered list of treatments</div></div></div>
+      <p class="annot">確認の一覧の R2 を押すとここへ来る。答えると一覧から消える</p></div>
+    <div class="box"><h3>All comparisons</h3>
+      <table class="grid"><tr><th>Comparison</th><th>Reporting k (n)</th><th>Identified in the review k</th><th>Within-study</th><th>Across-study</th><th>Rating</th><th>Group</th></tr>
+        <tr><td>CBT-I vs Combination</td><td>5 (280)</td><td>5</td><td>No bias</td><td>No bias</td><td>No concerns</td><td>A</td></tr>
+        <tr><td>CBT-I vs Pharmacotherapy</td><td>7 (390)</td><td>7</td><td>No bias</td><td>No bias</td><td>No concerns</td><td>A</td></tr>
+        <tr><td>Combination vs Pharmacotherapy</td><td>3 (90)</td><td>3</td><td>No bias</td><td>No bias</td><td>No concerns</td><td>A</td></tr>
+        <tr><td>(indirect only) example</td><td>0</td><td>0</td><td>–</td><td>Qualitative</td><td>No concerns</td><td>C ⇄ B</td></tr></table>
+      <p class="muted">Set all ratings to… (reason required) · counts are filled from blank outcome cells in your data</p>
+      <p class="annot">ここでの操作は、全比較への一括の操作（理由必須）と、入力（R1 の試験の数、R2 の条件・新しい薬剤・順番、群の切り替え ⇄。間接だけの比較の行にだけ付く）だけ。1 行の判定は行を押して B' で決める。主ボタンは置かない（戻ると B の「Next item →」）</p></div>
+  </div>
+</div></body></html>

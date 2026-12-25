@@ -120,7 +120,7 @@ shot(app, "gui_02_config_demo_loaded.png")
 # 3. NMA Settings section (reference / model / tau + ROB-MEN Bayesian settings)
 # =============================================================================
 message("[03] nma settings")
-shot(app, "gui_03_config_nma_settings.png", selector = "#module_a-nma_settings_ui")
+shot(app, "gui_03_config_nma_settings.png", selector = "#module_a-core_settings_ui")
 
 # =============================================================================
 # 4. ROB-MEN MCMC settings + Pairwise Data Preview table

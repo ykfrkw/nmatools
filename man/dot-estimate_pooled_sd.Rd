@@ -24,6 +24,8 @@ continuous outcome is:
 Rearranging: \eqn{\text{pooled\_sd}_i = \text{seTE}_i \cdot
 \sqrt{n_{1i} \cdot n_{2i} / (n_{1i} + n_{2i})}}.
 
-Study-level estimates are combined as a harmonic-mean-of-n weighted average.
+A multi-arm trial contributes one estimate (the weighted mean over its
+comparisons), and studies that are not in the model are ignored. Study-level
+estimates are combined as a harmonic-mean-of-n weighted average.
 }
 \keyword{internal}

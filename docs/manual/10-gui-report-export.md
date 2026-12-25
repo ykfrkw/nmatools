@@ -160,7 +160,53 @@ color_league(x = net, cinema = "cinema_netmetaviz_<date>.csv", file = "league.xl
 
 ---
 
-## 10.8 Recommended Citations
+## 10.8 Several outcomes: Kilim and Vitruvian plots
+
+The **Several outcomes** screen puts the analyses of two or more outcomes into
+one Kilim plot and one Vitruvian plot, without writing R code
+([Chapter 13](13-kilim-vitruvian.md) explains how to read them).
+
+1. Analyse and rate one outcome as usual.
+2. Open **Several outcomes**, type the outcome's name (and a group, such as
+   *Long-term*, if you have one) and click **Add to the list**.
+3. Go back to **Data**, load the next outcome, and repeat.
+
+![The Several outcomes screen with a Kilim plot](images/gui_outcomes_kilim.png)
+
+*Figure 10.5 — Four outcomes in one Kilim plot. The ratings shown are the
+app's suggestions before checking, as the note above the table says.*
+
+- **Same name and group**: adding replaces the entry in the list. A later change
+  to a rating is not carried over by itself; add the outcome again.
+- **Order**: drag a row of the list, or a column heading of the Kilim plot, to
+  reorder the outcomes. Drag a treatment in the Kilim plot, or under **Order of
+  treatments**, to reorder the treatments. Both orders apply to both figures and
+  are saved. With the keyboard, select the handle and press the arrow keys. The
+  Vitruvian plot keeps outcomes of the same group side by side.
+- **Reference treatment**: only treatments found in every outcome are offered.
+- **Colour by**: the CINeMA confidence rating, or the p-value against the
+  reference. The p-value colour is a continuous gradient, from no colour at
+  p = 1 to the full colour at p = 0.01 and below. The confidence colour says how far an estimate can be trusted, not
+  whether the treatment works.
+- **Risk with the reference (%)**: used by the Vitruvian plot to turn relative
+  effects into absolute risks. Left blank, it is estimated from the data of that
+  outcome. Type the risk of your target population if you know it; a continuous
+  outcome needs a typed value to appear in the Vitruvian plot.
+- The note above the figure lists ratings that are unchecked or missing,
+  treatments not found in every outcome, and outcomes the figure leaves out.
+
+![The same outcomes as a Vitruvian plot](images/gui_outcomes_vitruvian.png)
+
+*Figure 10.6 — The Vitruvian plot of the same outcomes.*
+
+**Download ZIP** saves the Kilim plot (Excel and PNG), the Vitruvian plot (PNG)
+and the list itself (`outcomes.json`). **Save outcomes** saves only the list, and
+**Load saved outcomes...** brings it back another day. The file holds the network
+estimates and ratings, but no study names or study-level data.
+
+---
+
+## 10.9 Recommended Citations
 
 The tab closes with a **Recommended Citations** panel:
 

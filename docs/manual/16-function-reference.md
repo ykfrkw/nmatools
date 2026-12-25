@@ -59,8 +59,8 @@ cross-tabulation helpers.
 
 | Function | Purpose | Chapter | Help |
 |---|---|---|---|
-| `min_context()` | Minimally contextualized framework: classify treatments by statistical comparison (Tikkinen 2021). | [Ch. 14](14-evidence-frameworks.md) | `?min_context` |
-| `part_context()` | Partially contextualized framework: classify by absolute effect against clinical thresholds (Brignardello-Petersen 2020). | [Ch. 14](14-evidence-frameworks.md) | `?part_context` |
+| `min_context()` | Minimally contextualized framework: classify treatments by statistical comparison (Brignardello-Petersen 2020a). | [Ch. 14](14-evidence-frameworks.md) | `?min_context` |
+| `part_context()` | Partially contextualized framework: classify by absolute effect against clinical thresholds (Brignardello-Petersen 2020b). | [Ch. 14](14-evidence-frameworks.md) | `?part_context` |
 | `table_min_context()` | Cross-tabulate `min_context()` groups against a quality column (`.xlsx` / `.docx`). | [Ch. 14](14-evidence-frameworks.md) | `?table_min_context` |
 | `table_min_context_multi()` | Summarize several `min_context()` results in one table, one row per outcome. | [Ch. 14](14-evidence-frameworks.md) | `?table_min_context_multi` |
 
@@ -122,7 +122,7 @@ your session, run `help(package = "nmatools")`.
 
 ## Evidence frameworks
 
-- **Minimally contextualized framework:** Tikkinen KAO, Guyatt GH, Dening SM, et al. Drug effects and natural history of disease in minimally and partially contextualised evidence frameworks. *BMJ*. 2021;372:m3900. https://doi.org/10.1136/bmj.m3900
+- **Minimally contextualized framework:** Brignardello-Petersen R, Florez ID, Izcovich A, et al. GRADE approach to drawing conclusions from a network meta-analysis using a minimally contextualised framework. *BMJ*. 2020;371:m3900. https://doi.org/10.1136/bmj.m3900
 - **Partially contextualized framework:** Brignardello-Petersen R, Izcovich A, Rochwerg B, et al. GRADE approach to drawing conclusions from a network meta-analysis using a partially contextualised framework. *BMJ*. 2020;371:m3907. https://doi.org/10.1136/bmj.m3907
 
 ## Bayesian component NMA

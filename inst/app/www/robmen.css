@@ -1,0 +1,165 @@
+/* Purpose: the staged review screens (Reporting bias and, with .domain-staged, the other domains and
+   Confidence), the review-file tools and the domain tabs above every overview.
+   Inputs: none. Outputs: styles for _robmen_staged_ui.R, _domain_staged_ui.R, _domain_tabs.R,
+   robmen.js and domain_staged.js.
+   Depends: shell.css tokens (--panel, --pale, --ink, --sub, --primary, --line, --radius);
+   judgement colours follow docs/DESIGN.md (AA values). */
+.robmen-staged, .domain-tabs, .load-skipped {
+  --accent: #2D6FA3;
+  --no-bg: #D7E8D3; --no-fg: #1E5E2A; --mod-bg: #CCCCE9; --mod-fg: #01008B;
+  --some-bg: #F8EDD7; --some-fg: #6B4E00; --major-bg: #E8D0D0; --major-fg: #8B0000;
+  --na-bg: #E8E8E8; --na-fg: #4A5468;
+}
+
+/* domain tabs */
+.domain-tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.domain-tabs .dom { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 12px 8px;
+  background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--ink);
+  white-space: nowrap; min-height: 44px; text-align: left; }
+.domain-tabs .dn { font-size: 13px; font-weight: 600; }
+.domain-tabs .ds { font-size: 12px; color: var(--sub); }
+.domain-tabs .dom.done .ds { color: var(--no-fg); }
+.domain-tabs .dom.now { border-bottom-color: var(--primary); background: var(--pale); border-radius: var(--radius) var(--radius) 0 0; }
+.domain-tabs .dom.now .dn, .domain-tabs .dom.now .ds { color: var(--primary); }
+
+/* layout */
+.robmen-staged .rb-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 0 16px; }
+.robmen-staged .rb-load .form-group { margin: 0; }
+.robmen-staged .rb-load .input-group { width: auto; }
+.robmen-staged .rb-load .input-group > input.form-control { display: none; }
+.robmen-staged .rb-load .input-group > .input-group-btn > .btn { border-radius: var(--radius); }
+.robmen-staged .rb-load .progress { display: none; }
+.robmen-staged .rb-load .btn { font-size: 12px; padding: 4px 10px; }
+.robmen-staged .rb-tools-note { font-size: 12px; color: var(--sub); }
+.robmen-staged .rb-cols { display: flex; gap: 24px; align-items: flex-start; }
+.robmen-staged .rb-main { flex: 1; min-width: 0; overflow-x: auto; }
+.robmen-staged .rb-side { width: 400px; flex: none; border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 16px; position: sticky; top: 16px; overflow-wrap: anywhere; min-width: 0;
+  background: #fff; }
+.robmen-staged .rb-stage { margin-bottom: 28px; }
+.robmen-staged .rb-stage h3 { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.robmen-staged .rb-stage h3:focus { outline: none; }
+.robmen-staged .rb-count { font-size: 13px; font-weight: 400; color: var(--sub); }
+.robmen-staged .rb-lock { border: 1px dashed var(--line); border-radius: var(--radius); padding: 12px 16px;
+  color: var(--sub); background: var(--panel); margin: 0; }
+.robmen-staged .rb-content, .robmen-staged .rb-s0-open, .robmen-staged .rb-s0-done { overflow: hidden; }
+.robmen-staged .rb-s0-done { color: var(--no-fg); margin: 0; }
+.robmen-staged .rb-hint, .robmen-staged .hint { font-size: 13px; color: var(--sub); margin: 4px 0 8px; }
+.robmen-staged .rb-nextbar { display: flex; align-items: center; gap: 16px; margin-top: 8px; padding-top: 16px;
+  border-top: 1px solid var(--line); flex-wrap: wrap; }
+.robmen-staged .btn-primary:disabled { background: var(--na-bg); border-color: var(--line); color: var(--na-fg); }
+
+/* read-only tables */
+.robmen-staged table.rb-grid { width: 100%; border-collapse: collapse; font-size: 13px; }
+.robmen-staged table.rb-grid th, .robmen-staged table.rb-grid td { padding: 6px; border-bottom: 1px solid var(--line);
+  text-align: left; vertical-align: middle; }
+.robmen-staged table.rb-grid thead th { color: var(--sub); font-weight: 600; background: var(--panel); }
+.robmen-staged table.rb-grid tbody th { font-weight: 600; width: 200px; max-width: 200px; }
+.robmen-staged table.rb-grid tr.group td { background: #fff; color: var(--sub); font-size: 12px; font-weight: 600;
+  padding: 12px 6px 4px; }
+.robmen-staged table.rb-grid tr[data-row] { cursor: pointer; }
+.robmen-staged table.rb-grid tr[data-row]:hover { background: var(--panel); }
+.robmen-staged table.rb-grid tr.sel { outline: 2px solid var(--primary); outline-offset: -2px; }
+.robmen-staged table.rb-grid tr[data-state] > th:first-child { box-shadow: inset 4px 0 0 var(--primary); }
+.robmen-staged table.rb-grid tr[data-state="ok"] > th:first-child { box-shadow: inset 4px 0 0 var(--no-fg); }
+.robmen-staged table.rb-grid tr[data-state="changed"] > th:first-child { box-shadow: inset 4px 0 0 var(--mod-fg); }
+.robmen-staged table.rb-grid tr[data-state="recheck"] > th:first-child { box-shadow: inset 4px 0 0 var(--major-fg); }
+.robmen-staged td.status { width: 56px; text-align: center; }
+.robmen-staged .sym { font-size: 16px; font-weight: 600; color: var(--primary); }
+.robmen-staged tr[data-state="ok"] .sym { color: var(--no-fg); }
+.robmen-staged tr[data-state="changed"] .sym { color: var(--mod-fg); }
+.robmen-staged tr[data-state="recheck"] .sym { color: var(--major-fg); }
+.robmen-staged .num { text-align: right; white-space: nowrap; }
+.robmen-staged .sub { color: var(--sub); font-size: 13px; font-weight: 400; }
+.robmen-staged .whyline { font-size: 12px; color: var(--sub); font-weight: 400; margin-top: 2px; }
+.robmen-staged .sr { position: absolute; left: -9999px; }
+.robmen-staged .pill { display: inline-block; padding: 2px 8px; border-radius: var(--radius); font-size: 13px; }
+.robmen-staged .pill.no { background: var(--no-bg); color: var(--no-fg); }
+.robmen-staged .pill.some { background: var(--some-bg); color: var(--some-fg); }
+.robmen-staged .pill.major { background: var(--major-bg); color: var(--major-fg); }
+.robmen-staged .pill.mod { background: var(--mod-bg); color: var(--mod-fg); }
+.robmen-staged .pill.na { background: var(--na-bg); color: var(--na-fg); }
+/* A suggestion keeps its judgement colour; the dashed edge and the small word tell it from a confirmed one. */
+.robmen-staged .pill.is-suggested { outline: 1px dashed currentColor; outline-offset: -1px; }
+.robmen-staged .pill .sug { font-size: 11px; opacity: .85; }
+.robmen-staged .ds-rule h3 { margin: 0 0 4px; }
+/* radioButtons(NULL) still renders an empty label; hide it so it is not boxed like an option. */
+.rule-options > .control-label.shiny-label-null { display: none; }
+.robmen-staged .rule-options .radio, .robmen-staged .rule-options .form-check { margin: 0 0 6px; padding: 0; }
+.robmen-staged .rule-options label { display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 8px;
+  border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.robmen-staged .rule-options label:has(input:checked) { border-color: var(--primary); background: var(--pale); }
+.robmen-staged .rule-options input[type="radio"] { position: static; margin: 4px 0 0; flex: none; }
+.robmen-staged .rule-name { display: block; font-weight: 600; }
+.robmen-staged .rule-note { display: block; color: var(--sub); font-size: 13px; }
+.robmen-staged .ds-rule-confirm { width: 100%; margin-top: 8px; }
+.robmen-staged .ds-rule-line { margin: 0 0 8px; color: var(--no-fg); }
+.robmen-staged .bar { display: flex; height: 10px; border-radius: 3px; overflow: hidden; background: var(--na-bg);
+  width: 120px; max-width: 100%; }
+.robmen-staged .bar span { display: block; height: 100%; }
+.robmen-staged .bar .f1 { background: #8B5A00; }
+.robmen-staged .bar .f2 { background: var(--accent); }
+.robmen-staged .legend { font-size: 12px; color: var(--sub); }
+
+/* right panel */
+.robmen-staged .rb-side h3 { font-size: 15px; margin: 0 0 2px; }
+.robmen-staged .rb-side h4 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+.robmen-staged .rb-side h4.gap { margin-top: 16px; }
+.robmen-staged .rb-side .kv { display: grid; grid-template-columns: minmax(0, 130px) minmax(0, 1fr); gap: 4px 12px;
+  font-size: 13px; margin: 0 0 8px; }
+.robmen-staged .rb-side .kv dt { color: var(--sub); font-weight: 400; }
+.robmen-staged .rb-side .kv dd { margin: 0; }
+.robmen-staged fieldset.ask { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; margin: 8px 0; }
+.robmen-staged fieldset.ask legend { font-size: 13px; font-weight: 600; padding: 0 4px; width: auto; float: none; margin: 0; }
+.robmen-staged .radio-line { display: flex; align-items: center; gap: 6px; min-height: 28px; font-size: 13px; margin: 0; }
+.robmen-staged .mini { display: block; font-size: 12px; color: var(--sub); margin-top: 4px; }
+.robmen-staged .rb-side select { width: 100%; font-size: 13px; min-height: 32px; border: 1px solid var(--line);
+  border-radius: var(--radius); margin-bottom: 4px; }
+.robmen-staged .rb-side input[type=text], .robmen-staged .rb-side input[type=number] { width: 100%;
+  border: 1px solid var(--line); border-radius: var(--radius); font-size: 13px; padding: 6px 8px; }
+.robmen-staged .rb-side .reason label { font-size: 12px; color: var(--sub); }
+.robmen-staged .needreason, .robmen-staged .warn { font-size: 12px; color: var(--major-fg); margin-top: 4px; }
+.robmen-staged .recheck { font-size: 12px; color: var(--major-fg); background: var(--major-bg); padding: 4px 8px;
+  border-radius: var(--radius); }
+.robmen-staged .bigconfirm { width: 100%; min-height: 44px; margin-top: 12px; font-size: 15px;
+  position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -8px 0 4px #fff; }
+/* Nothing left to confirm: keep one filled primary button on the screen (Next). */
+.robmen-staged .bigconfirm.is-confirmed, .robmen-staged .bigconfirm.is-confirmed:hover {
+  background: #fff; border-color: var(--line); color: var(--ink); }
+.robmen-staged details.help { display: inline-block; vertical-align: middle; margin-left: 4px; font-weight: 400; }
+.robmen-staged details.help > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent);
+  font-size: 13px; font-weight: 600; cursor: pointer; }
+.robmen-staged details.help > summary::-webkit-details-marker { display: none; }
+.robmen-staged details.help[open] { display: block; margin: 4px 0 8px; }
+.robmen-staged .helpbody { background: var(--panel); border-radius: var(--radius); padding: 6px 10px; font-size: 13px; }
+.robmen-staged .helpbody p { margin: 0; }
+.robmen-staged details.counts > summary { color: var(--accent); font-size: 13px; cursor: pointer; min-height: 24px; }
+.robmen-staged .rb-side img, .robmen-staged .rb-side svg { display: block; max-width: 100%; height: auto; margin: 8px 0 4px; }
+.robmen-staged ol.guide { padding-left: 20px; margin: 0 0 8px; }
+.robmen-staged ol.guide li { margin: 4px 0; }
+
+/* other domains: the evidence of the selected row sits between its name and the question */
+.domain-staged .ds-evidence { border-top: 1px solid var(--line); margin: 8px 0; padding-top: 8px; font-size: 13px; }
+.domain-staged .ds-evidence h3 { font-size: 13px; font-weight: 600; color: var(--sub); margin: 8px 0 2px; }
+.domain-staged .ds-evidence p { margin: 0 0 4px; }
+.domain-staged .rb-stage .overview-rule { margin: 0 0 8px; }
+.domain-staged table.rb-grid td .shares { width: 140px; max-width: 100%; }
+.domain-staged table.rb-grid td p { margin: 2px 0 0; font-size: 12px; color: var(--sub); }
+.review-file .rb-tools { margin: 0 0 12px; }
+
+@media (max-width: 1100px) {
+  .robmen-staged .rb-cols { flex-direction: column; }
+  .robmen-staged .rb-main { width: 100%; }
+  .robmen-staged .rb-side { width: 100%; position: static; }
+}
+
+/* Busy state of one Confirm: the panel says so; the table stays readable. */
+.robmen-staged .calc { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--primary); }
+.robmen-staged .calc::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: 8px;
+  vertical-align: -0.15em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin-step .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .robmen-staged .calc::before { animation: none; } }
+.robmen-staged .is-calculating .judgement-choice button:disabled { opacity: .55; cursor: not-allowed; }
+.robmen-staged .ds-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.robmen-staged .ds-bulk-note { flex-basis: 100%; margin: 0; color: var(--sub); font-size: 13px; }

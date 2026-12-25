@@ -30,6 +30,16 @@
 #   ROB-MEN has not been run.
 # =============================================================================
 
+# Shown in the ROB-MEN exports (the screen line is ROBMEN_AUTOMATION_LINE in _overview.R).
+ROBMEN_AUTOMATION_NOTE <- paste(
+  "Note: three parts of this evaluation are suggested automatically by nmatools and are not",
+  "part of the original ROB-MEN software, which leaves them to the reviewer: (1) substantial",
+  "contribution from bias, judged against a percentage-point threshold (15 by default);",
+  "(2) across-study bias, judged from the review-wide answers, with Egger's test shown as",
+  "supporting information when there are 10 or more studies; (3) small-study effects, judged",
+  "by comparing the confidence intervals of the network meta-analysis and the network",
+  "meta-regression. Each suggestion can be changed.")
+
 # ----------------------------------------------------------------------------
 # write_landscape_table_docx
 # ----------------------------------------------------------------------------
@@ -38,7 +48,8 @@ write_landscape_table_docx <- function(df, file,
                                        subtitle         = NULL,
                                        cell_colors      = NULL,
                                        cell_text_colors = NULL,
-                                       footer           = NULL) {
+                                       footer           = NULL,
+                                       decision_log     = NULL) {
   stopifnot(is.data.frame(df), nrow(df) >= 0)
   if (!requireNamespace("officer", quietly = TRUE))
     stop("officer is required for Word export")
@@ -82,6 +93,8 @@ write_landscape_table_docx <- function(df, file,
   if (!is.null(footer) && nzchar(footer))
     doc <- officer::body_add_par(doc, footer, style = "Normal")
 
+  if (!is.null(decision_log)) doc <- add_decision_section(doc, decision_log)
+
   # Force landscape A4 for the whole document.
   ps <- officer::prop_section(
     page_size    = officer::page_size(orient = "landscape",
@@ -103,7 +116,9 @@ write_landscape_table_docx <- function(df, file,
 write_table_xlsx <- function(df, file,
                              sheet            = "Table",
                              cell_colors      = NULL,
-                             cell_text_colors = NULL) {
+                             cell_text_colors = NULL,
+                             decision_log     = NULL,
+                             note             = NULL) {
   stopifnot(is.data.frame(df))
   if (!requireNamespace("openxlsx", quietly = TRUE))
     stop("openxlsx is required for Excel export")
@@ -132,6 +147,10 @@ write_table_xlsx <- function(df, file,
     }
   }
   openxlsx::setColWidths(wb, sheet, cols = seq_along(df), widths = "auto")
+  if (!is.null(note) && nzchar(note)) {
+    openxlsx::writeData(wb, sheet, note, startRow = nrow(df) + 3L, startCol = 1L)
+  }
+  if (!is.null(decision_log)) add_decision_sheet(wb, decision_log)
   openxlsx::saveWorkbook(wb, file = file, overwrite = TRUE)
   invisible(file)
 }
@@ -149,7 +168,8 @@ build_league_table_df <- function(net,
                                   merged,
                                   sm   = NULL,
                                   conf_bg  = NULL,
-                                  conf_txt = NULL) {
+                                  conf_txt = NULL,
+                                  trts = NULL) {
   stopifnot(!is.null(net), !is.null(merged))
   if (is.null(conf_bg))
     conf_bg <- c("High"     = "#1e8449",
@@ -160,7 +180,7 @@ build_league_table_df <- function(net,
   if (is.null(conf_txt))
     conf_txt <- setNames(rep("#ffffff", length(conf_bg)), names(conf_bg))
 
-  trts <- sort(net$trts)
+  trts <- trts %||% sort(net$trts)
   k    <- length(trts)
   if (k == 0)
     return(list(df = data.frame(), cell_colors = NULL,
@@ -173,9 +193,10 @@ build_league_table_df <- function(net,
   conf_final[!nzchar(conf_final)] <- "Not set"
   conf_lookup <- setNames(conf_final, merged$comparison)
 
-  te_mat <- net$TE.random %||% net$TE.common
-  lo_mat <- net$lower.random %||% net$lower.common
-  hi_mat <- net$upper.random %||% net$upper.common
+  model_type <- get_model_type(net)
+  te_mat <- get_model_part(net, "TE", model_type)
+  lo_mat <- get_model_part(net, "lower", model_type)
+  hi_mat <- get_model_part(net, "upper", model_type)
 
   body  <- matrix("", nrow = k, ncol = k)
   bg_m  <- matrix(NA_character_, nrow = k, ncol = k)
@@ -509,7 +530,7 @@ write_pairwise_appendix_docx <- function(net,
 build_robmen_export_df <- function(robmen_results) {
   if (is.null(robmen_results)) return(NULL)
   if (is.data.frame(robmen_results) && nrow(robmen_results) > 0)
-    return(robmen_results)
+    return(robmen_pretty_names(name_robmen_contribution(robmen_results)))
   # If it's a list with named slots, prefer a "final" table; otherwise the
   # first data.frame we find.
   if (is.list(robmen_results)) {
@@ -518,8 +539,117 @@ build_robmen_export_df <- function(robmen_results) {
     if (is.data.frame(robmen_results$final))
       return(robmen_results$final)
     for (el in robmen_results) {
-      if (is.data.frame(el) && nrow(el) > 0) return(el)
+      if (is.data.frame(el) && nrow(el) > 0) return(robmen_pretty_names(el))
     }
   }
   NULL
+}
+
+# "favouring one treatment" names the treatment (utils.R name_contribution_eval).
+name_robmen_contribution <- function(df) {
+  needed <- c("comparison", "contribution_eval", "pct_biased_fav_t1", "pct_biased_fav_t2")
+  if (!all(needed %in% names(df))) return(df)
+  treatments <- strsplit(as.character(df$comparison), " vs ", fixed = TRUE)
+  first <- vapply(treatments, function(x) x[1], character(1))
+  second <- vapply(treatments, function(x) if (length(x) > 1) x[2] else NA_character_,
+                   character(1))
+  df$contribution_eval <- name_contribution_eval(df$contribution_eval, first, second,
+                                                 df$pct_biased_fav_t1, df$pct_biased_fav_t2)
+  df
+}
+
+# Human-readable headers for the columns moduleC's robmen_results emits.
+# Unknown columns are left untouched so older / richer schemas still export.
+robmen_pretty_names <- function(df) {
+  if (!is.data.frame(df)) return(df)
+  map <- c(
+    comparison             = "NMA estimate",
+    robmen_rating          = "ROB-MEN rating",
+    evidence_type          = "Evidence",
+    pct_biased_fav_t1      = "% biased contribution favouring 1st treatment",
+    pct_biased_fav_t2      = "% biased contribution favouring 2nd treatment",
+    contribution_eval      = "Evaluation of contribution",
+    indirect_evidence_bias = "Indirect evidence bias (only-indirect estimates)",
+    nma_effect             = "NMA effect [95% CI]",
+    nmr_effect             = "NMR effect at smallest variance [95% CI]",
+    sse_eval               = "Small-study effects"
+  )
+  hit <- names(df) %in% names(map)
+  names(df)[hit] <- unname(map[names(df)[hit]])
+  df
+}
+
+# ----------------------------------------------------------------------------
+# build_pairwise_export_df: the Pairwise Comparisons Table with the columns of
+# the official ROB-MEN CSV (pairwise_comparison_table.csv). Judgements use the
+# official codes: 0 blank, 1 no bias detected, 2 suspected bias favouring
+# treat1, 3 suspected bias favouring treat2. `rows` has one row per comparison
+# with comp_key, t1, t2, group (A/B/C), k, n, k_sr, n_sr, within, across,
+# proposed and overall (rating labels as shown in the app).
+# ----------------------------------------------------------------------------
+PAIRWISE_NO_BIAS <- "No bias detected"
+PAIRWISE_SUSPECTED_PREFIX <- "Suspected bias favouring "
+
+code_pairwise_rating <- function(rating, t1, t2) {
+  rating <- ifelse(is.na(rating), "", as.character(rating))
+  ifelse(rating == PAIRWISE_NO_BIAS, 1L,
+    ifelse(rating == paste0(PAIRWISE_SUSPECTED_PREFIX, t1), 2L,
+      ifelse(rating == paste0(PAIRWISE_SUSPECTED_PREFIX, t2), 3L, 0L)))
+}
+
+build_pairwise_export_df <- function(rows) {
+  if (is.null(rows) || !is.data.frame(rows) || nrow(rows) == 0) return(NULL)
+  data.frame(
+    comparison        = rows$comp_key,
+    numstudies        = rows$k,
+    samplesize        = rows$n,
+    total.numstudies  = rows$k_sr,
+    total.samplesize  = rows$n_sr,
+    compgroup         = paste0("group", rows$group),
+    treat1            = rows$t1,
+    treat2            = rows$t2,
+    known_unknowns    = code_pairwise_rating(rows$within, rows$t1, rows$t2),
+    unknown_unknowns  = code_pairwise_rating(rows$across, rows$t1, rows$t2),
+    proposed          = code_pairwise_rating(rows$proposed, rows$t1, rows$t2),
+    overall_bias      = code_pairwise_rating(rows$overall, rows$t1, rows$t2),
+    stringsAsFactors  = FALSE
+  )
+}
+
+format_decision_log <- function(log) {
+  if (nrow(log)) return(log)
+  data.frame(Message = "No manual changes were made.")
+}
+
+add_decision_section <- function(doc, log) {
+  table <- flextable::flextable(format_decision_log(log)) %>%
+    flextable::theme_box() %>%
+    flextable::fontsize(size = 9, part = "all") %>%
+    flextable::set_table_properties(layout = "autofit", width = 1)
+  doc <- officer::body_add_par(doc, "Decision log", style = "heading 1")
+  flextable::body_add_flextable(doc, table)
+}
+
+add_decision_sheet <- function(wb, log) {
+  rows <- format_decision_log(log)
+  openxlsx::addWorksheet(wb, "Decision log")
+  openxlsx::writeData(wb, "Decision log", rows)
+  openxlsx::setColWidths(wb, "Decision log", seq_along(rows), widths = "auto")
+}
+
+# A bundle can omit either summary, including when its writer failed.
+write_missing_logs <- function(stage, log, files) {
+  added <- character()
+  if (!any(grepl("^cinema_summary_.*[.]docx$", files))) {
+    doc <- add_decision_section(officer::read_docx(), log)
+    print(doc, target = file.path(stage, "decision_log.docx"))
+    added <- c(added, "decision_log.docx")
+  }
+  if (!any(grepl("^cinema_summary_.*[.]xlsx$", files))) {
+    wb <- openxlsx::createWorkbook()
+    add_decision_sheet(wb, log)
+    openxlsx::saveWorkbook(wb, file.path(stage, "decision_log.xlsx"))
+    added <- c(added, "decision_log.xlsx")
+  }
+  added
 }

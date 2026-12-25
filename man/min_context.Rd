@@ -12,7 +12,8 @@ min_context(
   common = FALSE,
   fixed = NULL,
   small_values = "undesirable",
-  alpha = 0.05
+  alpha = 0.05,
+  rule = c("all", "any")
 )
 }
 \arguments{
@@ -37,6 +38,11 @@ Set to \code{NULL} to omit the \code{n_quality} column entirely.}
 of group assignment.}
 
 \item{alpha}{Significance threshold (default 0.05).}
+
+\item{rule}{Rule for moving a treatment beyond Group +1 / -1:
+\code{"all"} (default) requires a significant difference from every other
+member of its group; \code{"any"} requires one from at least one other
+member, which is the published GRADE rule. See Details.}
 }
 \value{
 A data frame with columns:
@@ -45,8 +51,8 @@ A data frame with columns:
 \item \code{group}: numeric group assignment.
 \item \code{cinema}: CINeMA confidence rating (or \code{NA} if
 \code{cinema} not provided).
-\item \code{n_total}: total participants across all trials including
-this treatment (only when \code{n_thresholds} is not \code{NULL}).
+\item \code{n_total}: participants allocated to this treatment, each trial
+arm counted once (only when \code{n_thresholds} is not \code{NULL}).
 \item \code{n_quality}: quality rating derived from \code{n_total}
 (only when \code{n_thresholds} is not \code{NULL}).
 }
@@ -66,20 +72,37 @@ direction).
 \item Group -1: Significantly worse than reference (p < alpha, unfavourable
 direction).
 \item Group +2: Subset of Group +1 that is significantly better than
-\emph{every other} member of Group +1 (p < alpha for each pairwise
-comparison). These are removed from Group +1.
+\emph{every other} (\code{rule = "all"}, default) or \emph{at least one
+other} (\code{rule = "any"}) member of Group +1 (p < alpha for the
+pairwise comparison). These are removed from Group +1.
 \item Group -2: Analogous for negative side.
 \item The process repeats up to \code{max_iter = 10} levels.
 }
 The reference treatment is always assigned Group 0.
 
+\strong{Choice of rule.} The GRADE minimally contextualised framework
+(Brignardello-Petersen et al. 2020), as described in reviews that apply it
+(\doi{10.1186/s13643-024-02528-x}, \doi{10.1186/s13643-026-03109-w}), moves a
+treatment up when it is superior to \emph{at least one} other treatment of its
+category; that is \code{rule = "any"}. The default \code{rule = "all"} is
+stricter than GRADE: at most one treatment can move up from each group, so a
+network with two equally good best treatments has an empty Group +2. State
+which rule was used when reporting, and use \code{"any"} when citing GRADE.
+Those reviews stop at two groups on each side of the reference; Groups +3 and
+-3 or beyond come from repeating the same step.
+
 When \code{n_thresholds} is supplied, the function also computes an
-\code{n_quality} column based on the total number of participants in all
-trials that include each treatment:
+\code{n_quality} column based on the number of participants allocated to each
+treatment (each trial arm counted once, studies not in the model ignored):
 \itemize{
 \item \code{"Low"}      - N < \code{n_thresholds[1]}
 \item \code{"Moderate"} - \code{n_thresholds[1]} \eqn{\le} N < \code{n_thresholds[2]}
 \item \code{"High"}     - N \eqn{\ge} \code{n_thresholds[2]}
 }
 The default thresholds are \code{c(100, 400)}.
+}
+\references{
+Brignardello-Petersen R, Florez ID, Izcovich A, et al. (2020). GRADE approach
+to drawing conclusions from a network meta-analysis using a minimally
+contextualised framework. BMJ 371:m3900. \doi{10.1136/bmj.m3900}
 }

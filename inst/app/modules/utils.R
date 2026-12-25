@@ -11,6 +11,39 @@
 `%||%` <- function(a, b) if (!is.null(a)) a else b
 
 # ----------------------------------------------------------------------------
+# Which model a fitted network reports. Random unless only the common-effect
+# model was asked for.
+# ----------------------------------------------------------------------------
+get_model_type <- function(net) {
+  if (isTRUE(net$common) && !isTRUE(net$random)) "common" else "random"
+}
+
+# net$TE.random or net$TE.common, whichever model the network reports.
+get_model_part <- function(object, part, model_type) {
+  object[[paste(part, model_type, sep = ".")]]
+}
+
+# ----------------------------------------------------------------------------
+# count_participants: total N per treatment (named vector) from contrast rows.
+# A study lists each arm of a multi-arm trial in several rows; the arm is
+# counted once. Without arm sizes, half of the size of the contrast is used.
+# NULL when no sample size is known.
+# ----------------------------------------------------------------------------
+count_participants <- function(df) {
+  if (is.null(df)) return(NULL)
+  sizes <- if (all(c("n1", "n2") %in% names(df))) {
+    c(df$n1, df$n2)
+  } else if ("n" %in% names(df)) {
+    c(df$n / 2, df$n / 2)
+  }
+  if (is.null(sizes) || all(is.na(sizes))) return(NULL)
+  arms <- data.frame(study = rep(as.character(df$studlab), 2),
+                     treatment = c(as.character(df$t1), as.character(df$t2)), n = sizes)
+  arms <- stats::aggregate(n ~ study + treatment, data = arms, FUN = mean)
+  vapply(split(arms$n, arms$treatment), sum, numeric(1))
+}
+
+# ----------------------------------------------------------------------------
 # CINeMA colour palette (matches Excel default theme)
 # ----------------------------------------------------------------------------
 CINEMA_COLOURS <- c(
@@ -95,11 +128,11 @@ ROBMEN_COLOURS <- c(
       "Not set"  = "#e8e8e8"
     ),
     conf_txt = c(
-      "High"     = "#238b21",
+      "High"     = "#1E5E2A",
       "Moderate" = "#01008b",
-      "Low"      = "#daa521",
+      "Low"      = "#6B4E00",
       "Very low" = "#8b0000",
-      "Not set"  = "#888888"
+      "Not set"  = "#55617A"
     ),
     # CINeMA domain ratings: No concerns→High, Some concerns→Low, Major concerns→Very low
     cinema = c(
@@ -109,29 +142,29 @@ ROBMEN_COLOURS <- c(
       "Not assessed"   = "#e8e8e8"
     ),
     cinema_txt = c(
-      "No concerns"    = "#238b21",
-      "Some concerns"  = "#daa521",
+      "No concerns"    = "#1E5E2A",
+      "Some concerns"  = "#6B4E00",
       "Major concerns" = "#8b0000",
-      "Not assessed"   = "#888888"
+      "Not assessed"   = "#55617A"
     )
   )
 )
 
-# ----------------------------------------------------------------------------
-# format_te_ci: render "TE [lo, hi]" with sm-aware back-transformation.
-# OR/RR/HR are stored on log scale internally by netmeta; exp() to display.
-# ----------------------------------------------------------------------------
+# netmeta stores OR/RR/HR on the log scale.
 format_te_ci <- function(te, lo, hi, sm, digits = 2) {
   if (length(sm) != 1L || is.null(sm) || is.na(sm)) sm <- ""
   if (toupper(sm) %in% c("OR", "RR", "HR")) {
     te <- exp(te); lo <- exp(lo); hi <- exp(hi)
   }
   if (is.na(te)) return("\u2014")
-  ci_part <- if (!is.na(lo) && !is.na(hi))
-    paste0(" [", format(round(lo, digits), nsmall = digits), ", ",
-           format(round(hi, digits), nsmall = digits), "]")
-  else ""
-  paste0(format(round(te, digits), nsmall = digits), ci_part)
+  estimate <- sprintf("%.*f", digits, te)
+  if (is.na(lo) || is.na(hi)) return(estimate)
+  paste(estimate, format_interval(lo, hi, digits))
+}
+
+format_interval <- function(lower, upper, digits = 2) {
+  if (anyNA(c(lower, upper))) return("—")
+  sprintf("[%.*f, %.*f]", digits, lower, digits, upper)
 }
 
 # Header label for a TE column given the summary measure.
@@ -212,51 +245,21 @@ build_netmeta_forest <- function(net, opts = list()) {
     pr <- tryCatch(netmeta::netrank(net, small.values = small_v),
                    error = function(e) NULL)
     if (is.null(pr)) return(NULL)
-    pr$Pscore.random %||% pr$Pscore.common
+    get_model_part(pr, "Pscore", get_model_type(net))
   }
 
   if (is.numeric(sort_key) && length(sort_key) == length(net$trts)) {
     # Caller supplied a precomputed numeric vector (already in net$trts order)
     sortvar <- sort_key
-  } else if (identical(sort_key, "pscore")) {
-    ps <- get_pscore_vec()
-    if (!is.null(ps)) {
-      # forest.netmeta uses sortvar evaluated in net$trts order;
-      # higher P-score → top, so negate when desirable.
-      sortvar <- if (identical(small_v, "undesirable")) ps[net$trts]
-                 else                                    -ps[net$trts]
-    }
-  } else if (identical(sort_key, "pscore_reverse")) {
-    # Worst P-score first; mirror image of "pscore".
-    ps <- get_pscore_vec()
-    if (!is.null(ps)) {
-      sortvar <- if (identical(small_v, "undesirable")) -ps[net$trts]
-                 else                                    ps[net$trts]
-    }
-  } else if (identical(sort_key, "cinema_pscore")) {
-    # Three-tier sort: CINeMA confidence bucket first (High+Moderate above
-    # Low+Very low+Not set above the reference). Within each bucket order
-    # by P-score (best first). Reference is its own bucket pinned to the
-    # bottom because it has no CINeMA judgement.
-    conf_vec <- opts$confidence %||% character()
-    ref_trt_local <- opts$reference %||% net$reference.group %||% net$trts[1]
-    ps       <- get_pscore_vec()
-    bucket <- vapply(net$trts, function(t) {
-      if (identical(t, ref_trt_local)) return("ref")
-      cv <- conf_vec[t]
-      if (is.null(cv) || is.na(cv) || !nzchar(cv)) return("poor")
-      if (cv %in% c("High", "Moderate", "No concerns")) "good" else "poor"
-    }, character(1))
-    bucket_offset <- ifelse(bucket == "good",  0,
-                     ifelse(bucket == "poor", 1000, 2000))
-    pscore_part <- if (!is.null(ps)) {
-      if (identical(small_v, "undesirable"))  ps[net$trts]
-      else                                   -ps[net$trts]
-    } else 0
-    sortvar <- bucket_offset + pscore_part
+  } else if (grepl("pscore", sort_key)) {
+    # Pure ordering rules live in _forest_helpers.R (unit-tested).
+    sortvar <- forest_sort_values(
+      net$trts, get_pscore_vec(), sort_key,
+      confidence = opts$confidence %||% character(),
+      reference  = opts$reference %||% net$reference.group %||% net$trts[1])
   } else if (identical(sort_key, "estimate")) {
     # Use the random/common TE column from netmeta's league table.
-    te_mat <- net$TE.random %||% net$TE.common
+    te_mat <- get_model_part(net, "TE", get_model_type(net))
     ref    <- opts$reference %||% net$reference.group %||% net$trts[1]
     if (!is.null(te_mat) && ref %in% rownames(te_mat))
       sortvar <- -te_mat[net$trts, ref]   # largest at top
@@ -306,34 +309,17 @@ build_netmeta_forest <- function(net, opts = list()) {
   spacing    <- max(0.7, min(1.4, 0.65 + fs_base / 30))
 
   # ---- CINeMA confidence colouring (default ON) -------------------------
-  # Tri-tone palette: dark for axis label + square border (col.study /
-  # col.square.lines), light pastel for the square fill (col.square) so
+  # Dark colour for axis label + square border (col.study /
+  # col.square.lines), pastel for the square fill (col.square) so
   # the border + label still pop. Reference treatment is rendered in
   # neutral grey because it has no CINeMA judgement of its own.
   conf_vec  <- opts$confidence %||% character()
   ref_trt   <- opts$reference %||% net$reference.group %||% net$trts[1]
   drop_ref  <- isTRUE(opts$drop_reference %||% FALSE)
   use_cinema_color <- isTRUE(opts$cinema_color %||% TRUE)
-  cinema_pal_dark <- opts$cinema_palette %||% c(
-    "High"     = "#1e8449",
-    "Moderate" = "#2471a3",
-    "Low"      = "#e67e22",
-    "Very low" = "#c0392b",
-    "Not set"  = "#7f7f7f",
-    "No concerns"    = "#1e8449",
-    "Some concerns"  = "#e67e22",
-    "Major concerns" = "#c0392b",
-    "Not assessed"   = "#7f7f7f")
-  cinema_pal_light <- opts$cinema_palette_light %||% c(
-    "High"     = "#bce4cb",
-    "Moderate" = "#bcd5ec",
-    "Low"      = "#f5d6b3",
-    "Very low" = "#eec4bf",
-    "Not set"  = "#dcdcdc",
-    "No concerns"    = "#bce4cb",
-    "Some concerns"  = "#f5d6b3",
-    "Major concerns" = "#eec4bf",
-    "Not assessed"   = "#dcdcdc")
+  forest_palettes <- forest_confidence_palettes()
+  cinema_pal_dark  <- opts$cinema_palette       %||% forest_palettes$dark
+  cinema_pal_light <- opts$cinema_palette_light %||% forest_palettes$light
 
   # forest.netmeta internally calls `dat.i <- dat.i[order(sortvar), ]` which
   # reorders the rows but does NOT reorder col.square / col.square.lines /
@@ -447,7 +433,12 @@ build_netmeta_forest <- function(net, opts = list()) {
   # netmeta::forest is not exported under that name; the S3 method is
   # netmeta:::forest.netmeta and the generic `forest` lives in the meta
   # package. Call the method directly to avoid relying on namespace search.
-  do.call(getFromNamespace("forest.netmeta", "netmeta"), call_args)
+  tier_groups <- forest_tier_groups(
+    trts_in_order, conf_vec, ref_trt,
+    if (is.character(sort_key)) sort_key else "")
+  forest_with_tier_groups(tier_groups, net, function() {
+    do.call(getFromNamespace("forest.netmeta", "netmeta"), call_args)
+  })
   invisible(NULL)
 }
 
@@ -504,17 +495,66 @@ trim_png_in_place <- function(path, border_px = 25, fuzz = 2) {
 }
 
 # ----------------------------------------------------------------------------
-# get_contrib_matrix: extract the contribution matrix from a netcontrib object.
-# Tries multiple field names across different netmeta versions.
+# get_contrib_matrix: the contribution matrix of the model in use. netcontrib()
+# always computes both models, and the official ROB-MEN app uses the one chosen
+# for the analysis. Older netmeta versions used other field names.
 # ----------------------------------------------------------------------------
-get_contrib_matrix <- function(contrib) {
+get_contrib_matrix <- function(contrib, model_type = NULL) {
   if (is.null(contrib)) return(NULL)
-  contrib[["random"]]                       %||%
-    contrib[["common"]]                     %||%
-    contrib[["fixed"]]                      %||%
-    contrib[["contribution.matrix.random"]] %||%
-    contrib[["contribution.matrix"]]        %||%
-    contrib[["contribution.matrix.common"]] %||%
-    contrib[["H.random"]]                   %||%
+  is_common <- isTRUE(model_type %in% c("common", "fixed"))
+  common_matrix <- contrib[["common"]] %||% contrib[["fixed"]] %||%
+    contrib[["contribution.matrix.common"]]
+  random_matrix <- contrib[["random"]] %||% contrib[["contribution.matrix.random"]]
+  preferred <- if (is_common) common_matrix %||% random_matrix
+               else random_matrix %||% common_matrix
+  preferred %||%
+    contrib[["contribution.matrix"]] %||%
+    contrib[["H.random"]]            %||%
     contrib[["H"]]
+}
+
+# ----------------------------------------------------------------------------
+# get_evidence_type: "mixed" when at least one study compares t1 and t2
+# directly, otherwise "indirect". netsplit()$comparison lists every pair, also
+# pairs without a study (k = 0), so the study count decides, not the label.
+# Falls back to the adjacency matrix of the network; "mixed" when neither is
+# available.
+# ----------------------------------------------------------------------------
+count_direct_studies <- function(t1, t2, nsplit = NULL, net = NULL) {
+  if (!is.null(nsplit) && !is.null(nsplit$k) && !is.null(nsplit$comparison)) {
+    idx <- match(c(paste(t1, t2, sep = ":"), paste(t2, t1, sep = ":")),
+                 nsplit$comparison)
+    idx <- idx[!is.na(idx)]
+    if (length(idx) > 0) return(as.numeric(nsplit$k[idx[1]]))
+  }
+  adjacency <- if (!is.null(net)) net$A.matrix else NULL
+  if (!is.null(adjacency) && all(c(t1, t2) %in% rownames(adjacency)))
+    return(as.numeric(adjacency[t1, t2]))
+  NA_real_
+}
+
+get_evidence_type <- function(t1, t2, nsplit = NULL, net = NULL) {
+  vapply(seq_along(t1), function(i) {
+    k <- count_direct_studies(t1[i], t2[i], nsplit, net)
+    if (!is.na(k) && k == 0) "indirect" else "mixed"
+  }, character(1))
+}
+
+# ----------------------------------------------------------------------------
+# name_contribution_eval: the contribution evaluation as people read it, with
+# the treatment that the larger biased contribution favours ("Substantial
+# contribution from bias - favouring CBT-I"). The stored value keeps the
+# generic wording so saved choices still match.
+# ----------------------------------------------------------------------------
+CONTRIB_FAV_ONE <- "Substantial contribution from bias \u2013 favouring one treatment"
+
+name_contribution_eval <- function(contribution_eval, t1, t2, pct_t1, pct_t2) {
+  contribution_eval <- as.character(contribution_eval)
+  favoured <- ifelse(is.na(pct_t1) | is.na(pct_t2) | pct_t1 == pct_t2, NA_character_,
+                     ifelse(pct_t1 > pct_t2, as.character(t1), as.character(t2)))
+  is_named <- !is.na(contribution_eval) & contribution_eval == CONTRIB_FAV_ONE &
+              !is.na(favoured)
+  contribution_eval[is_named] <- paste0(
+    "Substantial contribution from bias \u2013 favouring ", favoured[is_named])
+  contribution_eval
 }
