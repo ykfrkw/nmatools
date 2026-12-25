@@ -19,6 +19,64 @@
 }
 
 
+# Numeric version of a data column. Factors and text are converted by their
+# label (as.numeric() on a factor returns level numbers). Blank text and "NA"
+# count as missing; any other text that is not a number is an error.
+.as_numeric_col <- function(x, col) {
+  if (is.numeric(x)) return(x)
+  if (is.logical(x)) return(as.numeric(x))
+  txt <- trimws(as.character(x))
+  out <- suppressWarnings(as.numeric(txt))
+  bad <- is.na(out) & !is.na(txt) & !(txt %in% c("", "NA"))
+  if (any(bad)) {
+    stop("Column `", col, "` must be numeric. Not a number: ",
+         paste0("\"", utils::head(unique(txt[bad]), 5L), "\"", collapse = ", "),
+         ".", call. = FALSE)
+  }
+  out
+}
+
+# Drop arm rows with a missing value in `cols`, before arms are pooled, so that
+# an incomplete row cannot remove a complete arm. Studies that keep other rows
+# are named in a warning; studies that do not report the outcome at all (normal
+# in multi-outcome data) in a message.
+.drop_incomplete_rows <- function(df, cols) {
+  missing_row <- !stats::complete.cases(df[cols])
+  if (!any(missing_row)) return(df)
+  study   <- as.character(df$studlab)
+  partial <- missing_row & study %in% study[!missing_row]
+  if (any(partial)) {
+    warning(
+      "Rows with missing data dropped: ",
+      paste(unique(paste0(study[partial], " (", df$treatment[partial], ")")),
+            collapse = ", "),
+      ". The other rows of these studies are kept.",
+      call. = FALSE
+    )
+  }
+  if (any(missing_row & !partial)) {
+    message("[ netmetawrap ] Studies without data for this outcome: ",
+            paste(unique(study[missing_row & !partial]), collapse = ", "))
+  }
+  df[!missing_row, , drop = FALSE]
+}
+
+# Name the arms that .prepare_data() is about to pool.
+.warn_pooled_arms <- function(df) {
+  arm <- paste0(df$studlab, " (", df$treatment, ")")
+  dup <- unique(arm[duplicated(df[c("studlab", "treatment")])])
+  if (length(dup) > 0L) {
+    warning(
+      "Several rows with the same study and treatment were pooled into one ",
+      "arm: ", paste(dup, collapse = ", "),
+      ". This is right for dose arms, but repeated time points or different ",
+      "trials with the same label would be counted wrongly.",
+      call. = FALSE
+    )
+  }
+  invisible(dup)
+}
+
 # Combine multiple arms with same study/treatment into one row.
 # For binary: sum n and event.
 # For continuous: pooled mean and SD (within + between variance).
@@ -60,13 +118,15 @@
         n         = dplyr::all_of(n),
         event     = dplyr::all_of(event)
       ) |>
-      dplyr::filter(!is.na(treatment)) |>
-      dplyr::mutate(dplyr::across(c(n, event), \(x) round(as.numeric(x), 0L)))
+      dplyr::filter(!is.na(treatment))
+    df$n     <- round(.as_numeric_col(df$n, n), 0L)
+    df$event <- round(.as_numeric_col(df$event, event), 0L)
+    df       <- .drop_incomplete_rows(df, c("n", "event"))
+    .warn_pooled_arms(df)
 
     df <- df |>
       dplyr::group_split(studlab, treatment) |>
       purrr::map_dfr(.combine_arms_binary) |>
-      dplyr::filter(!is.na(n), !is.na(event)) |>
       dplyr::arrange(studlab, treatment)
   } else {
     df <- data |>
@@ -78,6 +138,11 @@
         sd_val    = dplyr::all_of(sd_col)
       ) |>
       dplyr::filter(!is.na(treatment))
+    df$n        <- .as_numeric_col(df$n, n)
+    df$mean_val <- .as_numeric_col(df$mean_val, mean_col)
+    df$sd_val   <- .as_numeric_col(df$sd_val, sd_col)
+    df          <- .drop_incomplete_rows(df, c("n", "mean_val", "sd_val"))
+    .warn_pooled_arms(df)
 
     df <- df |>
       dplyr::group_split(studlab, treatment) |>
