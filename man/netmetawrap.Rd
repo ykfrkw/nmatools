@@ -49,11 +49,15 @@ netmetawrap(
 
 \item{sd_col}{Quoted column name for arm SD (continuous only).}
 
-\item{sm}{Effect measure: \code{"OR"}, \code{"RR"}, \code{"SMD"}, or \code{"MD"}.}
+\item{sm}{Effect measure: \code{"OR"}, \code{"RR"}, \code{"SMD"}, or \code{"MD"}. \code{"SMD"} is
+Cohen's d, not Hedges' g: \code{meta::pairwise()} always uses Cohen's d because
+Hedges' g is not consistent in multi-arm studies. Report it as Cohen's d.}
 
 \item{reference.group}{Reference treatment (string). \code{NULL} = auto (largest n).}
 
-\item{small.values}{\code{"undesirable"} (default) or \code{"desirable"}.}
+\item{small.values}{\code{"undesirable"} (default) or \code{"desirable"}. Stored in the
+returned and saved object, so \code{netmeta::netrank()} uses it. The best
+treatment is at the top of the forest plot in both cases.}
 
 \item{path}{Base output directory. Defaults to \code{"./outputs"}.
 The function creates \verb{\{path\}/\{outcome\}/} automatically.}
@@ -66,7 +70,9 @@ CINeMA GUI. Because \code{netmetabin()} has no \code{method.tau} argument, it is
 applied there through a temporary
 \code{meta::settings.meta(method.tau.netmeta = )} that is restored afterwards;
 it is not used for \code{method = "MH"} / \code{"NCH"}. Override with e.g.
-\code{netmeta_args = list(method.tau = "DL")}.}
+\code{netmeta_args = list(method.tau = "DL")}. The continuity correction of the
+IV analysis is \code{incr = 0.5} (see "Zero cells and the continuity
+correction").}
 
 \item{forest_args}{Named list of extra arguments forwarded to all
 \code{forest()} calls, overriding defaults.}
@@ -87,8 +93,8 @@ Default: \code{10L}.}
 \item{rare_events}{One of \code{"auto"} (default), \code{"always"}, \code{"never"}.
 Controls the rare-event NMA workflow for binary outcomes:
 \itemize{
-\item \code{"auto"}: run diagnostics; if \code{rare_flow = TRUE} (low event rate
-and/or many zero-arm studies; criteria mirror \code{pmatools}), switch the
+\item \code{"auto"}: run diagnostics; if \code{rare_flow = TRUE} (exact conditions in
+the section on \code{"auto"}; they mirror \code{pmatools}), switch the
 primary \code{netmetabin} call to common-effect Mantel-Haenszel without
 continuity correction (Efthimiou et al. 2019, Stat Med 38:2992-3012)
 and additionally fit a 4-method sensitivity panel
@@ -96,8 +102,13 @@ and additionally fit a 4-method sensitivity panel
 \item \code{"always"}: skip the auto-detection and force the rare-event workflow.
 \item \code{"never"}: skip diagnostics and the sensitivity panel entirely;
 keep the existing IV default.
-For continuous outcomes the argument is ignored.
-}}
+}
+
+Mantel-Haenszel NMA is available for the odds ratio only. With another
+\code{sm}, \code{"auto"} keeps the IV analysis and warns, and \code{"always"} stops with
+an error.
+
+For continuous outcomes the argument is ignored.}
 
 \item{trim}{Trim whitespace from output PDFs via \code{magick}. Default: \code{TRUE}.}
 
@@ -126,6 +137,66 @@ Note: in a direct \code{netmetawrap()} call the column arguments also accept
 unquoted names (like \code{meta::pairwise()}), but \code{\link[=run_nma_batch]{run_nma_batch()}} requires
 quoted strings, so quoting everywhere keeps both call styles working.
 }
+\section{Data preparation}{
+
+Rows with a missing \code{n} / \code{event} (binary) or \code{n} / mean / SD (continuous)
+are dropped first. A warning names the studies when other rows of the same
+study are kept; studies that do not report the outcome at all are listed in
+a message. Rows that share a study label and a treatment are then pooled into
+one arm (events and sample sizes are summed; means and SDs are combined),
+and a warning names those studies. This suits dose arms of one treatment. It
+is wrong for repeated time points or for different trials with the same
+label, which must be removed or relabelled beforehand. Numeric columns
+stored as factor or text are converted by their label; text that is not a
+number is an error.
+}
+
+\section{Zero cells and the continuity correction}{
+
+The inverse-variance (IV) analysis of a binary outcome adds a continuity
+correction of 0.5 to studies with a zero cell. When such studies exist, a
+warning names them and two extra files are saved:
+\verb{zero_cells_\{outcome\}.txt} and \verb{zero_cell_comparison_\{outcome\}.xlsx}, which
+set the primary result next to a Mantel-Haenszel analysis without
+correction. Analyses without zero cells do not depend on the correction.
+Versions before 0.3.0 used 0.001, which gives a study with a zero cell almost
+no weight. Use \code{netmeta_args = list(incr = 0.001)} to reproduce those results.
+}
+
+\section{When \code{rare_events = "auto"} switches to Mantel-Haenszel}{
+
+The switch happens when at least one of these conditions holds. The event
+rate is total events / total participants over all arms.
+\enumerate{
+  \item The overall event rate, or the event rate of any one treatment, is
+    below 1\% (\code{rare_rate_flag}).
+  \item Any treatment has zero events in all its trials
+    (\code{one_arm_total_zero}).
+  \item At least one study has an arm with zero events and the overall event
+    rate is below 5\% (\code{sparse_zero_pattern}). One such arm is enough,
+    whatever the number of studies.
+  \item At least 50\% of studies have an arm with zero events and the overall
+    event rate is below 5\% (\code{high_zero_fraction}; implied by condition 3).
+  \item At most one study has events in all its arms, at least one study has
+    an arm with zero events, and the overall event rate is below 10\%
+    (\code{few_informative}).
+}
+The Mantel-Haenszel model is a common-effect model: it ignores
+between-study heterogeneity. The random-effects IV result is therefore also
+saved (\verb{sensitivity_iv_re_\{outcome\}.rds} / \code{.txt}). Treatments and studies
+that the Mantel-Haenszel method cannot use (for example a treatment with
+zero events in all trials) are listed in \verb{rare_diagnostics_\{outcome\}.txt}
+and \verb{netmeta_\{outcome\}.txt}.
+}
+
+\section{Reading the league table}{
+
+\verb{leaguetable_\{outcome\}.xlsx} has treatments on the diagonal, best P-score
+first. The lower triangle holds the network estimates (column treatment
+versus row treatment); the upper triangle holds the direct pairwise
+estimates (row treatment versus column treatment).
+}
+
 \examples{
 \dontrun{
 # Quoted column names (recommended: the same style works in run_nma_batch())

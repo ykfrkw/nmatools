@@ -18,8 +18,10 @@ plot_rare_nma_sensitivity(
 \code{.run_rare_nma_sensitivity()} (saved as \verb{method_table_\{outcome\}.rds} by
 \code{\link[=netmetawrap]{netmetawrap()}} when the rare-event workflow is triggered).}
 
-\item{sm}{Effect measure label (\code{"OR"} or \code{"RR"}); used as the
-right-column heading and for back-transformation labelling.}
+\item{sm}{Effect measure used when \code{method_table} has no \code{sm} column (files
+saved before version 0.3.0). MH and NCH rows are odds ratios in any case.
+Estimates of different measures are drawn in separate panels, each with its
+own heading.}
 
 \item{reference.group}{Reference treatment label (used for x-axis legend).}
 

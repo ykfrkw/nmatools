@@ -39,17 +39,38 @@ selects the **binary** path (`netmeta::netmetabin()`); supplying both
 `mean_col` and `sd_col` selects the **continuous** path (`netmeta::netmeta()`).
 Supplying neither, or both, raises an error.
 
+### Data checks before the fit
+
+- **Missing data.** Rows with a missing `n` / `event` (or `n` / mean / SD) are
+  dropped first. If other rows of the same study remain, a warning names the
+  study and arm; studies that do not report the outcome at all are only listed
+  in a message.
+- **Repeated arms.** Rows with the same study and treatment are pooled into one
+  arm (events and N are summed; means and SDs are combined), and a warning names
+  them. This is right for dose arms of one treatment. It is **wrong** for two
+  time points of the same patients or for two trials with the same label: remove
+  or relabel those rows first.
+- **Text or factor columns** are converted by their label. Text that is not a
+  number (for example `"n.r."`) is an error.
+
 ### Effect measure and reference
 
 - **`sm`** — the summary measure: `"OR"` or `"RR"` for binary outcomes,
-  `"SMD"` or `"MD"` for continuous outcomes.
+  `"SMD"` or `"MD"` for continuous outcomes. `"SMD"` is **Cohen's d, not
+  Hedges' g**: `meta::pairwise()` always uses Cohen's d, because Hedges' g is
+  not consistent in multi-arm studies. Write "Cohen's d" in the paper; the two
+  differ by about 4% at 10 participants per arm and hardly at all in large
+  trials.
 - **`reference.group`** — the reference treatment as a string. If left `NULL`
   (the default), nmatools auto-selects the treatment with the **largest total
   sample size** across the network and reports its choice in a message.
 - **`small.values`** — the direction of benefit: `"undesirable"` (the default;
   smaller values are the worse outcome, e.g. fewer remissions) or `"desirable"`
   (smaller values are the better outcome, e.g. fewer dropouts). This controls
-  the P-score ranking and the sort order of the forest plot.
+  the P-score ranking and the sort order of the forest plot, which has the best
+  treatment on top in both cases. The value is stored in the saved object, so
+  `netmeta::netrank(readRDS("netmeta_{outcome}.rds"))` ranks in the same
+  direction.
 
 ### Output location
 
@@ -114,7 +135,17 @@ rare_diagnostics_remission_lt.txt
 ```
 
 (Under the default `rare_events = "auto"`, a `rare_diagnostics_*.txt` file is
-also written; see [Chapter 4](04-batch-and-rare-events.md).)
+also written; see [Chapter 4](04-batch-and-rare-events.md). With zero cells,
+`zero_cells_*.txt` and `zero_cell_comparison_*.xlsx` are added; see
+[Zero cells](#zero-cells-and-the-continuity-correction).)
+
+**Reading `leaguetable_*.xlsx`.** Treatments are on the diagonal, best P-score
+first. The lower triangle holds the network estimates and the upper triangle the
+direct pairwise estimates. Every cell compares the treatment that comes first on
+the diagonal with the one that comes later: in the lower triangle that is the
+column treatment versus the row treatment, in the upper triangle the row
+treatment versus the column treatment. See
+[Chapter 11](11-league-tables.md) for the layout in detail.
 
 ### The visual outputs
 
@@ -224,6 +255,33 @@ For binary outcomes fitted with `netmetabin(method = "Inverse")`, which has no
 afterwards. Mantel-Haenszel and NCH models (the rare-event workflow) are
 common-effect and estimate no tau^2.
 
+### Zero cells and the continuity correction
+
+An inverse-variance analysis needs a continuity correction for studies in which
+an arm has no events (or, except for the risk ratio, only events).
+`netmetawrap()` adds 0.5 to the cells of those studies, as `meta` and the
+`cinema()` GUI do. The result depends on this choice, so when such studies exist
+nmatools
+
+- warns and names the studies;
+- writes `zero_cells_{outcome}.txt` and `zero_cell_comparison_{outcome}.xlsx`,
+  with the primary result next to a Mantel-Haenszel analysis that needs no
+  correction. Mantel-Haenszel NMA gives odds ratios only; for a risk ratio the
+  file therefore also has the inverse-variance odds ratio, and each effect
+  measure has its own sheet.
+
+Without zero cells the correction is not used and nothing extra is written.
+
+**Reproducing older results.** Before version 0.3.0 the correction was 0.001,
+which gives a study with a zero cell a standard error of about 32 on the log
+scale and so almost no weight. To repeat such an analysis:
+
+```r
+netmetawrap(..., netmeta_args = list(incr = 0.001))
+```
+
+### Example
+
 ```r
 library(nmatools)
 d <- load_w2i()
@@ -238,7 +296,7 @@ netmetawrap(
   sm              = "OR",
   reference.group = "Pharmacotherapy",
   small.values    = "undesirable",
-  netmeta_args     = list(incr = 0.5),   # raise continuity correction from 0.001
+  netmeta_args     = list(method.tau = "DL"),   # DerSimonian-Laird instead of REML
   forest_args      = list(leftcols = c("studlab", "n.trts"),
                           xlim     = c(0.1, 10)),
   netpairwise_args = list(prediction = FALSE),

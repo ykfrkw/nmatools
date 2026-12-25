@@ -131,10 +131,14 @@ here, see [Getting help](#158-getting-help) at the end.
 > **Cause.** Under the default `rare_events = "auto"`, nmatools runs rare-event
 > diagnostics and, if the network is flagged sparse (`rare_flow = TRUE`),
 > switches the primary analysis to a common-effect Mantel-Haenszel model with
-> no continuity correction (Efthimiou et al. 2019). The flag is raised by a low
-> overall or per-treatment event rate (below 1%), a treatment with zero total
-> events, a high fraction of zero-arm studies combined with a low event rate,
-> or very few studies with events in all arms.
+> no continuity correction (Efthimiou et al. 2019). The flag is raised by any one
+> of: an overall event rate, or the rate of any one treatment, below 1%; a
+> treatment with zero events in all its trials; **a single study arm with zero
+> events when the overall event rate is below 5%**; or at most one study with
+> events in all arms, some zero arm, and an overall rate below 10%. The exact
+> list is in [Chapter 4](04-batch-and-rare-events.md#what-triggers-the-auto-switch).
+> With `sm` other than `"OR"` the analysis does not switch; you get a warning
+> instead, because Mantel-Haenszel NMA gives odds ratios only.
 >
 > **Fix.** Control the switch explicitly with the `rare_events` argument of
 > `netmetawrap()` (also valid inside any `params_list` element):
@@ -144,7 +148,10 @@ here, see [Getting help](#158-getting-help) at the end.
 >   keep the standard inverse-variance random-effects analysis.
 > - `rare_events = "auto"` (default) — decide from the diagnostics.
 >
-> Read `rare_diagnostics_{outcome}.txt` to see which flags fired. For continuous
+> Read `rare_diagnostics_{outcome}.txt` to see which flags fired and which
+> treatments the Mantel-Haenszel analysis could not use. The random-effects
+> inverse-variance result is saved as `sensitivity_iv_re_{outcome}.rds` / `.txt`
+> after a switch. For continuous
 > outcomes the argument is ignored (with a warning if you set `"always"`). See
 > [Chapter 4](04-batch-and-rare-events.md).
 

@@ -117,7 +117,7 @@ netmetawrap(
   ),
   # override arguments passed to netmetabin() / netmeta()
   netmeta_args = list(
-    incr = 0.5   # raise the continuity correction from 0.001 to 0.5
+    method.tau = "DL"   # DerSimonian-Laird instead of the REML default
   )
 )
 

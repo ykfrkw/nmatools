@@ -257,7 +257,7 @@
                                   width, a4_rows = 45L,
                                   row_height_in = 0.22, base_height_in = 3,
                                   trim = TRUE, trim_fuzz = 30L,
-                                  trim_margin = 0.2) {
+                                  trim_margin = 0.2, prediction = TRUE) {
   n_comps <- .netsplit_n_comparisons(ns_obj)
   full_h  <- .netsplit_height_hint(n_comps, row_height_in = row_height_in,
                                    base_height_in = base_height_in)
@@ -265,7 +265,7 @@
   plot_fn <- function() {
     do.call(
       meta::forest,
-      c(list(ns_obj, separate = TRUE, prediction = TRUE, show = "all"),
+      c(list(ns_obj, separate = TRUE, prediction = prediction, show = "all"),
         forest_args)
     )
   }
