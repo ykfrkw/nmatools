@@ -70,6 +70,13 @@ high-risk-of-bias studies (TE excl. high-RoB), and rates:
   changes *or* the inflation exceeds the threshold;
 - **No concerns** otherwise.
 
+**Studies without a rating.** Studies without a risk-of-bias rating are tried as
+all low and as all high. If both give the same judgement, it is suggested;
+otherwise the comparison is **Not assessed**. With the Sensitivity-based rule it
+is **Not assessed** as soon as a contributing direct comparison includes such a
+study. The confidence is then **Not set** until you judge within-study bias
+yourself, with a reason.
+
 **Contribution of a study.** The contribution of a direct comparison is split over
 its studies by their weight in the network model, 1 / (SE² + τ²), with the
 adjusted SE of multi-arm studies and τ² = 0 under the common-effect model. This is
@@ -98,8 +105,9 @@ is the same stacked-bar visualization as Domain ①, split by each study's
 indirectness (Low / Some concerns / High).
 
 **Algorithm.** Identical to Domain ① but using study-level **indirectness**
-ratings instead of risk of bias. It requires an `indirectness` column in the
-input data; where it is absent, the comparison is rated **Not assessed**.
+ratings instead of risk of bias, also for studies without a rating. Where the
+`indirectness` column is absent, every comparison is **Not assessed**, and the
+confidence is **Not set** until you judge indirectness yourself, with a reason.
 
 **Right panel.** The contribution bar by indirectness, then the judgement. A
 suggestion of **Not assessed** (no `indirectness` column) can be confirmed as

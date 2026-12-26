@@ -13,7 +13,15 @@ build_share_calculator <- function(ad) {
   studies <- build_study_iv_table(ad$df, ad$net, ad$model_type)
   cache_comparisons(function(i) {
     sc <- if (!is.null(cm)) study_contrib_per_target(studies, cm, ad$comps$t1[i], ad$comps$t2[i])
-    list(rob = get_shares(sc, "rob"), indir = get_shares(sc, "indirectness"))
+    read <- function(column) {
+      shares <- get_shares(sc, column)
+      unrated <- 100 * get_unrated_share(sc, column)
+      if (isTRUE(unrated > 0)) shares[is.na(shares)] <- 0
+      list(shares = shares, unrated = unrated)
+    }
+    rob <- read("rob")
+    indir <- read("indirectness")
+    list(rob = rob$shares, unrated = rob$unrated, indir = indir$shares, indir_unrated = indir$unrated)
   })
 }
 
@@ -21,6 +29,8 @@ get_evidence <- function(ad, cr, rr, delta, sm, i, shares) {
   t1 <- ad$comps$t1[i]
   t2 <- ad$comps$t2[i]
   rob <- shares(i)$rob
+  unrated <- shares(i)$unrated
+  indir_unrated <- shares(i)$indir_unrated
   indir <- shares(i)$indir
   row <- cr$merged[i, ]
   keys <- c(row$comparison, paste(t2, "vs", t1))
@@ -51,13 +61,15 @@ get_evidence <- function(ad, cr, rr, delta, sm, i, shares) {
   levels <- match(row$suggested_confidence, get_choices(7)) - 1L
   list(
     auto = vapply(1:7, function(d) get_automatic(ad, cr$merged, d)[i], character(1)),
-    text = c(explain_judgement(1, rob[3]), explain_judgement(2, biased = biased),
-             explain_judgement(3, indir[3]), explain_judgement(4, crossings = crossings),
+    text = c(explain_judgement(1, rob[3], unrated = unrated,
+                               is_open = ad$d1$domain1[i] == "Not assessed"), explain_judgement(2, biased = biased),
+             explain_judgement(3, indir[3], unrated = indir_unrated,
+                               is_open = ad$d3$domain3[i] == "Not assessed"), explain_judgement(4, crossings = crossings),
              explain_judgement(5, crossings = crossings, extra = extra,
                                common = ad$model_type == "common"),
              explain_judgement(6, path = ad$d6$d6_path[i], p = ad$d6$d6_p[i]),
              explain_judgement(7, levels = levels)),
-    rob = rob, indir = indir, rb = rb,
+    rob = rob, unrated = unrated, indir = indir, indir_unrated = indir_unrated, rb = rb,
     rob_compare = get_rob_intervals(ad, i, is_ratio_scale),
     split_compare = get_split_intervals(ad, te, i, is_ratio_scale), prediction = prediction,
     point = te$TE, ci = c(te$lower, te$upper), pi_bounds = pi_bounds, threshold = threshold,
@@ -68,13 +80,17 @@ get_evidence <- function(ad, cr, rr, delta, sm, i, shares) {
   )
 }
 
-build_shares <- function(shares) {
+# `unrated`: per cent contributed by studies without a rating, drawn as a grey part.
+build_shares <- function(shares, unrated = 0) {
   if (anyNA(shares)) return(p("Contributions unavailable."))
+  parts <- data.frame(label = c("Low", "Some", "High"), rating = get_choices(1), share = shares)
+  if (isTRUE(unrated > 0)) parts <- rbind(parts, data.frame(label = "Not rated", rating = "Not assessed",
+                                                            share = unrated))
   tagList(
-    div(class = "shares", lapply(1:3, function(j) {
-      div(style = sprintf("%s;width:%f%%", get_rating_style(get_choices(1)[j]), shares[j]))
+    div(class = "shares", lapply(seq_len(nrow(parts)), function(j) {
+      div(style = sprintf("%s;width:%f%%", get_rating_style(parts$rating[j]), parts$share[j]))
     })),
-    p(paste(sprintf("%s %.1f%%", c("Low", "Some", "High"), shares), collapse = " · "))
+    p(paste(sprintf("%s %.1f%%", parts$label, parts$share), collapse = " · "))
   )
 }
 
@@ -159,14 +175,14 @@ build_interval <- function(e, predict) {
 build_evidence <- function(e, d, row, extra, algorithm) {
   rb <- e$rb
   switch(d,
-    tagList(h3("Contribution by risk of bias"), build_shares(e$rob),
+    tagList(h3("Contribution by risk of bias"), build_shares(e$rob, e$unrated),
             h3("Without high-risk studies"), build_compare_chart(e$rob_compare), extra),
     if (is.null(rb) || is.na(rb$comparison)) p("ROB-MEN unavailable.") else
       tagList(h3("ROB-MEN"), p(rb$comparison), h3("Biased contributions"),
               p(sprintf("%.1f%% vs %.1f%%", rb$pct_biased_fav_t1, rb$pct_biased_fav_t2)),
               p(rb$contribution_eval), h3("Small-study effects"), p(rb$sse_eval),
               p(rb$nmr_effect), h3("Final rating"), p(rb$robmen_rating)),
-    tagList(h3("Contribution by indirectness"), build_shares(e$indir)),
+    tagList(h3("Contribution by indirectness"), build_shares(e$indir, e$indir_unrated)),
     build_interval(e, FALSE),
     build_interval(e, TRUE),
     tagList(h3("Incoherence test"), build_compare_chart(e$split_compare), extra),

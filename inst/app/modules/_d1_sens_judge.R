@@ -19,7 +19,10 @@
 #   "serious"       — excluding high-RoB studies flips the sign of the pooled
 #                     effect
 #
-# rob_vec : "low" / "some concerns" / "high" (case as nmatools normalises it)
+#   NA              — a study has no risk-of-bias rating, so there is no telling
+#                     which studies to leave out
+#
+# rob_vec : "low" / "some concerns" / "high" (case as nmatools normalises it), NA = not rated
 # te_vec, se_vec : on the analysis scale (log scale for OR/RR, as netmeta
 #                  stores internally)
 # small_values = NULL uses |TE| comparison; "desirable" / "undesirable"
@@ -44,7 +47,9 @@ judge_rob_direct_sens_v <- function(rob_vec, te_vec, se_vec,
   te_all <- weighted.mean(te_vec[ok], w[ok])
   se_all <- sqrt(1 / sum(w[ok]))
 
-  is_high <- rob_vec == "high"
+  if (anyNA(rob_vec[ok])) return(modifyList(empty, list(te_all = te_all, se_all = se_all)))
+
+  is_high <- rob_vec %in% "high"
 
   # No high-RoB studies → TE_excl identical to TE_all
   if (!any(is_high)) {

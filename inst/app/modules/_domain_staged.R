@@ -29,7 +29,7 @@ new_domain_review <- function() {
 }
 
 # The choices of a domain; a suggestion outside them ("Not assessed" when the
-# data have no indirectness column) can be confirmed as it is.
+# data have no ratings) can be confirmed as it is.
 get_domain_choices <- function(domain, suggestion = NULL) {
   choices <- get_choices(domain)
   extra <- setdiff(stats::na.omit(as.character(suggestion)), c(choices, ""))
