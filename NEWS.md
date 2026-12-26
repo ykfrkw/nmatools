@@ -45,7 +45,8 @@
   confidence rating. The reason of the first comparison was written in every row, or no reason
   at all when the first comparison had none. Ratings were right; Word and Excel were not affected.
 * New screen in the `cinema()` app, **Several outcomes**: collect the analyses of two or more
-  outcomes and make a Kilim and a Vitruvian plot, coloured by CINeMA confidence or by p-value.
+  outcomes and make a Kilim plot, a Vitruvian plot and a league table of up to four outcomes,
+  coloured by CINeMA confidence or by p-value.
   Outcomes and treatments are reordered by drag and drop. The list can be saved and loaded.
   `vitruvian()` has a new argument `reference_first`; with `FALSE` the reference panel can
   stand anywhere, and `kilim(sort_by = "custom")` also places treatments found only in later

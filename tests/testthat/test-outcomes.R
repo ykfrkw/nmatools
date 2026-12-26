@@ -5,7 +5,7 @@ app_dir <- testthat::test_path("..", "..", "inst", "app")
 if (!dir.exists(app_dir)) app_dir <- system.file("app", package = "nmatools")
 library(shiny)
 for (file in c("utils.R", "_queue.R", "_review_file.R", "_outcomes.R", "_outcomes_figures.R",
-               "module_E_outcomes.R")) {
+               "_outcomes_league.R", "module_E_outcomes.R")) {
   source(file.path(app_dir, "modules", file), local = TRUE, encoding = "UTF-8")
 }
 
@@ -119,6 +119,95 @@ test_that("the app's Kilim table equals kilim() on the fitted networks", {
                sprintf("%.2f", exp(nets[[1]]$TE.random["A", "P"])), fixed = TRUE)
 })
 
+# The values and fills of a workbook written by color_league() or the app.
+read_league <- function(book, n_rows, n_cols) {
+  values <- fills <- matrix(NA_character_, n_rows, n_cols)
+  sheet <- openxlsx::readWorkbook(book, colNames = FALSE, rows = seq_len(n_rows),
+                                  skipEmptyRows = FALSE, skipEmptyCols = FALSE)
+  values[] <- gsub("\\s+", " ", as.matrix(sheet)[, seq_len(n_cols)])
+  for (style in book$styleObjects) {
+    fill <- style$style$fill$fillFg
+    is_table <- style$rows <= n_rows & style$cols <= n_cols
+    if (length(fill)) fills[cbind(style$rows, style$cols)[is_table, , drop = FALSE]] <- unname(fill)
+  }
+  list(values = values, fills = fills)
+}
+
+test_that("the app's league table equals color_league() on the fitted networks", {
+  events <- list(c(20, 30, 25, 40, 22, 45), c(10, 12, 9, 30, 11, 14),
+                 c(40, 22, 35, 20, 30, 25), c(15, 25, 18, 20, 12, 30))
+  nets <- lapply(events, fit_binary)
+  outcomes <- Map(function(name, net) make_outcome(name, net = net), LETTERS[1:4], nets)
+  report <- data.frame(Comparison = c("A:P", "B:P", "A:B"),
+                       `Confidence rating` = c("High", "Low", "Moderate"), check.names = FALSE)
+  order <- c("B", "P", "A")
+  app_file <- withr::local_tempfile(fileext = ".xlsx")
+  r_file <- withr::local_tempfile(fileext = ".xlsx")
+  for (n_outcomes in 2:4) {
+    write_league_xlsx(build_league_table(unname(outcomes[seq_len(n_outcomes)]), "P", "pastel", order),
+                      "pastel", app_file)
+    arguments <- list(x = nets[[1]], cinema = report, x2 = nets[[2]], cinema2 = report,
+                      sort_by = "custom", sort_order = order, file = r_file)
+    if (n_outcomes > 2) arguments <- c(arguments, list(x3 = nets[[3]], cinema3 = report))
+    if (n_outcomes > 3) arguments <- c(arguments, list(x4 = nets[[4]], cinema4 = report))
+    suppressMessages(do.call(nmatools::color_league, arguments))
+    n_rows <- if (n_outcomes > 2) 6 else 3
+    from_app <- read_league(openxlsx::loadWorkbook(app_file), n_rows, 3)
+    from_r <- read_league(openxlsx::loadWorkbook(r_file), n_rows, 3)
+    expect_equal(from_app$values, from_r$values, info = paste(n_outcomes, "outcomes"))
+    expect_equal(from_app$fills, from_r$fills, info = paste(n_outcomes, "outcomes"))
+    expect_false(anyNA(from_app$values[1, ]))
+  }
+})
+
+test_that("a league colour favours the upper-left treatment, whichever direction is better", {
+  events <- c(10, 60, 12, 40, 11, 62)
+  higher_better <- make_outcome("Remission", net = fit_binary(events))
+  lower_better <- make_outcome("Dropout", net = fit_binary(events))
+  lower_better$small_values <- "desirable"
+  league <- build_league_table(list(higher_better, lower_better), "P", "GrRd", c("A", "P", "B"))
+  a_vs_p <- league$cells[grepl("A vs P", league$cells$title), ]
+  strongest <- build_pvalue_scale("GrRd", 3L)$colour   # against, none, for
+  expect_equal(a_vs_p$bg, strongest[c(3, 1)])
+  expect_equal(a_vs_p$row, c(2, 1))
+  expect_equal(a_vs_p$col, c(1, 2))
+})
+
+test_that("the league table shows four outcomes at most and says what is left out", {
+  outcomes <- lapply(paste("Outcome", 1:5), make_outcome)
+  league <- build_league_table(outcomes, "P", "pastel")
+  expect_equal(league$places$label, paste("Outcome", 1:4))
+  expect_equal(league$places$place, c("Lower left, top", "Upper right, top",
+                                      "Lower left, bottom", "Upper right, bottom"))
+  # Every outcome can be dragged, so the ones that are left out can be brought in.
+  html <- as.character(build_league_html(league, "pastel"))
+  expect_equal(lengths(regmatches(html, gregexpr('data-drag="outcomes"', html))), 5)
+  expect_equal(lengths(regmatches(html, gregexpr('data-drag="treatments"', html))), 3)
+  expect_match(html, "Outcome 5, Not shown", fixed = TRUE)
+  note <- as.character(build_figure_note(outcomes, "P", "league", "rating"))
+  expect_match(note, "Left out: Outcome 5.", fixed = TRUE)
+  expect_no_match(as.character(build_figure_note(outcomes, "P", "kilim", "rating")) %||% "",
+                  "Left out")
+  outcomes[[1]]$ratings <- outcomes[[1]]$ratings[-3, ]
+  expect_match(as.character(build_figure_note(outcomes[1:2], "P", "league", "rating")),
+               "shown in grey: Outcome 1 (A vs B)", fixed = TRUE)
+})
+
+test_that("a league table of three outcomes with a missing treatment can be drawn", {
+  narrow <- make_outcome("Two")
+  keep <- match(c("A", "P"), narrow$treatments)
+  for (part in OUTCOME_MATRICES) narrow[[part]] <- narrow[[part]][keep, keep]
+  narrow$treatments <- c("A", "P")
+  outcomes <- list(make_outcome("One"), narrow, make_outcome("Three"))
+  for (palette in c("pastel", "GrRd")) {
+    league <- build_league_table(outcomes, "P", palette)
+    expect_equal(sum(is.na(league$cells$label)), 2)
+    expect_match(as.character(build_league_html(league, palette)), "Not in this network")
+    file <- withr::local_tempfile(fileext = ".png")
+    expect_gt(file.size(write_league_png(league, palette, file)), 1000)
+  }
+})
+
 test_that("treatments missing from an outcome are shown as missing, not as an effect", {
   wide <- make_outcome("One")
   narrow <- make_outcome("Two")
@@ -184,7 +273,8 @@ test_that("the server adds, edits, orders, saves, reloads and draws outcomes", {
     expect_equal(kilim_table()$cells[[1]], c("B", "P", "A"))
 
     files <- zip::zip_list(output$download)$filename
-    expect_setequal(files, c("kilim.xlsx", "kilim.png", "vitruvian.png", "outcomes.json"))
+    expect_setequal(files, c("kilim.xlsx", "kilim.png", "league.xlsx", "league.png",
+                             "vitruvian.png", "outcomes.json"))
     saved <- output$save
     session$setInputs(remove = 1)
     expect_length(outcomes(), 1)
@@ -196,6 +286,9 @@ test_that("the server adds, edits, orders, saves, reloads and draws outcomes", {
     expect_equal(palette(), "GrRd")
     session$setInputs(reference = "A")
     expect_equal(reference(), "A")
+    session$setInputs(figure = "league")
+    expect_equal(league_table()$treatments, c("B", "P", "A"))
+    expect_match(output$preview$html, "League table")
   })
 })
 

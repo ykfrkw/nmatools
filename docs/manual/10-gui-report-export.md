@@ -160,11 +160,12 @@ color_league(x = net, cinema = "cinema_netmetaviz_<date>.csv", file = "league.xl
 
 ---
 
-## 10.8 Several outcomes: Kilim and Vitruvian plots
+## 10.8 Several outcomes: Kilim plot, Vitruvian plot and league table
 
 The **Several outcomes** screen puts the analyses of two or more outcomes into
-one Kilim plot and one Vitruvian plot, without writing R code
-([Chapter 13](13-kilim-vitruvian.md) explains how to read them).
+one Kilim plot, one Vitruvian plot and one league table, without writing R code
+([Chapter 13](13-kilim-vitruvian.md) explains how to read the first two, and
+[Chapter 11](11-league-tables.md) the league table).
 
 1. Analyse and rate one outcome as usual.
 2. Open **Several outcomes**, type the outcome's name (and a group, such as
@@ -179,7 +180,7 @@ one Kilim plot and one Vitruvian plot, without writing R code
   to a rating is not carried over by itself; add the outcome again.
 - **Order**: drag a row of the list, or a column heading of the Kilim plot, to
   reorder the outcomes. Drag a treatment in the Kilim plot, or under **Order of
-  treatments**, to reorder the treatments. Both orders apply to both figures and
+  treatments**, to reorder the treatments. Both orders apply to all figures and
   are saved. With the keyboard, select the handle and press the arrow keys. The
   Vitruvian plot keeps outcomes of the same group side by side.
 - **Reference treatment**: only treatments found in every outcome are offered.
@@ -198,8 +199,23 @@ one Kilim plot and one Vitruvian plot, without writing R code
 
 *Figure 10.6 — The Vitruvian plot of the same outcomes.*
 
-**Download ZIP** saves the Kilim plot (Excel and PNG), the Vitruvian plot (PNG)
-and the list itself (`outcomes.json`). **Save outcomes** saves only the list, and
+**League table.** It compares every pair of treatments for up to four outcomes,
+in the layout of `color_league()`: the first outcome of the list stands in the
+lower left, the second in the upper right, and the third and fourth in a second
+line of the same cells. Drag a treatment on the diagonal, or an outcome in the
+list below the table, to reorder it. With more than four outcomes the first four
+are shown; drag another one up to show it. All values are network estimates, and
+each cell compares the upper-left treatment on the diagonal with the lower-right
+one. To read the effects against the reference in the same direction as in the
+Kilim plot, drag the reference to the end of the diagonal.
+
+![The same outcomes as a league table](images/gui_outcomes_league.png)
+
+*Figure 10.7 — The league table of the same outcomes, coloured by p-value, with the
+reference dragged to the end.*
+
+**Download ZIP** saves the Kilim plot and the league table (Excel and PNG), the
+Vitruvian plot (PNG) and the list itself (`outcomes.json`). **Save outcomes** saves only the list, and
 **Load saved outcomes...** brings it back another day. The file holds the network
 estimates and ratings, but no study names or study-level data.
 

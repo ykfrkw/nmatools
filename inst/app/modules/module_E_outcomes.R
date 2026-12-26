@@ -2,15 +2,18 @@
 # Module E: Several outcomes
 # =============================================================================
 # Purpose: keep assessed outcomes across analyses, load and save them, and draw
-#          the Kilim and Vitruvian plots coloured by confidence or p-value.
+#          the Kilim and Vitruvian plots and the league table coloured by confidence or p-value.
 # Inputs:  the current analysis (Modules A and B) or files of saved outcomes.
-# Outputs: the stage "Several outcomes" and a ZIP with both figures.
-# Depends: _outcomes.R, _outcomes_figures.R, www/outcomes.css, www/outcomes.js.
+# Outputs: the stage "Several outcomes" and a ZIP with the figures.
+# Depends: _outcomes.R, _outcomes_figures.R, _outcomes_league.R, www/outcomes.css,
+#          www/outcomes.js.
 
-OUTCOME_FIGURES <- c("Kilim plot" = "kilim", "Vitruvian plot" = "vitruvian")
+OUTCOME_FIGURES <- c("Kilim plot" = "kilim", "Vitruvian plot" = "vitruvian",
+                     "League table" = "league")
 
 moduleE_ui <- function(id) {
   ns <- NS(id)
+  is_league <- sprintf("input['%s'] === 'league'", ns("figure"))
   is_rating <- sprintf("input['%s'] === 'rating'", ns("colour_by"))
   tagList(
     tags$section(class = "outcome-box",
@@ -43,11 +46,15 @@ moduleE_ui <- function(id) {
             "the effect is a benefit or a harm.")),
         conditionalPanel(paste0("!(", is_rating, ")"),
           selectInput(ns("pvalue_set"), "Colour set", PVALUE_COLOUR_SETS),
-          p(class = "outcome-note", "Green favours the treatment, red favours the reference;",
-            "stronger colour means a smaller p-value.")),
+          conditionalPanel(paste0("!(", is_league, ")"),
+            p(class = "outcome-note", "Green favours the treatment, red favours the reference;",
+              "stronger colour means a smaller p-value.")),
+          conditionalPanel(is_league,
+            p(class = "outcome-note", "Green favours the upper-left treatment of the pair, red the",
+              "lower-right one; stronger colour means a smaller p-value."))),
         uiOutput(ns("download_button")),
-        p(class = "outcome-note", "Kilim plot (Excel and PNG), Vitruvian plot (PNG) and the",
-          "saved outcomes."))))
+        p(class = "outcome-note", "Kilim plot and league table (Excel and PNG), Vitruvian",
+          "plot (PNG) and the saved outcomes."))))
 }
 
 build_add_form <- function(ns, analysis) {
@@ -132,6 +139,14 @@ build_figure_note <- function(outcomes, reference, figure, colour_by) {
   }
   labels <- vapply(outcomes, get_outcome_label, character(1))
   notes <- character()
+  if (figure == "league" && length(outcomes) > LEAGUE_MAX_OUTCOMES) {
+    shown <- seq_len(LEAGUE_MAX_OUTCOMES)
+    notes <- c(notes, paste0("The league table shows the first ", LEAGUE_MAX_OUTCOMES,
+                             " outcomes. Left out: ", paste(labels[-shown], collapse = ", "),
+                             ". Drag the outcomes to change this."))
+    outcomes <- outcomes[shown]
+    labels <- labels[shown]
+  }
   if (figure == "vitruvian") {
     problems <- vapply(outcomes, get_risk_problem, character(1), reference = reference)
     if (any(nzchar(problems))) {
@@ -145,7 +160,8 @@ build_figure_note <- function(outcomes, reference, figure, colour_by) {
       notes <- c(notes, paste0("Ratings not fully checked: ",
                                paste(labels[n_open > 0], collapse = ", "), "."))
     }
-    unrated <- lapply(outcomes, get_unrated, reference = reference)
+    unrated <- if (figure == "league") lapply(outcomes, get_unrated_pairs)
+               else lapply(outcomes, get_unrated, reference = reference)
     has_gap <- lengths(unrated) > 0
     if (any(has_gap)) {
       notes <- c(notes, paste0("No rating, shown in grey: ", paste0(
@@ -314,6 +330,11 @@ moduleE_server <- function(id, cinema_module, nma_settings_r, has_analysis) {
       build_kilim_table(outcomes(), reference(), palette(), treatment_order())
     })
 
+    league_table <- reactive({
+      req(is_ready())
+      build_league_table(outcomes(), reference(), palette(), treatment_order())
+    })
+
     vitruvian_file <- reactive({
       req(is_ready())
       drawable <- get_vitruvian_outcomes(outcomes(), reference())
@@ -322,9 +343,10 @@ moduleE_server <- function(id, cinema_module, nma_settings_r, has_analysis) {
       write_vitruvian_png(drawable, reference(), palette(), file, treatment_order())
       file
     })
-    # One output for both figures: a hidden second one kept its old colours.
+    # One output for all figures: a hidden second one kept its old colours.
     output$preview <- renderUI({
       req(is_ready())
+      if (identical(input$figure, "league")) return(build_league_html(league_table(), palette()))
       if (!identical(input$figure, "vitruvian")) return(build_kilim_html(kilim_table(), palette()))
       if (is.null(vitruvian_file())) {
         return(p(class = "outcome-empty", "The Vitruvian plot needs at least two outcomes with a risk."))
@@ -364,6 +386,8 @@ moduleE_server <- function(id, cinema_module, nma_settings_r, has_analysis) {
         write_kilim_xlsx(outcomes(), reference(), palette(), in_stage("kilim.xlsx"),
                          treatment_order())
         write_kilim_png(kilim_table(), palette(), in_stage("kilim.png"))
+        write_league_xlsx(league_table(), palette(), in_stage("league.xlsx"))
+        write_league_png(league_table(), palette(), in_stage("league.png"))
         if (!is.null(vitruvian_file())) file.copy(vitruvian_file(), in_stage("vitruvian.png"))
         writeLines(enc2utf8(write_outcomes_json(outcomes(), treatment_order())),
                    in_stage("outcomes.json"), useBytes = TRUE)

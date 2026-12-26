@@ -89,7 +89,9 @@ build_colour_legend <- function(legend, title) {
       }))
 }
 
-build_pvalue_legend <- function(palette, title) {
+PVALUE_SIDES <- c("Favours the reference", "Favours the treatment")
+
+build_pvalue_legend <- function(palette, title, sides = PVALUE_SIDES) {
   colours <- build_pvalue_scale(palette, 41L)$colour
   place <- function(position) sprintf("left:%.1f%%", 50 + 50 * position)
   div(class = "outcome-legend",
@@ -101,7 +103,7 @@ build_pvalue_legend <- function(palette, title) {
       div(class = "pvalue-ticks", Map(function(position, label) {
         span(style = place(position), label)
       }, PVALUE_TICKS$position, PVALUE_TICKS$label)),
-      div(class = "pvalue-sides", span("Favours the reference"), span("Favours the treatment"))))
+      div(class = "pvalue-sides", span(sides[1]), span(sides[2]))))
 }
 
 # A title that can be dragged or moved with the arrow keys (www/outcomes.js).
@@ -135,7 +137,7 @@ build_kilim_html <- function(kilim_table, palette) {
                           build_drag_handle("treatments", cells[row, 1L], cells[row, 1L])),
                   lapply(seq_len(ncol(cells) - 1L), function(k) build_cell(row, k)))
         })))),
-    p(class = "outcome-note", "Drag an outcome or a treatment to reorder it in both figures."),
+    p(class = "outcome-note", "Drag an outcome or a treatment to reorder it in all figures."),
     if (palette %in% PVALUE_COLOUR_SETS) build_pvalue_legend(palette, kilim_table$legend_title)
     else build_colour_legend(kilim_table$legend, kilim_table$legend_title))
 }
@@ -149,20 +151,21 @@ build_rating_layers <- function(legend) {
     ggplot2::geom_text(data = legend, ggplot2::aes(x = 0.75, y = y, label = label), hjust = 0,
                        size = 2.8, colour = "#15233A")))
 }
-build_pvalue_layers <- function(palette) {
+build_pvalue_layers <- function(palette, side_labels = PVALUE_SIDES) {
   centre <- 1.8
   half <- 1.2
   scale <- build_pvalue_scale(palette, 201L)
   scale$x <- centre + half * scale$position
-  ticks <- transform(PVALUE_TICKS, x = centre + half * position)
-  sides <- data.frame(x = centre + c(-half, half), hjust = c(0, 1),
-                      label = c("Favours the reference", "Favours the treatment"))
+  scale$y <- -0.75
+  ticks <- transform(PVALUE_TICKS, x = centre + half * position, y = -1.15)
+  sides <- data.frame(x = centre + c(-half, half), y = -1.55, hjust = c(0, 1),
+                      label = side_labels)
   list(bottom = -1.75, layers = list(
-    ggplot2::geom_tile(data = scale, ggplot2::aes(x = x, y = -0.75, fill = colour),
+    ggplot2::geom_tile(data = scale, ggplot2::aes(x = x, y = y, fill = colour),
                        width = 2 * half / 200 * 1.05, height = 0.35),
-    ggplot2::geom_text(data = ticks, ggplot2::aes(x = x, y = -1.15, label = label),
+    ggplot2::geom_text(data = ticks, ggplot2::aes(x = x, y = y, label = label),
                        size = 2.6, colour = "#15233A"),
-    ggplot2::geom_text(data = sides, ggplot2::aes(x = x, y = -1.55, label = label, hjust = hjust),
+    ggplot2::geom_text(data = sides, ggplot2::aes(x = x, y = y, label = label, hjust = hjust),
                        size = 2.8, colour = "#15233A")))
 }
 

@@ -20,6 +20,13 @@
     if (list) return Array.from(list.children).map(item => [item]);
     const table = handle.closest("table");
     const rows = Array.from(table.tBodies[0].rows);
+    // League table: a treatment has one or two rows, and its column moves only
+    // when the server draws the table again.
+    if (table.matches(".league-table")) {
+      const size = handle.closest("th").rowSpan;
+      return rows.filter((_, i) => i % size === 0)
+        .map((_, i) => rows.slice(i * size, (i + 1) * size));
+    }
     if (handle.dataset.drag !== "columns") return rows.map(row => [row]);
     const headers = Array.from(table.tHead.rows[0].cells).slice(1);
     return headers.map((header, i) => [header].concat(rows.map(row => row.cells[i + 1])));
@@ -34,7 +41,7 @@
 
   // Put the parts in their new places at once, then tell the server.
   function applyOrder(what, items, order) {
-    items[0].forEach((_, part) => {
+    if (!items[0][0].closest(".league-table")) items[0].forEach((_, part) => {
       const parent = items[0][part].parentNode;
       order.forEach(i => parent.appendChild(items[i][part]));
     });
@@ -56,7 +63,8 @@
       from: findIndex(items, handle), start: isColumn ? event.clientX : event.clientY,
       boxes: items.map(parts => {
         const box = parts[0].getBoundingClientRect();
-        return isColumn ? {start: box.left, size: box.width} : {start: box.top, size: box.height};
+        if (isColumn) return {start: box.left, size: box.width};
+        return {start: box.top, size: parts[parts.length - 1].getBoundingClientRect().bottom - box.top};
       })
     };
     drag.to = drag.from;
