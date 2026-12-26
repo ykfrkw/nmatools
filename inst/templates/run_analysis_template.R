@@ -19,6 +19,12 @@ library(nmatools)
 #   d <- read.csv("data/mydata.csv")
 d <- nmatools::load_w2i()   # built-in sample data
 
+# An outcome can bring its own data (see `data` below). In the sample, remission at
+# post-treatment has 13 trials, and the dropout outcomes leave out one three-arm trial
+# with no dropouts in two arms, which netmeta() cannot use.
+d_pt      <- nmatools::load_w2i("post_treatment")
+d_dropout <- subset(d, id != "Vallieres2005")
+
 # ── 2. Define outcomes ────────────────────────────────────────────────────────
 # Each list element = one outcome.
 # Keys in params_list override the shared arguments passed to run_nma_batch().
@@ -32,16 +38,19 @@ params_list <- list(
   ),
   list(
     outcome      = "dropout_lt",
+    data         = d_dropout,
     event        = "n_dropout",
     small.values = "desirable"           # higher OR = more dropout = bad
   ),
   list(
     outcome      = "remission_pt",
+    data         = d_pt,
     event        = "r_pt",
     small.values = "undesirable"
   ),
   list(
     outcome      = "dropout_pt",
+    data         = d_dropout,
     event        = "n_dropout_pt",
     small.values = "desirable"
   )

@@ -38,6 +38,12 @@ Four outcomes are available:
 (OR; lower = better).}
 }
 
+The trials are those of the published analyses: nine for \code{"remission_lt"}, 13
+for \code{"remission_pt"}, and eight for the two dropout outcomes, which leave out
+Vallieres2005. The heterogeneity variance is estimated with REML, the package
+default; the publication used DerSimonian-Laird, so estimates can differ from
+the published ones.
+
 Bundled CINeMA confidence ratings cover the \code{"remission_lt"} outcome only.
 Pass \code{system.file("extdata", "w2i_cinema.csv", package = "nmatools")} (or a
 \code{read.csv()} of it) to the \code{cinema} argument of \code{\link[=color_league]{color_league()}},

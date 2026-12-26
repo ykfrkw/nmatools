@@ -18,13 +18,23 @@ A data frame with one row per treatment arm and columns:
 \item{indirectness}{Indirectness score (1 = no concerns)}
 }
 }
+\source{
+Analysis data of the review, \url{https://github.com/ykfrkw/W2I}.
+}
 \usage{
 w2i_trials
 }
 \description{
 Arm-level data from the W2I network meta-analysis (Furukawa et al. 2024)
 comparing CBT-I, Combination (CBT-I + pharmacotherapy), and
-Pharmacotherapy for insomnia. Contains four binary outcomes.
+Pharmacotherapy for insomnia. Contains four binary outcomes for the nine
+trials with long-term data.
+}
+\details{
+The published analysis of remission at post-treatment used 13 trials. Load
+them with \code{load_w2i("post_treatment")}; the column \code{r_pt} here covers only the
+nine trials with long-term data. The published dropout analyses left out
+Vallieres2005, where two of the three arms had no dropouts.
 }
 \examples{
 head(w2i_trials)

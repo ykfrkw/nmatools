@@ -121,6 +121,12 @@ The complete column dictionary is:
 | `rob` | Risk of bias: `"L"` (low), `"M"` (some concerns), `"H"` (high) |
 | `indirectness` | Indirectness score (`1` = no concerns) |
 
+The published analysis of remission at post-treatment had four more trials without
+long-term data. `load_w2i("post_treatment")` returns all 13, with the columns `id`,
+`t`, `n` and `r_pt`; the source has no risk-of-bias judgement for the four. The
+published dropout analyses left out Vallieres2005, where two of the three arms had no
+dropouts.
+
 The four binary outcomes are therefore assembled by pairing `n` with one of the
 four event columns: `r` (remission, long-term), `n_dropout` (dropout,
 long-term), `r_pt` (remission, post-treatment), and `n_dropout_pt` (dropout,
@@ -138,7 +144,8 @@ Three convenience functions expose the bundled data and its companion CINeMA
 ratings:
 
 - **`load_w2i()`** reads the bundled `w2i_trials` CSV fresh from the package's
-  `inst/extdata/` directory and returns it as a plain data frame.
+  `inst/extdata/` directory and returns it as a plain data frame;
+  `load_w2i("post_treatment")` returns the 13 trials with post-treatment remission.
 
 - **`build_w2i_netmeta(outcome =, reference =)`** loads the data, runs
   `meta::pairwise()`, and fits a `netmeta` object for a chosen outcome — a
@@ -147,7 +154,9 @@ ratings:
   `"remission_pt"`, or `"dropout_pt"`; `reference` defaults to
   `"Pharmacotherapy"`. Each outcome carries the appropriate `small.values`
   direction internally (remission outcomes are `"undesirable"`, dropout
-  outcomes are `"desirable"`).
+  outcomes are `"desirable"`) and the trials of the published analysis (nine for
+  long-term remission, 13 for post-treatment remission, eight for dropout). The
+  fit uses REML, the publication DerSimonian-Laird, so estimates can differ.
 
   ```r
   library(nmatools)

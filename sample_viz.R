@@ -23,8 +23,8 @@ devtools::load_all(reset = TRUE)
 d <- load_w2i()
 head(d)
 #>            id               t   n  r n_dropout r_pt n_dropout_pt rob indirectness
-#> 1   Gross2011           CBT-I  20  9         3   12            2   L            1
-#> 2   Gross2011 Pharmacotherapy  10  4         2    5            1   L            1
+#> 1   Gross2011           CBT-I  20  9         3    6            2   L            1
+#> 2   Gross2011 Pharmacotherapy  10  4         2    4            1   L            1
 #> ...
 
 ## 1b. Build netmeta objects for all four outcomes

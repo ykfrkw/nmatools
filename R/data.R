@@ -2,7 +2,13 @@
 #'
 #' Arm-level data from the W2I network meta-analysis (Furukawa et al. 2024)
 #' comparing CBT-I, Combination (CBT-I + pharmacotherapy), and
-#' Pharmacotherapy for insomnia. Contains four binary outcomes.
+#' Pharmacotherapy for insomnia. Contains four binary outcomes for the nine
+#' trials with long-term data.
+#'
+#' The published analysis of remission at post-treatment used 13 trials. Load
+#' them with `load_w2i("post_treatment")`; the column `r_pt` here covers only the
+#' nine trials with long-term data. The published dropout analyses left out
+#' Vallieres2005, where two of the three arms had no dropouts.
 #'
 #' @format A data frame with one row per treatment arm and columns:
 #' \describe{
@@ -35,13 +41,14 @@
 #'   path            = "./outputs"
 #' )
 #' }
+#' @source Analysis data of the review, <https://github.com/ykfrkw/W2I>.
 "w2i_trials"
 
 #' Load W2I Trial Data
 #'
-#' Convenience function that reads the bundled W2I CSV and returns it as a
-#' data frame. Equivalent to accessing the `w2i_trials` lazy-data object but
-#' ensures the CSV is read fresh from `inst/extdata/`.
+#' Convenience function that reads a bundled W2I CSV and returns it as a
+#' data frame. The default is equivalent to accessing the `w2i_trials` lazy-data
+#' object but ensures the CSV is read fresh from `inst/extdata/`.
 #'
 #' The matching CINeMA confidence ratings for the long-term remission outcome
 #' are bundled at:
@@ -49,13 +56,26 @@
 #' Pass that path (or `read.csv()` of it) to functions accepting a `cinema`
 #' argument such as [color_league()], [color_forest()], or [color_netgraph()].
 #'
-#' @return A data frame (see `?w2i_trials` for column descriptions).
+#' @param dataset `"long_term"` (default) for the nine trials with long-term
+#'   data and all four outcomes, or `"post_treatment"` for the 13 trials in the
+#'   published analysis of remission at post-treatment.
+#' @return A data frame (see `?w2i_trials` for column descriptions). The
+#'   post-treatment data have the columns `id`, `t`, `n` and `r_pt` only: the
+#'   source has no risk-of-bias judgement for the four additional trials.
 #' @export
 #' @examples
 #' d <- load_w2i()
 #' head(d)
-load_w2i <- function() {
-  path <- system.file("extdata", "w2i_trials.csv",
+#'
+#' d_pt <- load_w2i("post_treatment")
+#' length(unique(d_pt$id))
+load_w2i <- function(dataset = c("long_term", "post_treatment")) {
+  dataset <- match.arg(dataset)
+  file <- switch(dataset,
+    long_term      = "w2i_trials.csv",
+    post_treatment = "w2i_trials_post_treatment.csv"
+  )
+  path <- system.file("extdata", file,
                       package = "nmatools", mustWork = TRUE)
   utils::read.csv(path, stringsAsFactors = FALSE)
 }
@@ -79,6 +99,12 @@ load_w2i <- function() {
 #'   \item{`"dropout_pt"`}{Treatment dropout at post-treatment
 #'     (OR; lower = better).}
 #' }
+#'
+#' The trials are those of the published analyses: nine for `"remission_lt"`, 13
+#' for `"remission_pt"`, and eight for the two dropout outcomes, which leave out
+#' Vallieres2005. The heterogeneity variance is estimated with REML, the package
+#' default; the publication used DerSimonian-Laird, so estimates can differ from
+#' the published ones.
 #'
 #' Bundled CINeMA confidence ratings cover the `"remission_lt"` outcome only.
 #' Pass `system.file("extdata", "w2i_cinema.csv", package = "nmatools")` (or a
@@ -106,7 +132,13 @@ build_w2i_netmeta <- function(outcome   = c("remission_lt", "dropout_lt",
                               reference = "Pharmacotherapy") {
   outcome <- match.arg(outcome)
 
-  d <- load_w2i()
+  d <- if (outcome == "remission_pt") load_w2i("post_treatment") else load_w2i()
+
+  # As in the published dropout analyses: two arms of this three-arm trial have
+  # no dropouts, so their contrast cannot be estimated and netmeta() stops.
+  if (outcome %in% c("dropout_lt", "dropout_pt")) {
+    d <- d[d$id != "Vallieres2005", ]
+  }
 
   event_col    <- switch(outcome,
     remission_lt = "r",

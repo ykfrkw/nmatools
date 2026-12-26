@@ -1,5 +1,15 @@
 # nmatools 0.3.1 (development)
 
+* **Bundled W2I data corrected.** In `w2i_trials` and `load_w2i()`, the columns `n_dropout`,
+  `r_pt` and `n_dropout_pt` did not match the review's analysis data
+  (<https://github.com/ykfrkw/W2I>) and gave results that differ from the publication (Furukawa
+  et al. 2024). They now hold the review's data. `n`, `r`, `rob` and all long-term remission
+  results are unchanged. Re-run anything that used the other three outcomes.
+    - `load_w2i("post_treatment")` is new: the 13 trials of the published analysis of remission
+      at post-treatment. `build_w2i_netmeta("remission_pt")` uses them.
+    - `build_w2i_netmeta()` leaves Vallieres2005 out of the dropout outcomes, as the publication
+      did: two of its three arms have no dropouts.
+
 * The `cinema()` app, corrected results. **Ratings and estimates can differ from those of
   earlier versions; re-run assessments made with 0.3.0 or before.** The rules were checked
   against the source of the official CINeMA and ROB-MEN applications.

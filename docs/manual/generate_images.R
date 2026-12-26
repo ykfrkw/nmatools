@@ -394,7 +394,7 @@ pdf2png(file.path(work_dir, "pipeline_custom", "remission_lt_custom",
 # =============================================================================
 message("== Rare-event run: dropout_pt ==")
 netmetawrap(
-  data            = d,
+  data            = subset(d, id != "Vallieres2005"),   # as published
   studlab         = "id",
   treat           = "t",
   outcome         = "dropout_pt_rare",
