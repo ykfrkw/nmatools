@@ -10,6 +10,13 @@
     - `build_w2i_netmeta()` leaves Vallieres2005 out of the dropout outcomes, as the publication
       did: two of its three arms have no dropouts.
 
+* **Bundled CINeMA report corrected.** `w2i_cinema_path()` now returns the ratings published with
+  the review (Furukawa et al. 2024, online appendix). The file held a later export with other
+  ratings: confidence was "High" for CBT-I vs combination (published: "Moderate") and "Moderate"
+  for CBT-I vs pharmacotherapy (published: "High"), heterogeneity for combination vs
+  pharmacotherapy was "Some concerns" (published: "No concerns"), and the reasons for
+  downgrading were missing. Figures and tables coloured with this file change; estimates do not.
+
 * The `cinema()` app, corrected results. **Ratings and estimates can differ from those of
   earlier versions; re-run assessments made with 0.3.0 or before.** The rules were checked
   against the source of the official CINeMA and ROB-MEN applications.
