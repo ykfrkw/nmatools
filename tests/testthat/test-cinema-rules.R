@@ -265,11 +265,16 @@ test_that("studies without a risk-of-bias rating leave within-study bias to the 
   expect_equal(rules$compute_domain1_wsb_sens(comps, contribution, rows, model_type = "random")$domain1,
                c("Not assessed", "No concerns"))
 
+  rows$indirectness <- rows$rob
+  expect_equal(rules$compute_domain3_indirectness(comps, contribution, rows, net, "average", "random")$domain3,
+               c("Not assessed", "No concerns"))
+
   shares <- rules$build_share_calculator(list(contrib = contribution, model_type = "random",
                                               df = rows, net = net, comps = comps))
   expect_equal(shares(1)$unrated, 50)
   expect_equal(unname(shares(1)$rob), c(50, 0, 0))
   expect_equal(shares(2)$unrated, 0)
+  expect_equal(c(shares(1)$indir_unrated, shares(2)$indir_unrated), c(50, 0))
   expect_match(as.character(rules$build_shares(shares(1)$rob, 50)), "Not rated 50.0%", fixed = TRUE)
   expect_match(rules$explain_judgement(1, 0, unrated = 50, is_open = TRUE), "No suggestion.*50.0%")
   expect_match(rules$explain_judgement(1, 0, unrated = 1), "1.0%; no rating could change")
@@ -286,7 +291,7 @@ test_that("an unrated study keeps the suggestion only when no rating could chang
   expect_equal(judge(c(NA, NA), c(0.5, 0.5), "average"), "Not assessed")
 })
 
-test_that("no confidence is suggested before within-study bias is judged", {
+test_that("no confidence is suggested before within-study bias and indirectness are judged", {
   load_rules()
   domains <- list(within_study_bias = "Not assessed", reporting_bias = "No concerns",
                   indirectness = "No concerns", imprecision = "No concerns",
@@ -295,6 +300,8 @@ test_that("no confidence is suggested before within-study bias is judged", {
     expect_equal(rules$compute_auto_confidence(domains, algorithm), "Not set")
     judged <- modifyList(domains, list(within_study_bias = "No concerns"))
     expect_equal(rules$compute_auto_confidence(judged, algorithm), "High")
+    judged$indirectness <- "Not assessed"
+    expect_equal(rules$compute_auto_confidence(judged, algorithm), "Not set")
   }
 })
 

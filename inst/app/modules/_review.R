@@ -35,19 +35,23 @@ get_automatic <- function(ad, merged, d) {
   if (d == 7) merged$suggested_confidence else ad[[paste0("d", d)]][[paste0("domain", d)]]
 }
 
+explain_unrated <- function(rating, share, is_open) {
+  sprintf(if (is_open) "No suggestion: studies without %s rating contribute %.1f%%." else
+            "Studies without %s rating contribute %.1f%%; no rating could change this judgement.",
+          rating, share)
+}
+
 explain_judgement <- function(domain, high = NA_real_, biased = NA_real_, crossings = 0,
                               extra = NA_real_, common = FALSE, path = "", p = NA_real_,
                               levels = 0, unrated = 0, is_open = FALSE) {
   switch(as.integer(domain),
     if (is.na(high)) "No contribution data are available for Domain 1." else
-      if (isTRUE(unrated > 0)) sprintf(
-        if (is_open) "No suggestion: studies without a risk-of-bias rating contribute %.1f%%." else
-          "Studies without a risk-of-bias rating contribute %.1f%%; no rating could change this judgement.",
-        unrated) else
+      if (isTRUE(unrated > 0)) explain_unrated("a risk-of-bias", unrated, is_open) else
       sprintf("Studies at high risk of bias contribute %.1f%% of this estimate.", high),
     if (is.na(biased)) "No biased contribution estimate is available for Domain 2." else
       sprintf("Evidence with suspected reporting bias contributes %.1f%%.", biased),
     if (is.na(high)) "No indirectness data are available for Domain 3." else
+      if (isTRUE(unrated > 0)) explain_unrated("an indirectness", unrated, is_open) else
       sprintf("Studies with high indirectness contribute %.1f%% of this estimate.", high),
     sprintf("The 95%% CI crosses %d of 2 lines: no effect and important effect the other way.",
             crossings),
@@ -58,7 +62,7 @@ explain_judgement <- function(domain, high = NA_real_, biased = NA_real_, crossi
               if (extra == 1) "line" else "lines"),
     if (is.na(p)) "No test is available to rule out incoherence in Domain 6." else
       sprintf("The %s gives p = %.3g.", path, p),
-    if (is.na(levels)) "No suggestion until within-study bias is judged." else
+    if (is.na(levels)) "No suggestion until within-study bias and indirectness are judged." else
       sprintf("Confidence falls %d %s from High after accounting for concerns.",
             levels, if (levels == 1) "level" else "levels")
   )

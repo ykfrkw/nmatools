@@ -47,16 +47,19 @@ test_that("normalize_injected_data renames aliases and maps rob/indirectness", {
   expect_equal(out$indirectness, rep("low", 4))
 })
 
-# ---- 2. A missing rob is not rated; a missing indirectness column is "low" --
-test_that("normalize_injected_data never guesses a missing risk of bias", {
+# ---- 2. A missing rob or indirectness is not rated -----------------------
+test_that("normalize_injected_data never guesses a missing rating", {
   df  <- w2i_shaped()[, c("id", "t", "n", "r")]
   out <- normalize_injected_data(df, "binary")
 
   expect_equal(out$rob,          rep(NA_character_, 4))
-  expect_equal(out$indirectness, rep("low", 4))
+  expect_equal(out$indirectness, rep(NA_character_, 4))
 
-  df <- transform(w2i_shaped(), rob = c("L", NA, " ", "n/a"))
-  expect_equal(normalize_injected_data(df, "binary")$rob, c("low", NA, NA, NA))
+  df <- transform(w2i_shaped(), rob = c("L", NA, " ", "n/a"),
+                  indirectness = c(1, NA, 3, 2))
+  out <- normalize_injected_data(df, "binary")
+  expect_equal(out$rob, c("low", NA, NA, NA))
+  expect_equal(out$indirectness, c("low", NA, "high", "some concerns"))
 })
 
 # ---- 3. Already-canonical data passes through unchanged --------------------

@@ -191,7 +191,7 @@ tabs ①–⑥ and the Report tab are populated and a completion toast is shown.
 | Red **Error** banner: "Missing columns: …" | The chosen outcome type does not match the columns present (e.g. Binary selected but no `event` column). Correct the outcome type in section 2. |
 | Amber **Warning**: "Possibly incomplete multi-arm data…" | A multi-arm study lacks the *k*(*k*−1)/2 pairwise rows it needs. `netmeta` may reject it; supply all pairwise rows for that study. |
 | Format detected incorrectly | Override the auto-detected **Structural format** and **Outcome type** radios in section 2. |
-| Own data vs demo data | The demo dataset ships with standardised `rob` / `indirectness` columns; your own file may need the ROB / Indirectness Value Mapping panel. Studies without a risk-of-bias rating (no column, or a blank cell) stay in the analysis as *not rated*: where their rating could change within-study bias, that judgement and the confidence get no suggestion. If the indirectness column is absent entirely, every row defaults to `low`. |
+| Own data vs demo data | The demo dataset ships with standardised `rob` / `indirectness` columns; your own file may need the ROB / Indirectness Value Mapping panel. Studies without a risk-of-bias or indirectness rating (no column, or a blank cell) stay in the analysis as *not rated*: where their rating could change the judgement of a comparison, that judgement and the confidence get no suggestion. |
 | Run button not visible | The Run section shows a placeholder until the data pass validation. Resolve any error/warning banner first. |
 
 ---

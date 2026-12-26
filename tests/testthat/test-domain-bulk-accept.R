@@ -120,7 +120,7 @@ test_that("the button in the running app confirms, logs, saves and loads like ro
   })
 })
 
-test_that("a network without risk-of-bias ratings gets a suggested confidence only from the person", {
+test_that("a network without study ratings gets a suggested confidence only from the person", {
   skip_if_not_installed("netmeta")
   withr::local_dir(app_dir)
   suppressPackageStartupMessages(source("app.R", local = TRUE, encoding = "UTF-8"))
@@ -143,6 +143,12 @@ test_that("a network without risk-of-bias ratings gets a suggested confidence on
     session$setInputs(`module_b-domain_confirm` = list(
       domain = 1, key = merged()$comparison[1], value = "Some concerns",
       reason = "Rated outside the app", nonce = 2))
+    expect_true(all(merged()$indirectness == "Not assessed"))
+    expect_true(all(merged()$suggested_confidence == "Not set"))
+    session$setInputs(`module_b-domain_rule` = list(domain = 3, value = "average", nonce = 3))
+    session$setInputs(`module_b-domain_confirm` = list(
+      domain = 3, key = merged()$comparison[1], value = "No concerns",
+      reason = "All trials match the question", nonce = 4))
     expect_true(merged()$suggested_confidence[1] %in% get_choices(7))
     expect_equal(merged()$suggested_confidence[-1], rep("Not set", nrow(merged()) - 1))
   })

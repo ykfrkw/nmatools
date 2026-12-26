@@ -28,12 +28,12 @@
       sign, and the covariate of a multi-arm study uses the adjusted variances, as the official
       application does.
     - Participants of a multi-arm study are counted once in "Total N" and the network graph.
-    - A missing risk-of-bias rating is no longer read as low risk. Without a risk-of-bias column
+    - A missing risk-of-bias or indirectness rating is no longer read as low. Without the column
       every study counted as low, so the suggested confidence could be too high; an uploaded
       study with a blank rating was left out of the analysis without a message, and a blank in
       `cinema(data = )` counted as "some concerns". Such studies now stay in as "not rated".
-      Where their rating could change within-study bias, the comparison is "Not assessed" and
-      gets no suggested confidence until you judge that domain.
+      Where their rating could change the judgement, the comparison is "Not assessed" for that
+      domain and gets no suggested confidence until you judge it.
 * `pdftools` is now installed with the package. Without it, PDF figures were neither trimmed nor
   sized to their content, and tall forest plots were not split into A4 pages (only a warning
   was shown).

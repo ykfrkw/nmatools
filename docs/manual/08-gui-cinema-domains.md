@@ -105,8 +105,9 @@ is the same stacked-bar visualization as Domain ①, split by each study's
 indirectness (Low / Some concerns / High).
 
 **Algorithm.** Identical to Domain ① but using study-level **indirectness**
-ratings instead of risk of bias. It requires an `indirectness` column in the
-input data; where it is absent, the comparison is rated **Not assessed**.
+ratings instead of risk of bias, also for studies without a rating. Where the
+`indirectness` column is absent, every comparison is **Not assessed**, and the
+confidence is **Not set** until you judge indirectness yourself, with a reason.
 
 **Right panel.** The contribution bar by indirectness, then the judgement. A
 suggestion of **Not assessed** (no `indirectness` column) can be confirmed as

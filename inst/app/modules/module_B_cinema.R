@@ -918,10 +918,13 @@ aggregate_wsb <- function(scores, weights, rule) {
 # ----------------------------------------------------------------------------
 # Domain 1: Within-study bias (per-study, contribution-weighted)
 # ----------------------------------------------------------------------------
-get_unrated_share <- function(sc) {
+get_unrated_share <- function(sc, column) {
   if (is.null(sc)) return(NA_real_)
-  sum(sc$study_contrib[is.na(sc$rob)], na.rm = TRUE)
+  sum(sc$study_contrib[is.na(sc[[column]])], na.rm = TRUE)
 }
+
+# The domains judged from a rating of each study.
+RATED_DOMAINS <- c("within_study_bias", "indirectness")
 
 # Studies without a rating are tried as all low and as all high. The rules only
 # go up with a higher score, so when both give the same judgement no rating
@@ -1058,7 +1061,7 @@ compute_domain3_indirectness <- function(comps, contrib, df, net, rule = "averag
   results <- vapply(seq_len(nrow(comps)), function(i) {
     sc <- study_contrib_per_target(df_iv, cm, comps$t1[i], comps$t2[i])
     if (is.null(sc)) return("Not assessed")
-    aggregate_wsb_studies(sc$indir_num, sc$study_contrib, rule)
+    judge_within_unrated(sc$indir_num, sc$study_contrib, rule)
   }, character(1))
 
   data.frame(comparison = comp_labels, domain3 = results,
@@ -1220,10 +1223,11 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta,
 #   Some concerns = -1/3, Major concerns = -1. Sum all 6 domains.
 #   Round to nearest integer (round-half-away-from-zero). No anti-double-counting.
 #
-# Without a judgement of within-study bias there is no suggestion ("Not set").
+# Without a judgement of within-study bias or of indirectness there is no
+# suggestion ("Not set").
 # ----------------------------------------------------------------------------
 compute_auto_confidence <- function(domains, algorithm = "standard") {
-  if (identical(as.character(domains$within_study_bias), "Not assessed")) return("Not set")
+  if ("Not assessed" %in% unlist(domains[RATED_DOMAINS])) return("Not set")
 
   if (algorithm == "fractional") {
     dg_frac_map <- c("No concerns" = 0, "Some concerns" = -1/3,
