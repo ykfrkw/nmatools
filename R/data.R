@@ -181,7 +181,8 @@ build_w2i_netmeta <- function(outcome   = c("remission_lt", "dropout_lt",
 #' the package. Designed for use with [color_league()], [color_forest()],
 #' [color_netgraph()], [min_context()], and [part_context()].
 #'
-#' Ratings cover the long-term remission outcome only.
+#' These are the ratings published with the review (Furukawa et al. 2024, online appendix;
+#' \doi{10.1111/pcn.13730}). They cover the long-term remission outcome only.
 #'
 #' @return Character file path.
 #' @export

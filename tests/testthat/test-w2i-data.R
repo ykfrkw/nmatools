@@ -35,3 +35,13 @@ test_that("both W2I datasets agree on the arms they share", {
   expect_equal(shared$n.x, shared$n.y)
   expect_equal(shared$r_pt.x, shared$r_pt.y)
 })
+
+test_that("the bundled CINeMA report holds the published ratings", {
+  report <- read.csv(w2i_cinema_path(), check.names = FALSE)
+  expect_equal(report$Comparison, c("CBT-I:Combination", "CBT-I:Pharmacotherapy",
+                                    "Combination:Pharmacotherapy"))
+  expect_equal(report$`Confidence rating`, c("Moderate", "High", "Moderate"))
+  expect_equal(report$Heterogeneity, c("No concerns", "Some concerns", "No concerns"))
+  expect_equal(report$`Reason(s) for downgrading`,
+               c('["Imprecision"]', "[]", '["Within-study bias","Imprecision"]'))
+})

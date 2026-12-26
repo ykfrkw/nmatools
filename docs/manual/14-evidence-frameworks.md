@@ -104,7 +104,7 @@ The returned data frame (rows sorted by group, descending):
 
 | treatment | group | cinema | n_total | n_quality |
 |---|---|---|---|---|
-| CBT-I | 1 | Moderate | 292 | Moderate |
+| CBT-I | 1 | High | 292 | Moderate |
 | Combination | 0 | Moderate | 142 | Moderate |
 | Pharmacotherapy | 0 | `<NA>` | 193 | Moderate |
 
@@ -222,7 +222,7 @@ The returned data frame (reference first, then by `abs_effect` descending):
 | treatment | abs_effect | group | cinema | n_total | n_quality |
 |---|---|---|---|---|---|
 | Pharmacotherapy | 0.0000000 | 0 | `<NA>` | 193 | Moderate |
-| CBT-I | 0.1564580 | 1 | Moderate | 292 | Moderate |
+| CBT-I | 0.1564580 | 1 | High | 292 | Moderate |
 | Combination | 0.1257678 | 0 | Moderate | 142 | Moderate |
 
 Here CBT-I raises the absolute remission rate by about 16 percentage points

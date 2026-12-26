@@ -166,8 +166,8 @@ ratings:
   ```
 
 - **`w2i_cinema_path()`** returns the file path to the bundled W2I CINeMA
-  confidence-rating CSV. The bundled ratings cover the long-term remission
-  outcome only. Pass this path to any function that accepts a `cinema =`
+  confidence-rating CSV: the ratings published with the review (Furukawa et al.
+  2024, online appendix). They cover the long-term remission outcome only. Pass this path to any function that accepts a `cinema =`
   argument, such as `color_league()`, `color_forest()`, or `color_netgraph()`.
 
   ```r
@@ -192,9 +192,9 @@ The bundled example looks like this:
 
 ```
 "Comparison","Number of studies","Within-study bias",...,"Confidence rating","Reason(s) for downgrading"
-"CBT-I:Combination",5,"Some concerns",...,"High","[]"
-"CBT-I:Pharmacotherapy",7,"No concerns",...,"Moderate","[]"
-"Combination:Pharmacotherapy",3,"Some concerns",...,"Moderate","[]"
+"CBT-I:Combination",5,"Some concerns",...,"Moderate","[""Imprecision""]"
+"CBT-I:Pharmacotherapy",7,"No concerns",...,"High","[]"
+"Combination:Pharmacotherapy",3,"Some concerns",...,"Moderate","[""Within-study bias"",""Imprecision""]"
 ```
 
 The key field the coloring functions consume is **Confidence rating**

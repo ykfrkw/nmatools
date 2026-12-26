@@ -15,7 +15,8 @@ the package. Designed for use with \code{\link[=color_league]{color_league()}}, 
 \code{\link[=color_netgraph]{color_netgraph()}}, \code{\link[=min_context]{min_context()}}, and \code{\link[=part_context]{part_context()}}.
 }
 \details{
-Ratings cover the long-term remission outcome only.
+These are the ratings published with the review (Furukawa et al. 2024, online appendix;
+\doi{10.1111/pcn.13730}). They cover the long-term remission outcome only.
 }
 \examples{
 \dontrun{
