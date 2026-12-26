@@ -4,15 +4,22 @@
 \alias{load_w2i}
 \title{Load W2I Trial Data}
 \usage{
-load_w2i()
+load_w2i(dataset = c("long_term", "post_treatment"))
+}
+\arguments{
+\item{dataset}{\code{"long_term"} (default) for the nine trials with long-term
+data and all four outcomes, or \code{"post_treatment"} for the 13 trials in the
+published analysis of remission at post-treatment.}
 }
 \value{
-A data frame (see \code{?w2i_trials} for column descriptions).
+A data frame (see \code{?w2i_trials} for column descriptions). The
+post-treatment data have the columns \code{id}, \code{t}, \code{n} and \code{r_pt} only: the
+source has no risk-of-bias judgement for the four additional trials.
 }
 \description{
-Convenience function that reads the bundled W2I CSV and returns it as a
-data frame. Equivalent to accessing the \code{w2i_trials} lazy-data object but
-ensures the CSV is read fresh from \verb{inst/extdata/}.
+Convenience function that reads a bundled W2I CSV and returns it as a
+data frame. The default is equivalent to accessing the \code{w2i_trials} lazy-data
+object but ensures the CSV is read fresh from \verb{inst/extdata/}.
 }
 \details{
 The matching CINeMA confidence ratings for the long-term remission outcome
@@ -24,4 +31,7 @@ argument such as \code{\link[=color_league]{color_league()}}, \code{\link[=color
 \examples{
 d <- load_w2i()
 head(d)
+
+d_pt <- load_w2i("post_treatment")
+length(unique(d_pt$id))
 }

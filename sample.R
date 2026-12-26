@@ -12,8 +12,8 @@ devtools::load_all()   # No install required; loads everything under R/.
 d <- load_w2i()
 head(d)
 # id            t    n  r  n_dropout  r_pt  n_dropout_pt  rob  indirectness
-# Gross2011  CBT-I  20  9          3    12             2    L             1
-# Gross2011  Pharmacotherapy  10  4   2     5             1    L             1
+# Gross2011  CBT-I  20  9          3     6             2    L             1
+# Gross2011  Pharmacotherapy  10  4   2     4             1    L             1
 # ...
 
 # Column names and treatment counts
@@ -39,12 +39,18 @@ netmetawrap(
 # ── Step 4: batch run across multiple outcomes (binary only) ────────────────
 # Put per-outcome arguments in params_list.
 # Put shared arguments (column names, sm, etc.) once, directly in the call.
+# An outcome can bring its own data. As in the published review, remission at
+# post-treatment uses 13 trials and the dropout outcomes leave out Vallieres2005
+# (two of its three arms have no dropouts).
+d_pt      <- load_w2i("post_treatment")
+d_dropout <- subset(d, id != "Vallieres2005")
+
 params_list <- list(
   # binary outcomes: n + event + sm
   list(outcome = "remission_lt",  n = "n", event = "r",            sm = "OR", small.values = "undesirable"),
-  list(outcome = "dropout_lt",    n = "n", event = "n_dropout",    sm = "OR", small.values = "desirable"),
-  list(outcome = "remission_pt",  n = "n", event = "r_pt",         sm = "OR", small.values = "undesirable"),
-  list(outcome = "dropout_pt",    n = "n", event = "n_dropout_pt", sm = "OR", small.values = "desirable")
+  list(outcome = "dropout_lt",    n = "n", event = "n_dropout",    sm = "OR", small.values = "desirable", data = d_dropout),
+  list(outcome = "remission_pt",  n = "n", event = "r_pt",         sm = "OR", small.values = "undesirable", data = d_pt),
+  list(outcome = "dropout_pt",    n = "n", event = "n_dropout_pt", sm = "OR", small.values = "desirable", data = d_dropout)
 )
 
 run_nma_batch(

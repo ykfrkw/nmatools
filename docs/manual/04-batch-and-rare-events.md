@@ -49,19 +49,25 @@ The fitted objects are returned invisibly as a list named by outcome, so
 ### Four-outcome W2I batch
 
 The following runs all four W2I binary outcomes at once. The shared arguments go
-in `...`, and each element of `params_list` carries only its own `event` /
-`small.values`:
+in `...`, and each element of `params_list` carries its own `event` /
+`small.values`. An outcome can also bring its own `data`, which replaces the
+shared one. As in the published review, remission at post-treatment uses 13
+trials and the dropout outcomes leave out Vallieres2005: two arms of this
+three-arm trial have no dropouts, and the standard analysis stops when a contrast
+of a multi-arm trial cannot be estimated.
 
 ```r
 library(nmatools)
 
-d <- load_w2i()
+d         <- load_w2i()
+d_pt      <- load_w2i("post_treatment")
+d_dropout <- subset(d, id != "Vallieres2005")
 
 params_list <- list(
   list(outcome = "remission_lt", n = "n", event = "r",            sm = "OR", small.values = "undesirable"),
-  list(outcome = "dropout_lt",   n = "n", event = "n_dropout",    sm = "OR", small.values = "desirable"),
-  list(outcome = "remission_pt", n = "n", event = "r_pt",         sm = "OR", small.values = "undesirable"),
-  list(outcome = "dropout_pt",   n = "n", event = "n_dropout_pt", sm = "OR", small.values = "desirable")
+  list(outcome = "dropout_lt",   n = "n", event = "n_dropout",    sm = "OR", small.values = "desirable",   data = d_dropout),
+  list(outcome = "remission_pt", n = "n", event = "r_pt",         sm = "OR", small.values = "undesirable", data = d_pt),
+  list(outcome = "dropout_pt",   n = "n", event = "n_dropout_pt", sm = "OR", small.values = "desirable",   data = d_dropout)
 )
 
 run_nma_batch(
@@ -191,20 +197,21 @@ correction.
 > analysis.
 
 The W2I post-treatment dropout network is *not* rare: its overall event rate is
-about 10%, so `rare_flow` is `FALSE` and the standard workflow applies. The real
-diagnostics captured from a W2I run make this explicit:
+about 13%, so `rare_flow` is `FALSE` and the standard workflow applies. The real
+diagnostics captured from a W2I run (without Vallieres2005, as above) make this
+explicit:
 
 ```
 Rare-event NMA diagnostics
 ==========================
   rare_flow            : FALSE
-  Studies (k)          : 9
+  Studies (k)          : 8
   Treatments           : 3
-  Total events / N     : 65 / 627 (overall rate = 10.37%)
-  Zero-arm studies     : 1 / 9 (11.1%)
-    single-zero        : 1
+  Total events / N     : 82 / 610 (overall rate = 13.44%)
+  Zero-arm studies     : 3 / 8 (37.5%)
+    single-zero        : 3
     double-zero        : 0
-  Studies with events in all arms : 8
+  Studies with events in all arms : 5
   Treatment with 0 total events?  : FALSE
 
   Triggered flags:

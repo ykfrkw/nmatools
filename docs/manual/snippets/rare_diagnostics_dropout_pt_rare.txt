@@ -1,19 +1,19 @@
 Rare-event NMA diagnostics
 ==========================
   rare_flow            : FALSE
-  Studies (k)          : 9
+  Studies (k)          : 8
   Treatments           : 3
-  Total events / N     : 65 / 627 (overall rate = 10.37%)
-  Zero-arm studies     : 1 / 9 (11.1%)
-    single-zero        : 1
+  Total events / N     : 82 / 610 (overall rate = 13.44%)
+  Zero-arm studies     : 3 / 8 (37.5%)
+    single-zero        : 3
     double-zero        : 0
-  Studies with events in all arms : 8
+  Studies with events in all arms : 5
   Treatment with 0 total events?  : FALSE
 
   Per-treatment event rates:
-    CBT-I                              30 /      292 (10.27%)
-    Combination                        13 /      142 (9.15%)
-    Pharmacotherapy                    22 /      193 (11.40%)
+    CBT-I                              28 /      286 (9.79%)
+    Combination                        13 /      137 (9.49%)
+    Pharmacotherapy                    41 /      187 (21.93%)
 
   Triggered flags:
     rare_rate_flag       : FALSE
@@ -26,5 +26,8 @@ Rare-event NMA diagnostics
 
   Recommendation:
     Rare-event workflow not triggered; standard NMA workflow applies.
+
+Excluded from the primary analysis (MH):
+  Arms dropped from studies that stay in: Morin1999 (CBT-I, 0 / 18), Wu2006 (CBT-I, 0 / 19)
 
 Random-effects inverse-variance analysis (CC = 0.5, REML, tau^2 = 0.0000) saved as sensitivity_iv_re_dropout_pt_rare.rds / .txt; the primary MH model is common-effect and ignores heterogeneity.

@@ -173,8 +173,7 @@ one Kilim plot and one Vitruvian plot, without writing R code
 
 ![The Several outcomes screen with a Kilim plot](images/gui_outcomes_kilim.png)
 
-*Figure 10.5 — Four outcomes in one Kilim plot. The ratings shown are the
-app's suggestions before checking, as the note above the table says.*
+*Figure 10.5 — Four outcomes in one Kilim plot, coloured by p-value.*
 
 - **Same name and group**: adding replaces the entry in the list. A later change
   to a rating is not carried over by itself; add the outcome again.

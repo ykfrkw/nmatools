@@ -63,11 +63,17 @@
 #'
 #' # Example 1: shared arguments via `...` (recommended)
 #' # Column names are quoted strings.
+#' # An outcome can bring its own `data`, which replaces the shared one.
+#' d_pt      <- load_w2i("post_treatment")
+#' d_dropout <- subset(d, id != "Vallieres2005")  # no dropouts in two arms
 #' params_list <- list(
 #'   list(outcome = "remission_lt", event = "r",            small.values = "undesirable"),
-#'   list(outcome = "dropout_lt",   event = "n_dropout",    small.values = "desirable"),
-#'   list(outcome = "remission_pt", event = "r_pt",         small.values = "undesirable"),
-#'   list(outcome = "dropout_pt",   event = "n_dropout_pt", small.values = "desirable")
+#'   list(outcome = "dropout_lt",   event = "n_dropout",    small.values = "desirable",
+#'        data = d_dropout),
+#'   list(outcome = "remission_pt", event = "r_pt",         small.values = "undesirable",
+#'        data = d_pt),
+#'   list(outcome = "dropout_pt",   event = "n_dropout_pt", small.values = "desirable",
+#'        data = d_dropout)
 #' )
 #'
 #' res <- run_nma_batch(
