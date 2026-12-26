@@ -249,6 +249,55 @@ test_that("the sensitivity rule for within-study bias ignores the order of a pai
   expect_equal(judge(reversed), judge(rows))
 })
 
+test_that("studies without a risk-of-bias rating leave within-study bias to the person", {
+  load_rules()
+  suppressMessages(source(file.path(app_dir, "modules", "_review.R"), local = rules, encoding = "UTF-8"))
+  rows <- data.frame(studlab = paste0("s", 1:4), t1 = "A", t2 = c("B", "B", "C", "C"),
+                     y = 0.5, se = 0.1, rob = c("low", NA, "low", "low"))
+  comps <- data.frame(t1 = "A", t2 = c("B", "C"))
+  contribution <- list(random = diag(2))
+  dimnames(contribution$random) <- list(c("A:B", "A:C"), c("A:B", "A:C"))
+  net <- netmeta::netmeta(y, se, t1, t2, studlab, data = rows)
+  for (rule in c("average", "majority", "highest")) {
+    expect_equal(rules$compute_domain1_wsb(comps, contribution, rows, net, rule, "random")$domain1,
+                 c("Not assessed", "No concerns"))
+  }
+  expect_equal(rules$compute_domain1_wsb_sens(comps, contribution, rows, model_type = "random")$domain1,
+               c("Not assessed", "No concerns"))
+
+  shares <- rules$build_share_calculator(list(contrib = contribution, model_type = "random",
+                                              df = rows, net = net, comps = comps))
+  expect_equal(shares(1)$unrated, 50)
+  expect_equal(unname(shares(1)$rob), c(50, 0, 0))
+  expect_equal(shares(2)$unrated, 0)
+  expect_match(as.character(rules$build_shares(shares(1)$rob, 50)), "Not rated 50.0%", fixed = TRUE)
+  expect_match(rules$explain_judgement(1, 0, unrated = 50, is_open = TRUE), "No suggestion.*50.0%")
+  expect_match(rules$explain_judgement(1, 0, unrated = 1), "1.0%; no rating could change")
+})
+
+test_that("an unrated study keeps the suggestion only when no rating could change it", {
+  load_rules()
+  judge <- rules$judge_within_unrated
+  expect_equal(judge(c(0, NA), c(0.99, 0.01), "average"), "No concerns")
+  expect_equal(judge(c(0, NA), c(0.99, 0.01), "majority"), "No concerns")
+  expect_equal(judge(c(0, NA), c(0.99, 0.01), "highest"), "Not assessed")
+  expect_equal(judge(c(2, NA), c(0.5, 0.5), "highest"), "Major concerns")
+  expect_equal(judge(c(0, NA), c(0.6, 0.4), "average"), "Not assessed")
+  expect_equal(judge(c(NA, NA), c(0.5, 0.5), "average"), "Not assessed")
+})
+
+test_that("no confidence is suggested before within-study bias is judged", {
+  load_rules()
+  domains <- list(within_study_bias = "Not assessed", reporting_bias = "No concerns",
+                  indirectness = "No concerns", imprecision = "No concerns",
+                  heterogeneity = "No concerns", incoherence = "No concerns")
+  for (algorithm in c("standard", "fractional")) {
+    expect_equal(rules$compute_auto_confidence(domains, algorithm), "Not set")
+    judged <- modifyList(domains, list(within_study_bias = "No concerns"))
+    expect_equal(rules$compute_auto_confidence(judged, algorithm), "High")
+  }
+})
+
 test_that("the exported league table shows the model of the analysis", {
   load_rules()
   net <- fit_w2i(make_w2i_rows(), model = "common")

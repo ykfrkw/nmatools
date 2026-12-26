@@ -70,6 +70,13 @@ high-risk-of-bias studies (TE excl. high-RoB), and rates:
   changes *or* the inflation exceeds the threshold;
 - **No concerns** otherwise.
 
+**Studies without a rating.** Studies without a risk-of-bias rating are tried as
+all low and as all high. If both give the same judgement, it is suggested;
+otherwise the comparison is **Not assessed**. With the Sensitivity-based rule it
+is **Not assessed** as soon as a contributing direct comparison includes such a
+study. The confidence is then **Not set** until you judge within-study bias
+yourself, with a reason.
+
 **Contribution of a study.** The contribution of a direct comparison is split over
 its studies by their weight in the network model, 1 / (SE² + τ²), with the
 adjusted SE of multi-arm studies and τ² = 0 under the common-effect model. This is

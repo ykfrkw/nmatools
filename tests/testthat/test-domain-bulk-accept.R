@@ -119,3 +119,31 @@ test_that("the button in the running app confirms, logs, saves and loads like ro
     expect_true(cinema_b$domain_summaries()[["4"]]$is_done)
   })
 })
+
+test_that("a network without risk-of-bias ratings gets a suggested confidence only from the person", {
+  skip_if_not_installed("netmeta")
+  withr::local_dir(app_dir)
+  suppressPackageStartupMessages(source("app.R", local = TRUE, encoding = "UTF-8"))
+  arms <- load_w2i()
+  arms$rob <- NULL
+  path <- tempfile(fileext = ".csv")
+  write.csv(data.frame(studlab = arms$id, treat = arms$t, n = arms$n, event = arms$r), path,
+            row.names = FALSE)
+  data <- convert_binary(normalize_injected_data(read.csv(path), "binary"), "OR")
+  expect_true(all(is.na(data$data$rob)))
+  shiny::testServer(make_server(list(result = data, format = "binary", effect_measure = "OR")), {
+    session$flushReact()
+    session$setInputs(`module_a-run_analysis` = 1)
+    for (i in 1:3) session$flushReact()
+    session$elapse(500)
+    merged <- function() cinema_b$cinema_results()$merged
+    expect_true(all(merged()$within_study_bias == "Not assessed"))
+    expect_true(all(merged()$suggested_confidence == "Not set"))
+    session$setInputs(`module_b-domain_rule` = list(domain = 1, value = "average", nonce = 1))
+    session$setInputs(`module_b-domain_confirm` = list(
+      domain = 1, key = merged()$comparison[1], value = "Some concerns",
+      reason = "Rated outside the app", nonce = 2))
+    expect_true(merged()$suggested_confidence[1] %in% get_choices(7))
+    expect_equal(merged()$suggested_confidence[-1], rep("Not set", nrow(merged()) - 1))
+  })
+})

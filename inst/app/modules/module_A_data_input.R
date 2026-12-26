@@ -23,7 +23,8 @@
 # ROB / INDIRECTNESS COLUMNS (all formats):
 #   Values must be "low", "some concerns", or "high" — OR mapped in the
 #   ROB/Indirectness Value Mapping panel.
-#   If column is omitted, all rows default to "low".
+#   Risk of bias: without the column, or in a blank cell, the study is not rated (NA).
+#   Indirectness: without the column, all rows default to "low".
 #
 # OUTPUT (unchanged API):
 #   processed_data() → list(data, error, warning)  — pairwise-format data frame
@@ -158,6 +159,11 @@ detect_wide_arms <- function(df, outcome_type) {
   )
 }
 
+# Cells that say the study has no risk-of-bias rating. They stay NA: a guessed
+# rating would end in the suggested confidence.
+UNRATED_VALUES <- c("", "na", "n/a", "not rated", "not assessed")
+is_unrated <- function(x) is.na(x) | tolower(trimws(as.character(x))) %in% UNRATED_VALUES
+
 #' Auto-map a single ROB/indirectness value to standard level.
 auto_map_rob_value <- function(v) {
   v_clean <- tolower(trimws(as.character(v)))
@@ -195,6 +201,8 @@ normalize_injected_data <- function(df, format) {
     names(df)[names(df) == found] <- canonical
   }
 
+  is_rob_missing <- if ("rob" %in% names(df)) is_unrated(df$rob) else TRUE
+
   # ROB / indirectness value auto-mapping; values already standard are kept
   for (col in c("rob", "indirectness")) {
     if (col %in% names(df)) {
@@ -203,12 +211,17 @@ normalize_injected_data <- function(df, format) {
       vals[nonstandard] <- auto_map_rob_value(df[[col]][nonstandard])
       df[[col]] <- vals
     } else {
-      df[[col]] <- "low"                 # GUI default when column is omitted
+      # GUI default when column is omitted
+      df[[col]] <- if (col == "rob") NA_character_ else "low"
     }
   }
 
+  df$rob[is_rob_missing] <- NA_character_
   df
 }
+
+# The values a person maps to a risk level; missing ratings are not among them.
+get_rated_values <- function(x) unique(as.character(x[!is_unrated(x)]))
 
 #' Apply a value map to a character vector.
 #' @param x Character vector of raw values.
@@ -636,7 +649,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
       indir_col <- input$col_indirectness
 
       rob_vals <- if (!is.null(rob_col) && rob_col != "(none)" && rob_col %in% names(df)) {
-        sort(unique(as.character(df[[rob_col]])))
+        sort(get_rated_values(df[[rob_col]]))
       } else NULL
 
       indir_vals <- if (!is.null(indir_col) && indir_col != "(none)" && indir_col %in% names(df)) {
@@ -732,7 +745,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
       if (!is.null(rob_map) && "rob" %in% names(df)) {
         df <- df %>%
           mutate(rob = remap_values(rob, rob_map)) %>%
-          filter(rob != "__EXCLUDE__")
+          filter(!rob %in% "__EXCLUDE__")
       } else if ("rob" %in% names(df)) {
         df <- df %>% mutate(rob = tolower(trimws(as.character(rob))))
       }
@@ -746,7 +759,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
           mutate(indirectness = tolower(trimws(as.character(indirectness))))
       }
 
-      if (!"rob"          %in% names(df)) df$rob          <- "low"
+      if (!"rob"          %in% names(df)) df$rob          <- NA_character_
       if (!"indirectness" %in% names(df)) df$indirectness <- "low"
 
       df
@@ -774,7 +787,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
       indir_col <- input$col_indirectness
 
       rob_vals <- if (!is.null(rob_col) && rob_col != "(none)" && rob_col %in% names(df)) {
-        unique(as.character(df[[rob_col]]))
+        get_rated_values(df[[rob_col]])
       } else NULL
 
       indir_vals <- if (!is.null(indir_col) && indir_col != "(none)" && indir_col %in% names(df)) {
@@ -945,6 +958,7 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
       if (is.null(df)) return("No data to preview.")
       rows <- head(df, 10)
       counts <- table(factor(df$rob, levels = ROB_LEVELS))
+      n_unrated <- length(unique(df$studlab[is.na(df$rob)]))
       measure <- em_selected()
       if (measure %in% c("OR", "RR")) measure <- paste("log", measure)
       tagList(
@@ -961,7 +975,11 @@ moduleA_server <- function(id, initial_data = NULL, confirm_run = function(proce
           div(style = sprintf("flex: %d", counts[i]))
         })),
         div(class = "data-row risk-labels",
-            lapply(paste(c("Low", "Some concerns", "High"), counts), span))
+            lapply(paste(c("Low", "Some concerns", "High"), counts), span)),
+        if (n_unrated > 0) p(sprintf(
+          paste("Studies without a risk-of-bias rating: %d of %d. Where their rating could change",
+                "within-study bias, that judgement and the confidence get no suggestion."),
+          n_unrated, length(unique(df$studlab))))
       )
     })
 
@@ -1367,7 +1385,7 @@ convert_wide <- function(df, outcome_type, sm, studlab_col, arm_maps,
     rob_df  <- df %>% select(studlab = !!studlab_col, rob = !!rob_col)
     long_df <- left_join(long_df, rob_df, by = "studlab")
   } else {
-    long_df$rob <- "low"
+    long_df$rob <- NA_character_
   }
   if (!is.null(indir_col) && indir_col != "(none)" && indir_col %in% names(df)) {
     indir_df <- df %>% select(studlab = !!studlab_col, indirectness = !!indir_col)
@@ -1380,7 +1398,7 @@ convert_wide <- function(df, outcome_type, sm, studlab_col, arm_maps,
   if (!is.null(rob_value_map)) {
     long_df <- long_df %>%
       mutate(rob = remap_values(rob, rob_value_map)) %>%
-      filter(rob != "__EXCLUDE__")
+      filter(!rob %in% "__EXCLUDE__")
   } else {
     long_df$rob <- tolower(trimws(as.character(long_df$rob)))
   }

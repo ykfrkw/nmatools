@@ -918,6 +918,22 @@ aggregate_wsb <- function(scores, weights, rule) {
 # ----------------------------------------------------------------------------
 # Domain 1: Within-study bias (per-study, contribution-weighted)
 # ----------------------------------------------------------------------------
+get_unrated_share <- function(sc) {
+  if (is.null(sc)) return(NA_real_)
+  sum(sc$study_contrib[is.na(sc$rob)], na.rm = TRUE)
+}
+
+# Studies without a rating are tried as all low and as all high. The rules only
+# go up with a higher score, so when both give the same judgement no rating
+# could change it; otherwise the comparison is "Not assessed".
+judge_within_unrated <- function(scores, weights, rule) {
+  judge <- function(assumed) {
+    aggregate_wsb_studies(ifelse(is.na(scores), assumed, scores), weights, rule)
+  }
+  lowest <- judge(0)
+  if (identical(lowest, judge(2))) lowest else "Not assessed"
+}
+
 # For each NMA target comparison, decompose the comparison-level contribution
 # matrix down to study level by IV weight within each direct comparison, then
 # aggregate study rob (0=low, 1=some, 2=high) under the chosen rule.
@@ -938,7 +954,7 @@ compute_domain1_wsb <- function(comps, contrib, df, net, rule = "average",
   results <- vapply(seq_len(nrow(comps)), function(i) {
     sc <- study_contrib_per_target(df_iv, cm, comps$t1[i], comps$t2[i])
     if (is.null(sc)) return("Not assessed")
-    aggregate_wsb_studies(sc$rob_num, sc$study_contrib, rule)
+    judge_within_unrated(sc$rob_num, sc$study_contrib, rule)
   }, character(1))
 
   data.frame(comparison = comp_labels, domain1 = results,
@@ -973,6 +989,7 @@ compute_domain1_wsb_sens <- function(comps, contrib, df,
   te_col <- if ("TE"   %in% names(df)) "TE"   else if ("y"  %in% names(df)) "y"  else NA_character_
   se_col <- if ("seTE" %in% names(df)) "seTE" else if ("se" %in% names(df)) "se" else NA_character_
 
+  UNRATED_SCORE <- 0
   num_map  <- c(no = 1L, some_concerns = 2L, serious = 3L)
   judgments <- new.env(hash = TRUE, parent = emptyenv())
   pairs_tab <- unique(rbind(
@@ -1011,8 +1028,9 @@ compute_domain1_wsb_sens <- function(comps, contrib, df,
           j <- judgments[[paste(parts[2], parts[1], sep = ":")]]
         }
       }
-      if (is.null(j)) NA_real_ else as.numeric(num_map[[j]])
+      if (is.null(j)) NA_real_ else if (is.na(j)) UNRATED_SCORE else as.numeric(num_map[[j]])
     })
+    if (any(scores %in% UNRATED_SCORE)) return("Not assessed")
     aggregate_wsb(scores, contr, rule = "highest")
   })
 
@@ -1201,8 +1219,11 @@ compute_domain6_incoherence <- function(comps, nsplit, net, delta,
 # algorithm = "fractional":
 #   Some concerns = -1/3, Major concerns = -1. Sum all 6 domains.
 #   Round to nearest integer (round-half-away-from-zero). No anti-double-counting.
+#
+# Without a judgement of within-study bias there is no suggestion ("Not set").
 # ----------------------------------------------------------------------------
 compute_auto_confidence <- function(domains, algorithm = "standard") {
+  if (identical(as.character(domains$within_study_bias), "Not assessed")) return("Not set")
 
   if (algorithm == "fractional") {
     dg_frac_map <- c("No concerns" = 0, "Some concerns" = -1/3,

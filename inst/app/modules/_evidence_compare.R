@@ -53,7 +53,8 @@ get_rob_intervals <- function(ad, i, is_ratio_scale) {
                      all_bounds[1], all_bounds[2], is_ratio_scale, "Not available"),
     make_compare_row(sprintf("Without high risk of bias (k = %d)", n_without_high),
                      result$te_low, low_bounds[1], low_bounds[2], is_ratio_scale,
-                     "Not available: every study has a high risk of bias")),
+                     if (anyNA(direct$rob)) "Not available: some studies have no risk-of-bias rating"
+                     else "Not available: every study has a high risk of bias")),
     note = NULL)
 }
 

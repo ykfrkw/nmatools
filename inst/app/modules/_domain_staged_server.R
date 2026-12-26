@@ -31,7 +31,7 @@ describe_concerns <- function(row) {
 # What the extra columns of one row are drawn from; equal inputs give equal HTML.
 get_cell_input <- function(d, e, row) {
   switch(as.character(d),
-    "1" = list(shares = e$rob, compare = e$rob_compare), "3" = e$indir,
+    "1" = list(shares = e$rob, unrated = e$unrated, compare = e$rob_compare), "3" = e$indir,
     "4" = e[c("estimate", "point", "ci", "threshold")],
     "5" = e[c("estimate", "point", "ci", "threshold", "pi_bounds")],
     "6" = list(text = e$incoherence, compare = e$split_compare), "7" = describe_concerns(row))
@@ -43,7 +43,7 @@ build_domain_cells <- function(d, input) {
   html <- function(tag) if (is.null(tag)) "" else as.character(tag)
   text <- function(value) as.character(htmltools::htmlEscape(value %||% ""))
   switch(as.character(d),
-    "1" = c(html(build_shares(input$shares)), html(build_compare_chart(input$compare, FALSE))),
+    "1" = c(html(build_shares(input$shares, input$unrated)), html(build_compare_chart(input$compare, FALSE))),
     "3" = html(build_shares(input)),
     "4" = c(text(input$estimate), html(build_interval_chart(input, FALSE))),
     "5" = c(text(input$estimate), html(build_interval_chart(input, TRUE))),
