@@ -52,11 +52,12 @@
 .kilim-table td { white-space: pre-line; }
 .kilim-table .is-missing { color: var(--sub); }
 /* League table: the treatments are on the diagonal, so no first column or head. */
-.league-table tbody th { background: #BFBFBF; text-align: center; vertical-align: middle; }
-.league-places { margin: 0 0 8px; font-size: 13px; }
-.league-places div { display: flex; gap: 8px; }
-.league-places dt { min-width: 136px; color: var(--sub); font-weight: 400; }
-.league-places dd { margin: 0; font-weight: 600; }
+.league-table tbody th { background: #BFBFBF; vertical-align: middle; height: 1px; }
+.kilim-table.league-table tbody .drag-handle { text-align: center; height: 100%; }
+.is-dragging.league-table .drag-lifted th { background: #BFBFBF; }
+.league-places { max-width: 480px; }
+.league-places .drag-handle { white-space: normal; }
+.league-place { display: inline-block; min-width: 136px; color: var(--sub); }
 .outcome-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
 .outcome-legend-title { font-weight: 600; flex-basis: 100%; }
 .outcome-legend i {

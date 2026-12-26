@@ -179,6 +179,11 @@ test_that("the league table shows four outcomes at most and says what is left ou
   expect_equal(league$places$label, paste("Outcome", 1:4))
   expect_equal(league$places$place, c("Lower left, top", "Upper right, top",
                                       "Lower left, bottom", "Upper right, bottom"))
+  # Every outcome can be dragged, so the ones that are left out can be brought in.
+  html <- as.character(build_league_html(league, "pastel"))
+  expect_equal(lengths(regmatches(html, gregexpr('data-drag="outcomes"', html))), 5)
+  expect_equal(lengths(regmatches(html, gregexpr('data-drag="treatments"', html))), 3)
+  expect_match(html, "Outcome 5, Not shown", fixed = TRUE)
   note <- as.character(build_figure_note(outcomes, "P", "league", "rating"))
   expect_match(note, "Left out: Outcome 5.", fixed = TRUE)
   expect_no_match(as.character(build_figure_note(outcomes, "P", "kilim", "rating")) %||% "",

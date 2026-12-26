@@ -143,7 +143,7 @@ build_figure_note <- function(outcomes, reference, figure, colour_by) {
     shown <- seq_len(LEAGUE_MAX_OUTCOMES)
     notes <- c(notes, paste0("The league table shows the first ", LEAGUE_MAX_OUTCOMES,
                              " outcomes. Left out: ", paste(labels[-shown], collapse = ", "),
-                             ". Drag the rows of the list above to change this."))
+                             ". Drag the outcomes to change this."))
     outcomes <- outcomes[shown]
     labels <- labels[shown]
   }

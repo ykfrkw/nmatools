@@ -202,15 +202,17 @@ one Kilim plot, one Vitruvian plot and one league table, without writing R code
 **League table.** It compares every pair of treatments for up to four outcomes,
 in the layout of `color_league()`: the first outcome of the list stands in the
 lower left, the second in the upper right, and the third and fourth in a second
-line of the same cells. With more than four outcomes the first four are shown;
-drag the rows of the list to change them. All values are network estimates, and
+line of the same cells. Drag a treatment on the diagonal, or an outcome in the
+list below the table, to reorder it. With more than four outcomes the first four
+are shown; drag another one up to show it. All values are network estimates, and
 each cell compares the upper-left treatment on the diagonal with the lower-right
 one. To read the effects against the reference in the same direction as in the
-Kilim plot, move the reference to the end of **Order of treatments**.
+Kilim plot, drag the reference to the end of the diagonal.
 
 ![The same outcomes as a league table](images/gui_outcomes_league.png)
 
-*Figure 10.7 — The league table of the same outcomes, coloured by p-value.*
+*Figure 10.7 — The league table of the same outcomes, coloured by p-value, with the
+reference dragged to the end.*
 
 **Download ZIP** saves the Kilim plot and the league table (Excel and PNG), the
 Vitruvian plot (PNG) and the list itself (`outcomes.json`). **Save outcomes** saves only the list, and

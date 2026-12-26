@@ -24,8 +24,9 @@ get_league_places <- function(n_outcomes) {
 
 # A league cell is the Kilim cell of its first treatment with the second one as
 # the reference, so numbers and colours are those of the Kilim plot.
-# Returns list(treatments, n_lines, cells, places, legend, legend_title); cells
-# has one row per estimate: row, col, line, outcome, title, label, bg, ink.
+# Returns list(treatments, n_lines, cells, places, left_out, legend, legend_title);
+# left_out names the outcomes that do not fit; cells has one row per
+# estimate: row, col, line, outcome, title, label, bg, ink.
 build_league_table <- function(outcomes, reference, palette, treatment_order = character()) {
   treatments <- get_treatment_order(outcomes, reference, treatment_order)
   shown <- outcomes[seq_len(min(length(outcomes), LEAGUE_MAX_OUTCOMES))]
@@ -55,7 +56,19 @@ build_league_table <- function(outcomes, reference, palette, treatment_order = c
        legend_title = if (palette %in% PVALUE_COLOUR_SETS) "Colour scale (p-value)"
                       else kilim_table$legend_title,
        places = data.frame(place = get_league_places(length(shown)), label = labels,
-                           stringsAsFactors = FALSE))
+                           stringsAsFactors = FALSE),
+       left_out = vapply(outcomes[-seq_along(shown)], get_outcome_label, character(1)))
+}
+
+# The outcomes with their places, as a list to drag. It holds every outcome, so
+# dragging also decides which four are shown.
+build_league_places <- function(league) {
+  labels <- c(league$places$label, league$left_out)
+  places <- c(league$places$place, rep("Not shown", length(league$left_out)))
+  tags$ol(class = "drag-list league-places", lapply(seq_along(labels), function(i) {
+    tags$li(build_drag_handle("outcomes", paste0(labels[i], ", ", places[i]), tagList(
+      span(class = "league-place", places[i]), span(labels[i]))))
+  }))
 }
 
 build_league_html <- function(league, palette) {
@@ -64,7 +77,9 @@ build_league_html <- function(league, palette) {
   build_cell <- function(row, col, line) {
     if (row == col) {
       if (line > 1) return(NULL)
-      return(tags$th(scope = "row", rowspan = league$n_lines, league$treatments[row]))
+      name <- league$treatments[row]
+      return(tags$th(scope = "row", rowspan = league$n_lines, class = "is-draggable",
+                     build_drag_handle("treatments", name, name)))
     }
     cell <- cells[cells$row == row & cells$col == col & cells$line == line, ]
     if (!nrow(cell)) return(tags$td())
@@ -78,10 +93,9 @@ build_league_html <- function(league, palette) {
         lapply(seq_len(n), function(row) lapply(seq_len(league$n_lines), function(line) {
           tags$tr(lapply(seq_len(n), function(col) build_cell(row, col, line)))
         }))))),
-    tags$dl(class = "league-places", Map(function(place, label) {
-      div(tags$dt(place), tags$dd(label))
-    }, league$places$place, league$places$label, USE.NAMES = FALSE)),
-    p(class = "outcome-note", LEAGUE_READING),
+    p(class = "outcome-note", LEAGUE_READING, "Drag a treatment on the diagonal, or an outcome",
+      "in this list, to reorder it in all figures."),
+    build_league_places(league),
     if (palette %in% PVALUE_COLOUR_SETS) {
       build_pvalue_legend(palette, league$legend_title, LEAGUE_SIDES)
     } else build_colour_legend(league$legend, league$legend_title))
