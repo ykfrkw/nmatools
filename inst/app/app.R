@@ -102,6 +102,7 @@ source("modules/module_C_robmen.R",     encoding = "UTF-8")
 source("modules/module_D_dashboard.R",  encoding = "UTF-8")
 source("modules/_outcomes.R", encoding = "UTF-8")  # outcomes kept across analyses, and their file
 source("modules/_outcomes_figures.R", encoding = "UTF-8")  # Kilim and Vitruvian plots of them
+source("modules/_outcomes_league.R", encoding = "UTF-8")  # league table of them
 source("modules/module_E_outcomes.R", encoding = "UTF-8")
 source("modules/_stages.R", encoding = "UTF-8")
 ui <- fluidPage(
