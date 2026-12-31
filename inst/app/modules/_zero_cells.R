@@ -21,7 +21,7 @@ make_binary_contrasts <- function(arms, sm) {
     as.data.frame(pairwise(treat = treat, event = event, n = n, studlab = studlab,
                            data = arms, sm = sm, allstudies = use_all_studies))
   }
-  contrasts <- build(FALSE)
+  contrasts <- build(meta::gs("allstudies"))
   is_empty <- is.na(contrasts$TE) | is.na(contrasts$seTE)
   has_estimate <- contrasts$studlab %in% contrasts$studlab[!is_empty]
   is_filled <- is_empty & has_estimate

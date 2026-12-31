@@ -58,6 +58,47 @@ test_that("data without such studies are passed on unchanged", {
   expect_identical(complete$args, args)
 })
 
+# Six ordinary two-arm studies in A, B and C (20 participants per arm).
+make_ordinary_arms <- function() {
+  data.frame(studlab = rep(paste0("s", 1:6), each = 2),
+             treatment = c("A", "B", "A", "B", "A", "C", "A", "C", "B", "C", "B", "C"),
+             n = 20, event = c(5, 9, 6, 8, 4, 7, 5, 10, 8, 9, 7, 11))
+}
+
+fit_plain <- function(arms, sm) {
+  contrasts <- meta::pairwise(data = arms, studlab = studlab, treat = treatment, n = n,
+                              event = event, sm = sm, common = FALSE, random = TRUE)
+  suppressWarnings(.with_netmeta_tau("REML", netmeta::netmetabin(
+    contrasts, sm = sm, method = "Inverse", incr = 0.5, common = FALSE, random = TRUE,
+    reference.group = "A")))
+}
+
+test_that("a risk ratio keeps studies in which everybody had the event", {
+  arms <- rbind(
+    make_ordinary_arms(),
+    data.frame(studlab = c("f3", "f3", "f3", "f2", "f2"), treatment = c("A", "B", "C", "A", "B"),
+               n = 20, event = c(20, 20, 5, 20, 20))
+  )
+  fit <- suppressWarnings(.call_netmetabin(.make_binary_pairwise(arms, "RR"),
+                                           .default_iv_args("RR", "A", "desirable")))
+  expected <- fit_plain(arms, "RR")
+  expect_equal(fit$k, expected$k)
+  expect_equal(fit$TE.random, expected$TE.random)
+  expect_true("f2" %in% fit$studlab)
+})
+
+test_that("the global setting allstudies = TRUE is respected", {
+  old_setting <- meta::gs("allstudies")
+  withr::defer(meta::settings.meta(allstudies = old_setting, quietly = TRUE))
+  meta::settings.meta(allstudies = TRUE, quietly = TRUE)
+  arms <- rbind(make_ordinary_arms(),
+                data.frame(studlab = "empty", treatment = c("A", "B"), n = 20, event = 0))
+  fit <- suppressWarnings(.call_netmetabin(.make_binary_pairwise(arms, "OR"),
+                                           .default_iv_args("OR", "A", "desirable")))
+  expect_true("empty" %in% fit$studlab)
+  expect_equal(fit$TE.random, fit_plain(arms, "OR")$TE.random)
+})
+
 test_that("netmetawrap() completes for the W2I dropout data", {
   path <- withr::local_tempdir()
   for (rare_events in c("never", "always")) {
