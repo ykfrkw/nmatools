@@ -7,7 +7,8 @@ suppressPackageStartupMessages({
 for (file in c("utils.R", "_decisions.R", "_review.R", "_overview.R", "_reporting_ratings.R",
                "_queue.R", "_stages.R", "_robmen_staged.R", "_robmen_staged_rows.R",
                "_review_file.R", "_robmen_staged_ui.R", "_domain_staged.R",
-               "_judgement_choice.R", "_domain_staged_ui.R", "module_A_data_input.R", "module_D_dashboard.R")) {
+               "_judgement_choice.R", "_domain_staged_ui.R", "_zero_cells.R",
+               "module_A_data_input.R", "module_D_dashboard.R")) {
   source(file.path(app_dir, "modules", file), local = TRUE, encoding = "UTF-8")
 }
 
