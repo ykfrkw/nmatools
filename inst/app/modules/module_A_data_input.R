@@ -1253,21 +1253,13 @@ convert_binary <- function(df, sm) {
                 warning = NULL))
   }
 
-  pw <- tryCatch(
-    pairwise(treat   = treat,
-             event   = event,
-             n       = n,
-             studlab = studlab,
-             data    = df,
-             sm      = sm),
-    error = function(e) list(error = conditionMessage(e))
-  )
-
-  if (!is.data.frame(pw)) {
-    return(list(data = NULL, error = pw$error, warning = NULL))
+  contrasts <- tryCatch(make_binary_contrasts(df, sm),
+                        error = function(e) list(error = conditionMessage(e)))
+  if (is.null(contrasts$data)) {
+    return(list(data = NULL, error = contrasts$error, warning = NULL))
   }
 
-  result <- pw %>%
+  result <- contrasts$data %>%
     rename(t1 = treat1, t2 = treat2, y = TE, se = seTE) %>%
     mutate(n = n1 + n2, incr = incr1) %>%
     # Arm data go to netmeta() too (see _network_fit.R).
@@ -1280,7 +1272,8 @@ convert_binary <- function(df, sm) {
   result <- left_join(result, rob_map, by = "studlab") %>%
     make_ordered_factors()
 
-  attach_sr_info(list(data = result, error = NULL, warning = NULL), sr_pairs)
+  note <- describe_corrected_studies(contrasts$corrected_studies)
+  attach_sr_info(list(data = result, error = NULL, warning = note), sr_pairs)
 }
 
 # ----------------------------------------------------------------------------

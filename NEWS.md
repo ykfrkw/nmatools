@@ -67,6 +67,12 @@
     - The risk with the reference treatment and the pooled SD are now estimated from the data in
       every network. Without multi-arm studies, or with the DL estimator, the screen said
       "No arm data" and asked for a value. No estimate changes.
+* The `cinema()` app no longer stops with "object 'allstudies' not found" when two arms of a
+  multi-arm study have no events (such as Vallieres2005 in the W2I dropout data). The comparison
+  of these arms gets the 0.5 continuity correction that the study's other comparisons already
+  have, and the data screen names the study. Other studies and analyses do not change. Two-arm
+  studies without events are still left out. `build_w2i_netmeta()` still leaves Vallieres2005 out
+  of the dropout outcomes, as the publication did, so its estimates differ from the app's.
 * The `cinema()` app has a footer with its version and a link to a public form for problems.
   The link carries the version only.
 

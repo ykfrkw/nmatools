@@ -13,6 +13,7 @@ if (!dir.exists(module_dir)) {
 }
 source(file.path(module_dir, "utils.R"), local = TRUE, encoding = "UTF-8")
 source(file.path(module_dir, "_robmen_auto.R"), local = TRUE, encoding = "UTF-8")
+source(file.path(module_dir, "_zero_cells.R"), local = TRUE, encoding = "UTF-8")
 source(file.path(module_dir, "module_A_data_input.R"),
        local = TRUE, encoding = "UTF-8")
 
