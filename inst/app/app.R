@@ -96,6 +96,7 @@ source("modules/_domain_staged_file.R", encoding = "UTF-8")  # one review file f
 source("modules/_export_helpers.R",  encoding = "UTF-8")  # Word/Excel writers + table builders (Bundle Export Phase B+)
 source("modules/_export_bundles.R",  encoding = "UTF-8")  # export bundles, file names, stuck-link, league PNG
 source("modules/_data_errors.R", encoding = "UTF-8")
+source("modules/_zero_cells.R", encoding = "UTF-8")  # multi-arm studies with event-free arms (used by Module A)
 source("modules/module_A_data_input.R", encoding = "UTF-8")
 source("modules/module_B_cinema.R",     encoding = "UTF-8")
 source("modules/module_C_robmen.R",     encoding = "UTF-8")
