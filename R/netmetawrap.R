@@ -254,16 +254,7 @@ netmetawrap <- function(
 
   # -- 5. Pairwise conversion --------------------------------------------------
   if (is_binary) {
-    df_pw <- meta::pairwise(
-      data    = df,
-      studlab = studlab,
-      treat   = treatment,
-      n       = n,
-      event   = event,
-      sm      = sm,
-      common  = FALSE,
-      random  = TRUE
-    )
+    df_pw <- .make_binary_pairwise(df, sm)
   } else {
     df_pw <- meta::pairwise(
       data    = df,
@@ -792,9 +783,10 @@ netmetawrap <- function(
   if (!is_inverse) {
     return(do.call(netmeta::netmetabin, c(list(df_pw), args)))
   }
+  complete <- .complete_multiarm_studies(df_pw, args)
   fit <- .with_netmeta_tau(
     method_tau,
-    do.call(netmeta::netmetabin, c(list(df_pw), args))
+    do.call(netmeta::netmetabin, c(list(complete$df_pw), complete$args))
   )
   # The Inverse path of netmetabin() does not hand small.values to netmeta(),
   # so the object would carry meta's default and netrank() would be reversed.

@@ -73,6 +73,8 @@
   have, and the data screen names the study. Other studies and analyses do not change. Two-arm
   studies without events are still left out. `build_w2i_netmeta()` still leaves Vallieres2005 out
   of the dropout outcomes, as the publication did, so its estimates differ from the app's.
+  `netmetawrap()` and `run_nma_batch()` stopped on the same data ("wrong number of comparisons")
+  and now follow the same rule, also in the rare-event sensitivity analyses.
 * The `cinema()` app has a footer with its version and a link to a public form for problems.
   The link carries the version only.
 

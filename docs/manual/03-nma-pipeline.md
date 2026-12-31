@@ -270,6 +270,10 @@ nmatools
   file therefore also has the inverse-variance odds ratio, and each effect
   measure has its own sheet.
 
+When two arms of a multi-arm study have no events, their comparison gets the same
+correction, so the study stays in the analysis. Studies without events in any arm
+are left out for odds ratios and risk ratios. `cinema()` follows the same rules.
+
 Without zero cells the correction is not used and nothing extra is written.
 
 **Reproducing older results.** Before version 0.3.0 the correction was 0.001,
